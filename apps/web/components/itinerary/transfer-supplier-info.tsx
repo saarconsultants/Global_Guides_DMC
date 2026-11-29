@@ -7,7 +7,7 @@ export function TransferSupplierPhoto({ info }: { info?: TransferSupplierInfo })
   if (!info?.photo) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={info.photo} alt="" loading="lazy" className="w-24 h-16 rounded-md object-contain bg-surface-2 shrink-0"
+    <img src={info.photo} alt="" loading="lazy" className="hidden sm:block w-24 h-16 rounded-md object-contain bg-surface-2 shrink-0"
       onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
   );
 }

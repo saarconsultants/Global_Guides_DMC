@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { ArrowLeftRight, Car } from 'lucide-react';
 import { CitySearchCombobox } from '@/components/common/city-search-combobox';
 import { AirportCodeCell } from '@/components/flights/airport-code-cell';
@@ -12,7 +13,8 @@ import { airportByIata } from '@/lib/airports';
 import { CITIES } from '@/lib/cities';
 import { cityInfo } from '@/lib/itinerary/mock-inventory';
 import type { Transfer, TransferVehicle } from '@/lib/itinerary/types';
-import { formatDateShort } from '@/lib/utils';
+import { formatDateShort, addDaysIso } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
 
 type Mode = 'airport' | 'city' | 'rental';
 type VehicleClass = 'ALL' | TransferVehicle;
@@ -21,27 +23,36 @@ const CITY_LIST = CITIES.map((c) => ({ code: c.code, name: c.name, country: c.co
 const CLASSES: Array<{ key: VehicleClass; label: string }> = [
   { key: 'ALL', label: 'All' }, { key: 'SHARED', label: 'Shared' }, { key: 'PRIVATE', label: 'Private' }, { key: 'PRIVATE_PREMIUM', label: 'Premium' },
 ];
-const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+// India dates on both server and browser, so the first render matches and 'today' is never yesterday after midnight.
+const inDays = (n: number) => addDaysIso(todayIST(), n);
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^\d{2}:\d{2}$/;
+const code = (v: string | undefined, fallback: string) => (v && /^[A-Za-z0-9-]{2,12}$/.test(v) ? v.toUpperCase() : fallback);
+const pick = (v: string | undefined, re: RegExp, fallback: string) => (v && re.test(v) ? v : fallback);
+
+/** The search as kept in the address: refresh, Back and shared links show the same rides. */
+export type TransferSearchParams = Partial<Record<'mode' | 'dir' | 'airport' | 'city' | 'from' | 'date' | 'time' | 'hours' | 'pax' | 'rt' | 'rdate' | 'rtime', string>>;
 const classLabel = (v: TransferVehicle) => (v === 'PRIVATE_PREMIUM' ? 'Private Premium' : v === 'PRIVATE' ? 'Private' : 'Shared shuttle');
 
 /** Browse live transfers and cars with driver. Booking happens from a trip, like activities. */
-export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
+export function TransferSearch({ heroImg, defaults = {} }: { heroImg?: string | null; defaults?: TransferSearchParams }) {
   const money = useMoney();
-  const [mode, setMode] = useState<Mode>('airport');
-  const [fromAirport, setFromAirport] = useState(true);
-  const [airport, setAirport] = useState('DEL');
-  const [city, setCity] = useState('DEL');
-  const [fromCity, setFromCity] = useState('DEL');
-  const [date, setDate] = useState(inDays(30));
-  const [time, setTime] = useState('12:00');
-  const [hours, setHours] = useState('8');
-  const [passengers, setPassengers] = useState('2');
-  const [roundTrip, setRoundTrip] = useState(false);
-  const [returnDate, setReturnDate] = useState(inDays(34));
-  const [returnTime, setReturnTime] = useState('18:00');
+  const d = defaults;
+  const [mode, setMode] = useState<Mode>(d.mode === 'city' || d.mode === 'rental' ? d.mode : 'airport');
+  const [fromAirport, setFromAirport] = useState(d.dir !== 'to');
+  const [airport, setAirport] = useState(code(d.airport, 'DEL'));
+  const [city, setCity] = useState(code(d.city, 'DEL'));
+  const [fromCity, setFromCity] = useState(code(d.from, 'AGR'));
+  const [date, setDate] = useState(pick(d.date, ISO, inDays(30)));
+  const [time, setTime] = useState(pick(d.time, TIME, '12:00'));
+  const [hours, setHours] = useState(pick(d.hours, /^\d{1,2}$/, '8'));
+  const [passengers, setPassengers] = useState(String(Math.min(16, Math.max(1, parseInt(d.pax ?? '2', 10) || 2))));
+  const [roundTrip, setRoundTrip] = useState(d.rt === '1');
+  const [returnDate, setReturnDate] = useState(pick(d.rdate, ISO, inDays(34)));
+  const [returnTime, setReturnTime] = useState(pick(d.rtime, TIME, '18:00'));
   // What the shown results were searched for, so the labels don't change while the form is edited.
   const [searched, setSearched] = useState<{ roundTrip: boolean; returnDate: string; returnTime: string; date: string } | null>(null);
-  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error' | 'same-city'>('idle');
   const [results, setResults] = useState<Transfer[]>([]);
   const [vehicleClass, setVehicleClass] = useState<VehicleClass>('ALL');
 
@@ -51,8 +62,26 @@ export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
     if (mode === 'airport') setAirport(cityInfo(code).airportCode);
   }
 
-  async function search(e: React.FormEvent) {
+  function search(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === 'city' && fromCity === city) { setState('same-city'); return; }
+    const isReturn = roundTrip && mode !== 'rental';
+    const q = new URLSearchParams({ mode, city, date, time, pax: passengers });
+    if (mode === 'airport') { q.set('airport', airport); q.set('dir', fromAirport ? 'from' : 'to'); }
+    if (mode === 'city') q.set('from', fromCity);
+    if (mode === 'rental') q.set('hours', hours);
+    if (isReturn) { q.set('rt', '1'); q.set('rdate', returnDate); q.set('rtime', returnTime); }
+    window.history.replaceState(window.history.state, '', `/transfers?${q}`);
+    void run();
+  }
+
+  // A search opened from the address (refresh, Back, a shared link) runs once on arrival.
+  useEffect(() => {
+    if (d.mode && d.city && !(mode === 'city' && fromCity === city)) void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function run() {
     setState('loading');
     setVehicleClass('ALL');
     const pax = parseInt(passengers, 10) || 1;
@@ -141,7 +170,8 @@ export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
       </form>
 
       <div className="shell pt-6 space-y-4">
-        {state === 'idle' && <p className="text-sm text-[rgb(var(--text-secondary))]">Search a route to see live prices. To add a ride to a customer trip, use <span className="font-bold text-ink">Add transfer</span> or <span className="font-bold text-ink">Car with driver</span> on a day in the builder.</p>}
+        {state !== 'loading' && <p className="text-sm text-[rgb(var(--text-secondary))]">{state === 'idle' ? 'Search a route to see live prices. ' : ''}To add a ride to a customer trip, use <span className="font-bold text-ink">Add transfer</span> or <span className="font-bold text-ink">Car with driver</span> on a day in the builder.</p>}
+        {state === 'same-city' && <p role="alert" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-sm">Pick two different cities.</p>}
         {state === 'loading' && <p role="status" className="py-10 text-center text-sm text-[rgb(var(--text-secondary))]"><Spinner size="sm" className="inline mr-2" />Searching live rides…</p>}
         {state === 'error' && <p role="alert" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-sm">Live prices couldn&apos;t load. Try again in a minute.</p>}
         {state === 'done' && results.length === 0 && (
@@ -161,12 +191,16 @@ export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
                   );
                 })}
               </div>
-              <Pill variant="live">{results.length} with live prices{searched?.roundTrip ? ' · return trips' : ''}</Pill>
+              <div className="flex flex-wrap items-center gap-2">
+                <Pill variant="live">{results.length} with live prices{searched?.roundTrip ? ' · return trips' : ''}</Pill>
+                <Link href={`/itinerary/new?${new URLSearchParams({ dest: city, date: searched?.date ?? date, adults: passengers })}` as any}
+                  className="inline-flex items-center min-h-9 px-3 rounded-md border border-border bg-surface text-[13px] font-semibold text-ink hover:border-border-strong">Plan a trip to {cityInfo(city).name}</Link>
+              </div>
             </div>
             {shown.length === 0 && <p className="py-8 text-center text-sm text-[rgb(var(--text-secondary))]">No {CLASSES.find((c) => c.key === vehicleClass)?.label.toLowerCase()} rides on this route right now.</p>}
             <ul className="space-y-3">
               {shown.map((t) => (
-                <li key={t.id} className="p-4 rounded-lg border border-border-subtle bg-surface shadow-sm flex items-start justify-between gap-4">
+                <li key={t.id} className="p-4 rounded-lg border border-border-subtle bg-surface shadow-sm flex flex-wrap sm:flex-nowrap items-start justify-between gap-4">
                   <TransferSupplierPhoto info={t.supplierInfo} />
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-ink inline-flex items-center gap-2"><Car className="w-4 h-4 text-crimson-700" />{t.kind === 'rental' ? t.leamigoRental?.vehicleName : classLabel(t.vehicle)}</p>
@@ -175,7 +209,7 @@ export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
                   </div>
                   <div className="text-right shrink-0">
                     <p className="money text-[17px] text-ink">{money(t.pricePaise)}</p>
-                    {searched?.roundTrip && t.kind !== 'rental' && <p className="text-[11px] text-[rgb(var(--text-secondary))]">both ways</p>}
+                    {searched?.roundTrip && t.kind !== 'rental' && <p className="text-[11px] text-[rgb(var(--text-secondary))] max-w-[160px]">both ways · quote only, book each way from the trip</p>}
                   </div>
                 </li>
               ))}
