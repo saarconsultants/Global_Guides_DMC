@@ -4,23 +4,24 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { getWalletBalance, getCreditLimit, listWalletTxns } from '@/lib/db/wallet';
-import { formatDateShort } from '@/lib/utils';
+import { formatDateShort, formatTimeIST, formatINR } from '@/lib/utils';
 import { statusLabel } from '@/lib/labels';
-import { getDisplayMoney } from '@/lib/money-server';
 import { Wallet, Download, Plus, Receipt } from 'lucide-react';
 import { RechargeButton } from '@/components/wallet/recharge-button';
 import { WALLET_BANK } from '@/components/wallet/wallet-topup-details';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Wallet & statement' };
 
 export default async function StatementPage() {
-  const { fmt } = await getDisplayMoney();
+  // The wallet is kept in rupees: show it in rupees whatever display currency the agency sells in.
+  const fmt = formatINR;
   const [balance, creditLimit, txns] = await Promise.all([getWalletBalance(), getCreditLimit(), listWalletTxns()]);
 
   return (
     <div className="shell py-8 lg:py-10 space-y-6">
       <PageHeader
-        title="Account statement"
+        title="Wallet & statement"
         description="Wallet ledger and booking-level debits. Top up to enable instant bookings."
         actions={
           <>
@@ -83,7 +84,7 @@ export default async function StatementPage() {
                 <tbody>
                   {txns.map((t) => (
                     <tr key={t.id} className="border-b border-border-subtle hover:bg-surface-2 transition-colors">
-                      <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap">{formatDateShort(t.createdAt)}</td>
+                      <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap">{formatDateShort(t.createdAt)} <span className="text-[rgb(var(--text-secondary))]">{formatTimeIST(t.createdAt)}</span></td>
                       <td className="py-3 pr-4"><Pill variant={t.type === 'DEBIT' ? 'danger' : t.type === 'REFUND' ? 'warning' : 'success'}>{statusLabel(t.type)}</Pill></td>
                       <td className="py-3 pr-4 font-mono text-xs">{t.ref ?? '—'}</td>
                       <td className="py-3 pr-4 text-[rgb(var(--text-secondary))]">{t.note ?? '—'}</td>
