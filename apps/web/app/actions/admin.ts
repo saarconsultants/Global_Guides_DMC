@@ -310,7 +310,7 @@ export async function setGroupRequestStatusAction(leadId: string, formData: Form
   const admin = await requireSuperAdmin();
   const status = String(formData.get('status') ?? '');
   if (!INBOX_STATUSES.includes(status)) return fail('Choose a status.');
-  const r = await db.lead.updateMany({ where: { id: leadId, source: 'group_request' }, data: { status } });
+  const r = await db.lead.updateMany({ where: { id: leadId, source: { in: ['group_request', 'adhoc-group'] } }, data: { status } });
   if (r.count === 0) return fail('That request no longer exists.');
   await adminAudit(admin, { action: 'inbox.status', meta: { leadId, status } });
   revalidatePath('/admin/inbox');

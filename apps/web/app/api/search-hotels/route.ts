@@ -32,7 +32,20 @@ export async function POST(req: Request) {
   }
 
   try {
-    const res = await searchLiveHotels({ ...input, rooms: input.rooms.map((r) => ({ adults: Math.max(1, Number(r?.adults) || 1), children: Math.max(0, Number(r?.children) || 0), childAges: Array.isArray(r?.childAges) ? r.childAges.map(Number) : undefined })), nationality: input.nationality, includeUnpriced: input.includeUnpriced === true });
+    // Only the named fields reach the supplier search (no market / star / speed overrides from the browser).
+    const res = await searchLiveHotels({
+      cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut,
+      rooms: input.rooms.map((r) => {
+        const children = Math.min(4, Math.max(0, Math.floor(Number(r?.children) || 0)));
+        return {
+          adults: Math.min(9, Math.max(1, Math.floor(Number(r?.adults) || 1))),
+          children,
+          childAges: Array.isArray(r?.childAges) ? r.childAges.slice(0, children).map((a) => Math.min(17, Math.max(0, Math.floor(Number(a) || 0)))) : undefined,
+        };
+      }),
+      nationality: typeof input.nationality === 'string' ? input.nationality : undefined,
+      includeUnpriced: input.includeUnpriced === true,
+    });
     return NextResponse.json({
       ok: true,
       hotels: res.hotels,

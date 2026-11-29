@@ -97,6 +97,8 @@ function NewItineraryForm() {
     departureDate: params.get('date') || undefined,
     originIATA: params.get('from') || undefined,
     adults: params.get('adults') ? parseInt(params.get('adults')!, 10) : undefined,
+    children: params.get('children') ? parseInt(params.get('children')!, 10) : undefined,
+    budget: params.get('budget') || undefined,
   }), [params]);
   useEffect(() => {
     if (editId) return;
@@ -105,7 +107,12 @@ function NewItineraryForm() {
     if (paramDefaults.originIATA) setLeavingFromCode(paramDefaults.originIATA);
     const occ = decodeRooms(params.get('occ'));
     if (occ) setRooms(occ);
-    else if (paramDefaults.adults) setRooms([{ adults: paramDefaults.adults, children: 0 }]);
+    else if (paramDefaults.adults) {
+      const kids = Math.min(4, Math.max(0, paramDefaults.children || 0));
+      setRooms([{ adults: paramDefaults.adults, children: kids, childAges: Array.from({ length: kids }, () => 8) }]);
+    }
+    // The AI planner's hotel standard: standard = any star rating here.
+    if (paramDefaults.budget) setStarRating(paramDefaults.budget === 'luxury' ? 5 : paramDefaults.budget === 'premium' ? 4 : undefined);
     try {
       const raw = sessionStorage.getItem(HOTEL_HANDOFF_KEY);
       sessionStorage.removeItem(HOTEL_HANDOFF_KEY);

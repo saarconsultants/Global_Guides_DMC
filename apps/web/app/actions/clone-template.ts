@@ -1,6 +1,7 @@
 'use server';
 import { db } from '@/lib/db/client';
 import { requirePermission } from '@/lib/auth/permissions';
+import { parseTemplateDestinations } from '@/lib/db/templates';
 import { redirect } from 'next/navigation';
 
 /**
@@ -12,12 +13,11 @@ export async function cloneAndRedirectAction(templateId: string) {
   await requirePermission('trip.build');
   const tpl = await db.itineraryTemplate.findFirst({ where: { id: templateId, published: true }, select: { id: true, destinations: true, category: true } });
   if (!tpl) redirect('/suggested');
-  let dests: Array<{ cityCode?: string; nights?: number }> = [];
-  try { dests = JSON.parse(tpl.destinations); } catch { /* unreadable package: open an empty form */ }
-  const rows = (Array.isArray(dests) ? dests : []).filter((d) => typeof d?.cityCode === 'string' && d.cityCode);
+  // An unreadable package opens an empty form.
+  const rows = parseTemplateDestinations(tpl.destinations).filter((d) => typeof d.cityCode === 'string' && d.cityCode);
   const q = new URLSearchParams({
     dest: rows.map((d) => d.cityCode).join(','),
-    nights: rows.map((d) => (Number.isInteger(d.nights) && d.nights! > 0 ? d.nights : 2)).join(','),
+    nights: rows.map((d) => Math.max(1, Math.round(Number(d.nights)) || 2)).join(','),
   });
   q.set('tpl', tpl.id);   // its day-by-day text is used when the trip is built
   if (tpl.category === 'LUXURY') q.set('stars', '5');

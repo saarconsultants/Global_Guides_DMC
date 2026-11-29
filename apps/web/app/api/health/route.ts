@@ -50,12 +50,13 @@ export async function GET(req: Request) {
   const apis = inventoryStatus();
   let suppliers: Record<string, { ok: boolean; status: number | null; env: string }> | undefined;
   if (new URL(req.url).searchParams.get('check')) {
-    const [leamigo, flights, unifystays] = await Promise.all([probeApi('leamigo'), probeApi('flights'), probeApi('unifystays')]);
+    const [leamigo, flights, unifystays, ai] = await Promise.all([probeApi('leamigo'), probeApi('flights'), probeApi('unifystays'), probeApi('ai')]);
     suppliers = {
       leamigo: { ok: !!leamigo.reachable, status: leamigo.status ?? null, env: env(supplierIsTest('LEAMIGO')) },
       unifystays: { ok: !!unifystays.reachable, status: unifystays.status ?? null, env: env(supplierIsTest('UNIFYSTAYS')) },
       // In proxy mode the address is the proxy, so the Tripjack host behind it can't be seen from here.
       flights: { ok: !!flights.reachable, status: flights.status ?? null, env: process.env.TRIPJACK_PROXY_TOKEN ? 'via proxy' : env(supplierIsTest('TRIPJACK')) },
+      ai: { ok: !!ai.reachable, status: ai.status ?? null, env: 'production' },   // OpenRouter has no test host
     };
   }
   return NextResponse.json({

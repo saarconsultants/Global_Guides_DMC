@@ -1,12 +1,5 @@
 // Template choices, shared by the admin template form (browser) and saveTemplateRedirectAction (server).
-import { statusLabel } from '@/lib/labels';
+// The lists live in lib/db/templates (no database import there, so the browser can use them too).
+export { TEMPLATE_REGIONS as REGIONS, TEMPLATE_CATEGORIES as CATEGORIES, regionLabel } from '@/lib/db/templates';
 
-export const REGIONS = ['EUROPE', 'SE_ASIA', 'MIDDLE_EAST', 'INDIAN_SUB', 'OCEANIA', 'AFRICA', 'AMERICAS'];
-export const CATEGORIES = ['LEISURE', 'HONEYMOON', 'FAMILY', 'LUXURY', 'ADVENTURE', 'GROUP'];
 export const DEFAULT_PRICE_NOTE = 'per person, twin sharing, excluding flights';
-
-const REGION_LABELS: Record<string, string> = {
-  EUROPE: 'Europe', SE_ASIA: 'South-East Asia', MIDDLE_EAST: 'Middle East', INDIAN_SUB: 'Indian subcontinent',
-  OCEANIA: 'Oceania', AFRICA: 'Africa', AMERICAS: 'Americas',
-};
-export const regionLabel = (r: string) => REGION_LABELS[r] ?? statusLabel(r);

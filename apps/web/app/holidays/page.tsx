@@ -1,36 +1,27 @@
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent } from '@/components/ui/card';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { Pill } from '@/components/ui/pill';
-import { Plane, Users, CalendarRange, ArrowRight } from 'lucide-react';
+import { Plane, CalendarRange, ArrowRight } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
 const SECTIONS = [
   {
-    href: '/holidays/fit',
+    href: '/suggested',
     icon: Plane,
     eyebrow: 'FIT',
     title: 'FIT packages',
-    body: 'Free Independent Traveller — fully tailored, family-of-4 style trips with private transfers and chosen hotels.',
-    cta: 'Browse FIT inventory',
-    pill: { variant: 'neutral' as const, label: 'Most popular' },
-  },
-  {
-    href: '/holidays/group',
-    icon: Users,
-    eyebrow: 'GIT',
-    title: 'Group tours',
-    body: 'Pre-set departure dates that pool customers from many agencies. Lower per-head cost, fixed itinerary.',
-    cta: 'See upcoming departures',
-    pill: { variant: 'neutral' as const, label: 'Fixed dates' },
+    body: 'Free Independent Traveller: ready-made itineraries for couples and families that you clone and tailor.',
+    cta: 'See suggested itineraries',
+    pill: { variant: 'neutral' as const, label: 'Ready-made' },
   },
   {
     href: '/holidays/adhoc',
     icon: CalendarRange,
     eyebrow: 'ADHOC',
     title: 'Ad-hoc group',
-    body: 'Build a private group quote (15+ pax) — weddings, corporate offsites, college tours. We help you source net rates.',
+    body: "Build a private group quote (15+ pax) — weddings, corporate offsites, college tours. Send us the brief and we'll get back to you.",
     cta: 'Request a quote',
     pill: { variant: 'neutral' as const, label: 'Quote-based' },
   },
@@ -44,10 +35,10 @@ export default function HolidaysPage() {
       <PageHeader
         eyebrow="Holidays"
         title="What kind of trip are you putting together?"
-        description="Pick the product type that fits your customer. Each one has its own pricing model, inventory pool, and turnaround time."
+        description="Pick the product type that fits your customer."
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         {SECTIONS.map(({ href, icon: Icon, eyebrow, title, body, cta, pill }) => (
           <Card key={href} className="lift group">
             <CardContent className="pt-6 space-y-3">

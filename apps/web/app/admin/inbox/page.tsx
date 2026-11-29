@@ -24,6 +24,8 @@ const STATUS: Record<string, { label: string; variant: 'info' | 'warning' | 'suc
   LOST: { label: 'Closed', variant: 'neutral' },
 };
 const OPEN = ['NEW', 'FOLLOWUP'];
+// 'adhoc-group' = requests saved before they were sent to Global Guides.
+const SOURCE = { in: ['group_request', 'adhoc-group'] };
 
 interface Props { searchParams: Promise<{ show?: string; page?: string }> }
 
@@ -32,7 +34,7 @@ export default async function GroupRequestsInbox({ searchParams }: Props) {
   const sp = await searchParams;
   const showAll = sp.show === 'all';
   const page = Math.max(1, Math.min(10_000, parseInt(sp.page ?? '1', 10) || 1));
-  const where = { source: 'group_request', ...(showAll ? {} : { status: { in: OPEN } }) };
+  const where = { source: SOURCE, ...(showAll ? {} : { status: { in: OPEN } }) };
 
   const [rows, total, openCount, allCount] = await Promise.all([
     db.lead.findMany({
@@ -40,8 +42,8 @@ export default async function GroupRequestsInbox({ searchParams }: Props) {
       include: { agency: { select: { id: true, name: true } }, notes: { orderBy: { createdAt: 'asc' }, take: 1, select: { body: true } } },
     }),
     db.lead.count({ where }),
-    db.lead.count({ where: { source: 'group_request', status: { in: OPEN } } }),
-    db.lead.count({ where: { source: 'group_request' } }),
+    db.lead.count({ where: { source: SOURCE, status: { in: OPEN } } }),
+    db.lead.count({ where: { source: SOURCE } }),
   ]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const href = (o: { all?: boolean; page?: number }) => {

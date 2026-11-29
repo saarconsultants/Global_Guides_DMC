@@ -1,28 +1,22 @@
 'use server';
-// Compose an itinerary server-side, pulling live Hotelbeds inventory for each
-// destination before delegating to the (pure, sync) composeItinerary function.
+// Compose an itinerary server-side, pulling live hotel inventory (every live hotel supplier) for
+// each destination before delegating to the (pure, sync) composeItinerary function.
 //
 // Strategy:
-//   Hotels  — per destination, Hotelbeds availability → pick median by price
-//             matching requested star rating. Falls back to mock.
-//   Transfers — after compose, for arrival/departure days try to replace the
-//             mock transfer with a live Hotelbeds airport↔hotel transfer.
-//             Intercity transfers stay mock (Hotelbeds doesn't natively
-//             support city-to-city transfers without an airport leg).
+//   Hotels    — per destination, live availability → pick median by price matching the requested
+//               star rating. Falls back to sample hotels.
+//   Transfers — after compose, lib/itinerary/enrich-transfers swaps placeholder transfers for live
+//               Hotelbeds / Leamigo quotes where it can.
 
-import { searchTransfers, isLive } from '@gg/hotelbeds';
 import { searchLiveHotels, anyHotelSupplierLive } from '@/lib/hotels/live';
 import { composeItinerary, applyTemplateNarratives } from '@/lib/itinerary/compose';
 import { db } from '@/lib/db/client';
 import { itineraryNetPaise } from '@/lib/itinerary/price';
-import { stopIndexOfDay } from '@/lib/itinerary/display';
-import { cityInfo } from '@/lib/itinerary/mock-inventory';
-import { airportPlace } from '@/lib/airport-coords';
-import { quoteLeamigoLeg, hotelPoint, pickDefault, leamigoIsLive, type PlacePoint } from '@/lib/transfers/leamigo';
+import { enrichTransfers } from '@/lib/itinerary/enrich-transfers';
 import { requireAgency } from '@/lib/auth/ctx';
 import { checkPermission } from '@/lib/auth/permissions';
 import { todayIST } from '@/lib/format';
-import type { Hotel, IntakeForm, Itinerary, Transfer, TransferVehicle } from '@/lib/itinerary/types';
+import type { Hotel, IntakeForm, Itinerary } from '@/lib/itinerary/types';
 
 const HOTEL_CHECKIN_HOUR = 14;
 const HOTEL_CHECKOUT_HOUR = 12;
@@ -136,92 +130,12 @@ async function composeWithLive(intake: IntakeForm): Promise<Itinerary> {
 
   const itinerary = composeItinerary(intake, overrides);
 
-  // ── Transfer enrichment ──────────────────────────────────────────────────
-  // Arrival / departure: Hotelbeds (airport IATA + hotel code) and Leamigo
-  // (coordinates) are asked in parallel; the cheapest private option wins.
-  // Inter-city: only Leamigo can quote hotel ↔ hotel, so it replaces the
-  // placeholder price when both hotels have supplier coordinates.
-  // Quotes that miss the remaining budget are left as sample placeholders.
-  const hbTransfersLive = isLive('transfers');
-  const lmLive = leamigoIsLive();
+  // Transfers: swap placeholders for live quotes (lib/itinerary/enrich-transfers); quotes that miss the
+  // remaining budget stay sample placeholders.
   const adults = intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;
-  if (intake.addTransfers && (hbTransfersLive || lmLive)) {
-    const pax = adults + intake.rooms.reduce((s, r) => s + (r.children ?? 0), 0);
-    const picks = new Map<number, Transfer>();   // dayNo -> live transfer, applied once the budget ends
-
-    const all = Promise.allSettled(
-      itinerary.days.map(async (day) => {
-        try {
-          // Only days that still carry a placeholder are re-quoted.
-          if (!day.inclusions.some((inc) => inc.kind === 'transfer')) return;
-          const destIdx = stopIndexOfDay(itinerary, day);
-          const hotel = itinerary.destinations[destIdx]?.stay?.hotel;
-          if (!hotel) return;
-          const city = cityInfo(day.cityCode);
-
-          let kind: Transfer['kind'];
-          let fromName: string, toName: string;
-          let lmFrom: PlacePoint | null = null, lmTo: PlacePoint | null = null;
-          let hb: { fromType: 'IATA' | 'ATLAS'; fromCode: string; toType: 'IATA' | 'ATLAS'; toCode: string } | null = null;
-          const atlas = hotel.id.startsWith('HB-') ? hotel.id.replace('HB-', '') : null;
-
-          if (day.type === 'arrival') {
-            kind = 'arrival'; fromName = city.airportName; toName = hotel.name;
-            lmFrom = airportPlace(city.airportCode); lmTo = hotelPoint(hotel);
-            if (atlas) hb = { fromType: 'IATA', fromCode: city.airportCode, toType: 'ATLAS', toCode: atlas };
-          } else if (day.type === 'departure') {
-            kind = 'departure'; fromName = hotel.name; toName = city.airportName;
-            lmFrom = hotelPoint(hotel); lmTo = airportPlace(city.airportCode);
-            if (atlas) hb = { fromType: 'ATLAS', fromCode: atlas, toType: 'IATA', toCode: city.airportCode };
-          } else if (day.type === 'transit' && destIdx > 0) {
-            const prevHotel = itinerary.destinations[destIdx - 1]?.stay?.hotel;
-            if (!prevHotel) return;
-            kind = 'inter-city'; fromName = prevHotel.name; toName = hotel.name;
-            lmFrom = hotelPoint(prevHotel); lmTo = hotelPoint(hotel);
-          } else {
-            return;
-          }
-
-          const candidates: Transfer[] = [];
-          await Promise.allSettled([
-            (async () => {
-              if (!hbTransfersLive || !hb) return;
-              const res = await searchTransfers({ ...hb, pickupDate: day.date, adults });
-              if (res.source !== 'live') return;
-              for (const t of res.transfers) candidates.push({
-                id: t.id, kind, fromName, toName,
-                vehicle: mapVehicle(t.vehicleKind),
-                bagsAllowed: t.maxPax >= 4 ? 4 : t.maxPax,
-                pricePaise: t.pricePaise,
-                description: t.vehicleName,   // supplier names stay off agent screens
-              });
-            })(),
-            (async () => {
-              if (!lmLive || !lmFrom || !lmTo) return;
-              const res = await quoteLeamigoLeg({ kind, from: lmFrom, to: lmTo, fromName, toName, pickupDate: day.date, passengers: pax, timeoutMs: 3_500 });
-              candidates.push(...res.transfers);
-            })(),
-          ]);
-
-          const best = pickDefault(candidates);
-          if (best) picks.set(day.dayNo, best);
-        } catch (e) {
-          console.warn('[compose] transfer enrichment failed for day', day.dayNo, (e as Error)?.message ?? e);
-        }
-      }),
-    );
-    const left = Math.max(2_000, TOTAL_BUDGET_MS - (Date.now() - started));
-    const done = await Promise.race([all.then(() => true), sleep(left).then(() => false)]);
-    if (!done) slow = true;
-
-    // Replace each day's placeholder transfer of the same kind with its live pick.
-    for (const day of itinerary.days) {
-      const best = picks.get(day.dayNo);
-      if (!best) continue;
-      day.inclusions = day.inclusions.map((inc) =>
-        inc.kind === 'transfer' && inc.transfer.kind === best.kind ? { kind: 'transfer' as const, transfer: best } : inc,
-      );
-    }
+  if (intake.addTransfers) {
+    const r = await enrichTransfers(itinerary, { deadline: Date.now() + Math.max(2_000, TOTAL_BUDGET_MS - (Date.now() - started)) });
+    if (r.timedOut) slow = true;
   }
 
   // Recompute totals since transfer prices changed
@@ -230,12 +144,6 @@ async function composeWithLive(intake: IntakeForm): Promise<Itinerary> {
   itinerary.pricePerAdultPaise = Math.round(total / adults);
   if (slow) itinerary.warnings = [SLOW_WARNING];
   return itinerary;
-}
-
-function mapVehicle(kind: string): TransferVehicle {
-  if (kind === 'PRIVATE_PREMIUM' || kind === 'LUXURY') return 'PRIVATE_PREMIUM';
-  if (kind === 'PRIVATE' || kind === 'MINIBUS') return 'PRIVATE';
-  return 'SHARED';
 }
 
 function addDays(d: Date, n: number): Date {

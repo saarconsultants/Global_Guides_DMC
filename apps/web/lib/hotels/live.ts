@@ -18,7 +18,7 @@ export function hotelbedsToApp(h: HotelbedsHotel): Hotel {
   };
 }
 
-export async function searchLiveHotels(input: {
+type LiveSearchInput = {
   cityCode: string; checkIn: string; checkOut: string; rooms: Room[];
   /** Country of residence (Hotelbeds source market) and nationality (Unifystays), ISO alpha-2. */
   market?: string; nationality?: string; minStars?: StarRating;
@@ -26,7 +26,27 @@ export async function searchLiveHotels(input: {
   fast?: boolean;
   /** Also return live hotels with no price yet (`needsPriceCheck`), after the priced ones. Only for screens with a Check price button. */
   includeUnpriced?: boolean;
-}): Promise<{ hotels: Hotel[]; source: 'live' | 'mock' | 'unsupported-city'; warning?: string; failed: boolean }> {
+};
+type LiveSearchResult = { hotels: Hotel[]; source: 'live' | 'mock' | 'unsupported-city'; warning?: string; failed: boolean };
+
+// Identical searches running at the same moment share one supplier request (the AI planner and the
+// trip composer both search every city in the same tick). In-flight only: no stale prices are kept.
+const inflight = new Map<string, Promise<LiveSearchResult>>();
+
+export function searchLiveHotels(input: LiveSearchInput): Promise<LiveSearchResult> {
+  const key = [
+    input.cityCode, input.checkIn, input.checkOut,
+    JSON.stringify(input.rooms.map((r) => [r.adults, r.children ?? 0, r.childAges ?? []])),
+    input.market ?? '', input.nationality ?? '', input.minStars ?? '', input.fast ? 1 : 0, input.includeUnpriced ? 1 : 0,
+  ].join('|');
+  const running = inflight.get(key);
+  if (running) return running;
+  const p = searchLive(input).finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+async function searchLive(input: LiveSearchInput): Promise<LiveSearchResult> {
   const [hb, us] = await Promise.allSettled([
     hotelbedsLive('hotels')
       ? hotelbedsSearch({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, minStars: input.minStars, ...(input.market ? { sourceMarket: input.market } : {}) })

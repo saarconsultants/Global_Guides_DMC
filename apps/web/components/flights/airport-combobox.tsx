@@ -28,7 +28,12 @@ export function AirportCombobox({ value, onChange, label, placeholder = 'City or
   const selected = airportByIata(value);
   const displayWhenClosed = selected ? `${selected.city} (${selected.iata})` : value;
 
-  const results = searchAirports(query, 8);
+  const found = searchAirports(query, 8);
+  // A typed 3-letter code we don't list can still be searched (the supplier knows every airport).
+  const code = query.trim().toUpperCase();
+  const results: Airport[] = /^[A-Z]{3}$/.test(code) && !found.some((a) => a.iata === code)
+    ? [...found, { iata: code, name: 'Use this airport code', city: code, country: '' }]
+    : found;
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -99,7 +104,7 @@ export function AirportCombobox({ value, onChange, label, placeholder = 'City or
               <Plane className="w-4 h-4 text-[rgb(var(--text-tertiary))] flex-shrink-0" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-ink truncate">{a.city} <span className="font-mono text-xs text-[rgb(var(--text-secondary))]">({a.iata})</span></p>
-                <p className="text-xs text-[rgb(var(--text-secondary))] truncate">{a.name} · {a.country}</p>
+                <p className="text-xs text-[rgb(var(--text-secondary))] truncate">{a.country ? `${a.name} · ${a.country}` : a.name}</p>
               </div>
             </div>
           ))}</div>}

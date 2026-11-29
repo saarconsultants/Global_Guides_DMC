@@ -188,7 +188,7 @@ export default async function DashboardPage() {
             <div className="grid gap-5 md:grid-cols-3 min-w-0">
               {templates.map((t) => {
                 const dests = parseTemplateDestinations(t.destinations);
-                const codes = dests.map((d) => d.cityCode).filter(Boolean);
+                const codes = dests.map((d) => d.cityCode).filter((c): c is string => !!c);
                 const src = t.hero ?? regionSrc(t.region);
                 return (
                   <article key={t.id} className="group flex flex-col min-w-0 rounded-lg bg-surface border border-border-subtle shadow-sm overflow-hidden lift">

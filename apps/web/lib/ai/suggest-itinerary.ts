@@ -1,12 +1,12 @@
-// AI Suggester — takes free-text destinations + total nights and returns an
-// ordered, optimised city plan. Powered by OpenRouter (default model: NVIDIA
-// Nemotron). Free models don't reliably support tool-calling, so we ask for raw
-// JSON in the prompt and parse it defensively.
+// AI route step: takes the agent's destinations + total nights and returns an ordered city plan.
+// Powered by OpenRouter (model chain in openrouter.ts); we ask for raw JSON in the prompt and parse
+// and validate it defensively: the result always holds exactly the requested cities, once each, with
+// nights that add up to the requested total, or this throws and the caller uses the typed order.
 
 import { chat } from './openrouter';
 import { CITY_BANK } from '@/lib/itinerary/mock-inventory';
 import { IATA_TO_HOTELBEDS_DESTINATION } from '@gg/hotelbeds';
-import { findCity } from '@/lib/cities';
+import { findCity, findCityCodeByName } from '@/lib/cities';
 
 export interface SuggestInput {
   destinationsText: string;     // "Paris, Amsterdam, Zurich, London"
@@ -25,43 +25,45 @@ export interface SuggestedCity {
 
 export interface SuggestResult {
   cities: SuggestedCity[];
-  summary: string;              // 1-2 sentence overall recommendation
-  warnings: string[];           // e.g. "Visa-on-arrival not available for IN passport in country X"
+  summary: string;              // 1-2 sentence overview written by the model (no visa/season advice)
 }
 
-// Supported = union of mock CITY_BANK and the cities Hotelbeds is live for.
-// This lets the AI suggest any destination that will resolve to real,
-// bookable hotel inventory (not just the original ~10 curated cities).
+// Supported = union of the sample CITY_BANK and the cities in the Hotelbeds destination map, plus
+// whatever the agent asked for that our city list knows (live hotel suppliers search by city).
 const SUPPORTED_CITY_CODES = Array.from(new Set([
   ...Object.keys(CITY_BANK),
   ...Object.keys(IATA_TO_HOTELBEDS_DESTINATION),
 ]));
 
-// "CODE Name" pairs to give the model the right names for codes outside CITY_BANK.
-const SUPPORTED_CITY_LIST = SUPPORTED_CITY_CODES
-  .map((code) => `${code} (${findCity(code)?.name ?? code})`)
-  .join(', ');
+/** The agent's destinations text as city codes, in typed order, de-duplicated. Unknown names are dropped. */
+export function requestedCityCodes(text: string): string[] {
+  const codes = text.split(/,|\band\b|&|→|->|\+/i).map((t) => t.trim()).filter(Boolean)
+    .map((t) => (t.length === 3 && findCity(t.toUpperCase()) ? t.toUpperCase() : findCityCodeByName(t)))
+    .filter((c): c is string => !!c);
+  return [...new Set(codes)];
+}
 
-const SYSTEM = `You are an expert outbound travel agent assembling multi-city European/Asian/Middle-East itineraries for B2B travel agents in India.
+function systemPrompt(allowed: string[]): string {
+  const list = allowed.map((code) => `${code} (${findCity(code)?.name ?? code})`).join(', ');
+  return `You are an expert outbound travel agent assembling multi-city itineraries for B2B travel agents in India.
 
 Hard rules:
-- You may ONLY suggest cities from this supported list (code + name): ${SUPPORTED_CITY_LIST}.
-- City codes MUST be the exact 3-letter codes from the list above.
-- The sum of nights across all cities MUST equal exactly the user-requested total nights.
+- You may ONLY use cities from this list (code + name): ${list}.
+- Use every requested city exactly once and add no others. City codes MUST be the exact 3-letter codes from the list.
+- The sum of nights across all cities MUST equal exactly the requested total nights.
 - Order cities for a sensible travel route (minimise long backtracks, group neighbours).
-- Each city should get at least 2 nights for stays (except transit stops).
-- For 7+ night trips with 3+ cities, allocate more nights to the marquee city (e.g. Paris gets 3 if it's in a 7N + 3-city plan).
-- Prefer popular routes. Refuse cities not on the list (don't translate; just drop them with a warning).
+- Each city gets at least 1 night; prefer 2 or more when the total allows.
+- For 7+ night trips with 3+ cities, allocate more nights to the marquee city.
+- Do not write visa, entry, health, safety or seasonal/weather advice anywhere.
 
 Respond with ONLY a single JSON object (no markdown code fences, no commentary before or after) of exactly this shape:
 {
   "cities": [
     { "cityCode": "PAR", "cityName": "Paris", "nights": 3, "rationale": "one short sentence" }
   ],
-  "summary": "1-2 sentence overview for the agent",
-  "warnings": ["any dropped cities, visa caveats, or seasonality notes"]
+  "summary": "1-2 sentence overview of the route for the agent"
+}`;
 }
-Rules for the JSON: cityCode MUST be one of the exact 3-letter supported codes; nights is a positive integer; the sum of all nights MUST equal the requested total.`;
 
 // Pull the JSON object out of a model reply that may be wrapped in markdown
 // fences, prefixed with prose, or preceded by a <think> reasoning block.
@@ -77,7 +79,45 @@ function extractJson(text: string): any {
   return JSON.parse(t.slice(start, end + 1));
 }
 
-export async function suggestItinerary(input: SuggestInput): Promise<SuggestResult> {
+/**
+ * Validate the model's answer. Pure (exported for the self-check).
+ * Keeps only allowed, requested (when known), unique cities; coerces nights; repairs the total
+ * without changing the city order; throws when a requested city is missing or the total cannot fit.
+ */
+export function cleanRoute(raw: any, requested: string[], totalNights: number): SuggestResult {
+  if (!raw || !Array.isArray(raw.cities) || raw.cities.length === 0) throw new Error('AI returned no cities.');
+  const allowed = new Set([...SUPPORTED_CITY_CODES, ...requested]);
+  const want = new Set(requested);
+  const seen = new Set<string>();
+  const cities: SuggestedCity[] = [];
+  for (const c of raw.cities) {
+    const code = typeof c?.cityCode === 'string' ? c.cityCode.trim().toUpperCase() : '';
+    if (!allowed.has(code) || (want.size > 0 && !want.has(code)) || seen.has(code)) continue;
+    seen.add(code);
+    cities.push({
+      cityCode: code,
+      cityName: findCity(code)?.name ?? CITY_BANK[code]?.name ?? code,
+      nights: Math.max(1, Math.round(Number(c.nights)) || 1),
+      rationale: typeof c.rationale === 'string' ? c.rationale.slice(0, 200) : '',
+    });
+  }
+  if (cities.length === 0) throw new Error('AI suggested only unsupported cities.');
+  if (requested.some((code) => !seen.has(code))) throw new Error('AI left out a requested city.');
+
+  // Repair the total one night at a time on the longest stay, keeping the AI's city order.
+  let delta = totalNights - cities.reduce((s, c) => s + c.nights, 0);
+  while (delta !== 0) {
+    let i = 0;
+    cities.forEach((c, j) => { if (c.nights > cities[i]!.nights) i = j; });
+    if (delta < 0 && cities[i]!.nights <= 1) throw new Error('More cities than nights.');
+    cities[i]!.nights += Math.sign(delta);
+    delta -= Math.sign(delta);
+  }
+  return { cities, summary: typeof raw.summary === 'string' ? raw.summary.trim().slice(0, 300) : '' };
+}
+
+export async function suggestItinerary(input: SuggestInput, opts: { timeoutMs?: number; deadline?: number; signal?: AbortSignal } = {}): Promise<SuggestResult> {
+  const requested = requestedCityCodes(input.destinationsText);
   const userMsg = [
     `Destinations the customer wants to visit: ${input.destinationsText}`,
     `Total nights: ${input.totalNights}`,
@@ -88,35 +128,15 @@ export async function suggestItinerary(input: SuggestInput): Promise<SuggestResu
     'Return ONLY the JSON object described in the instructions.',
   ].filter(Boolean).join('\n');
 
-  // 8000 leaves room for the reasoning model's thinking tokens + the JSON answer.
-  const text = await chat({ system: SYSTEM, user: userMsg, maxTokens: 8000, temperature: 0.3 });
+  const allowed = Array.from(new Set([...SUPPORTED_CITY_CODES, ...requested]));
+  const text = await chat({ system: systemPrompt(allowed), user: userMsg, maxTokens: 4000, temperature: 0.3, ...opts });
 
-  let raw: SuggestResult;
+  let raw: any;
   try {
-    raw = extractJson(text) as SuggestResult;
+    raw = extractJson(text);
   } catch (e: any) {
     console.error('[suggestItinerary] JSON parse failed. Raw:', text.slice(0, 400));
     throw new Error(e?.message ?? 'Could not read the AI itinerary. Please try again.');
   }
-
-  // Defensive validation — never trust LLM output blindly.
-  if (!Array.isArray(raw.cities) || raw.cities.length === 0) {
-    throw new Error('AI returned no cities.');
-  }
-  const cleanCities = raw.cities
-    .filter((c) => SUPPORTED_CITY_CODES.includes(c.cityCode))
-    .map((c) => ({ ...c, cityName: CITY_BANK[c.cityCode]?.name ?? c.cityName, nights: Math.max(1, Math.round(c.nights)) }));
-
-  if (cleanCities.length === 0) throw new Error('AI suggested only unsupported cities. Try different destinations.');
-
-  // Normalise total nights — if AI over/undershot, distribute the delta on the largest stay.
-  const sum = cleanCities.reduce((s, c) => s + c.nights, 0);
-  if (sum !== input.totalNights && cleanCities.length > 0) {
-    const delta = input.totalNights - sum;
-    cleanCities.sort((a, b) => b.nights - a.nights);
-    const biggest = cleanCities[0]!;
-    biggest.nights = Math.max(1, biggest.nights + delta);
-  }
-
-  return { cities: cleanCities, summary: raw.summary ?? '', warnings: raw.warnings ?? [] };
+  return cleanRoute(raw, requested, input.totalNights);
 }
