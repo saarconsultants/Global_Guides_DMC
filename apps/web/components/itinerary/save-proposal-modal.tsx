@@ -152,7 +152,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
             <ButtonLink href={`/p/${result.shareToken}`} target="_blank" rel="noreferrer" variant="ghost" className="gap-1.5"><ExternalLink className="w-4 h-4" />Preview as customer</ButtonLink>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={reset}>Close</Button>
-              <ButtonLink href="/proposals" external variant="primary">Go to My proposals</ButtonLink>
+              <ButtonLink href="/proposals" external variant="primary">Go to Proposals</ButtonLink>
             </div>
           </div>
         </div>

@@ -12,13 +12,15 @@ import { can } from '@/lib/auth/permissions';
 import { emailIsLive } from '@/lib/email/resend';
 import { formatTripDate, formatDateIST, todayIST } from '@/lib/format';
 import { getDisplayMoney } from '@/lib/money-server';
+import { formatDateRange } from '@/lib/utils';
 import { FileText, ExternalLink, Copy, Download, GitBranch, FileCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FilterBar, FilterChip } from '@/components/ui/filter-bar';
 import { duplicateProposalAction } from '@/app/actions/duplicate-proposal';
 import { reviseProposalAction } from '@/app/actions/revise-proposal';
 import { BookTripModal } from '@/components/bookings/book-trip-modal';
 import { RowSubmitButton } from '@/components/common/row-submit-button';
-import { EmailCustomerButton, CopyWhatsAppButton } from '@/components/proposals/share-actions';
+import { EmailCustomerButton, CopyWhatsAppButton, CopyLinkButton } from '@/components/proposals/share-actions';
+import { ActionForm } from '@/components/ui/action-form';
 
 const BOOKABLE = ['SENT', 'VIEWED', 'ACCEPTED'];
 const OPEN = ['DRAFT', 'SENT', 'VIEWED'];
@@ -45,10 +47,16 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
   const seesAll = can(actor.role, 'proposal.viewAll');
   const canBook = can(actor.role, 'booking.create');
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
-  const [{ fmt }, list, agency] = await Promise.all([
+  const [{ fmt }, list, agency, shares] = await Promise.all([
     getDisplayMoney(),
     listProposals({ q: sp.q, status: sp.status, mine: seesAll && sp.mine === '1', page }),
     db.agency.findUnique({ where: { id: actor.agencyId }, select: { quoteValidityDays: true } }),
+    // Hotel compare links, so a link can be found again after the share dialog is closed.
+    db.hotelShare.findMany({
+      where: { agencyId: actor.agencyId, ...(seesAll ? {} : { createdById: actor.userId }) },
+      orderBy: { createdAt: 'desc' }, take: 10,
+      select: { token: true, cityName: true, checkIn: true, checkOut: true, guests: true, createdAt: true, viewedAt: true },
+    }),
   ]);
   const { rows, total, pageSize } = list;
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -180,6 +188,29 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
           )}
         </CardContent>
       </Card>
+
+      {shares.length > 0 && !filtered && page === 1 && (
+        <Card id="shared-hotels" className="scroll-mt-24">
+          <CardContent className="pt-5">
+            <h2 className="text-[15px] font-bold text-ink">Hotel options you shared</h2>
+            <p className="text-[13px] text-[rgb(var(--text-secondary))] mt-0.5">The latest compare links sent from Hotels. Copy one to send it again.</p>
+            <ul className="mt-3 divide-y divide-border-subtle">
+              {shares.map((s) => (
+                <li key={s.token} className="py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px]">
+                  <span className="min-w-0">
+                    <span className="font-bold text-ink">{s.cityName}</span> · <span className="font-mono tnum">{formatDateRange(s.checkIn, s.checkOut)}</span> · {s.guests}
+                    <span className="block text-[12px] text-[rgb(var(--text-tertiary))]">Shared {formatDateIST(s.createdAt)}{s.viewedAt ? ` · Opened ${formatDateIST(s.viewedAt)}` : ' · Not opened yet'}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-3">
+                    <a href={`/p/hotels/${s.token}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs text-crimson-700 hover:underline">Open <ExternalLink className="w-3 h-3" aria-hidden /></a>
+                    <CopyLinkButton path={`/p/hotels/${s.token}`} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
@@ -221,14 +252,19 @@ function ProposalActions({ p, canBook, emailOn, walletBalance, creditLimit, stac
         <a href={`/p/${p.shareToken}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs text-crimson-700 hover:underline" title="Open the customer link (your own visits are not counted as customer views)">
           Customer link <ExternalLink className="w-3 h-3" aria-hidden />
         </a>
+        {shareable && <CopyLinkButton path={`/p/${p.shareToken}`} proposalId={p.id} />}
         {shareable && emailOn && p.lead?.customerEmail && <EmailCustomerButton proposalId={p.id} email={p.lead.customerEmail} />}
         {shareable && <CopyWhatsAppButton proposalId={p.id} shareToken={p.shareToken} code={p.code} customerName={p.lead?.customerName} />}
         <a href={`/api/proposal-pdf/${p.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs text-[rgb(var(--text-secondary))] hover:text-crimson-700" title="Download branded PDF"><Download className="w-3 h-3" aria-hidden />PDF</a>
         {/* Revising retires the original, which would hide a booked trip's voucher. */}
         {p.status !== 'BOOKED' && p.status !== 'SUPERSEDED' && (
-          <form action={reviseProposalAction.bind(null, p.id)} className="inline">
-            <RowSubmitButton icon={<GitBranch className="w-3 h-3" />} label="Revise" pendingLabel="Revising…" title={`Create version ${p.version + 1}. The customer's link will open the new version.`} />
-          </form>
+          <ActionForm
+            action={reviseProposalAction.bind(null, p.id)}
+            className="inline"
+            confirm={`Create version ${p.version + 1} of ${p.code}? ${p.code} will be closed and its customer link will open the new version.${p.status === 'ACCEPTED' ? ' The customer accepted this version, so they will need to accept the new one.' : ''} To make a small change, open the proposal and save it instead.`}
+          >
+            <RowSubmitButton icon={<GitBranch className="w-3 h-3" />} label="Revise" title={`Create version ${p.version + 1}. The customer's link will open the new version.`} />
+          </ActionForm>
         )}
         <form action={duplicateProposalAction.bind(null, p.id)} className="inline">
           <RowSubmitButton icon={<Copy className="w-3 h-3" />} label="Copy" pendingLabel="Copying…" title="Copy as a new draft for a new customer" />

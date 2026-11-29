@@ -1,7 +1,7 @@
 'use client';
 // Row actions on the Proposals list that send the customer link. Each one marks a draft as Sent.
 import { useState } from 'react';
-import { Mail, MessageCircle } from 'lucide-react';
+import { Link2, Mail, MessageCircle } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { emailProposalToCustomerAction, markProposalSentAction } from '@/app/actions/save-proposal';
@@ -45,6 +45,26 @@ export function CopyWhatsAppButton({ proposalId, shareToken, code, customerName 
       }}
     >
       <MessageCircle className="w-3 h-3" aria-hidden />Copy WhatsApp message
+    </button>
+  );
+}
+
+/** Copies a customer link (path like /p/abc) to paste anywhere; with proposalId, marks that proposal Sent. */
+export function CopyLinkButton({ path, proposalId }: { path: string; proposalId?: string }) {
+  return (
+    <button
+      type="button" className={rowBtn} title="Copy the customer link"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(`${window.location.origin}${path}`);
+          toast.success('Customer link copied');
+          if (proposalId) void markProposalSentAction(proposalId);
+        } catch {
+          toast.error('Could not copy', 'Your browser blocked copying. Open the customer link and copy it from the address bar.');
+        }
+      }}
+    >
+      <Link2 className="w-3 h-3" aria-hidden />Copy link
     </button>
   );
 }

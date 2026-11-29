@@ -5,11 +5,11 @@ import { statusLabel } from '@/lib/labels';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatCard } from '@/components/ui/stat-card';
-import { listLeads } from '@/lib/db/proposals';
+import { listLeads, leadStats } from '@/lib/db/proposals';
 import { formatDateShort, formatDayMonth } from '@/lib/utils';
 import { getDisplayMoney } from '@/lib/money-server';
 import { LeadActions } from '@/components/leads/lead-actions';
-import { ClipboardList, HelpCircle, Plus } from 'lucide-react';
+import { ClipboardList, HelpCircle, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FilterBar } from '@/components/ui/filter-bar';
 import Link from 'next/link';
 import { RouteCode } from '@/components/ui/pass';
@@ -17,23 +17,35 @@ import { RouteCode } from '@/components/ui/pass';
 export const dynamic = 'force-dynamic';
 
 const statusVariant: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = {
-  NEW: 'info', QUOTED: 'neutral', FOLLOWUP: 'warning', BOOKED: 'success', LOST: 'danger',
+  NEW: 'info', QUOTED: 'neutral', FOLLOWUP: 'warning', ACCEPTED: 'success', BOOKED: 'success', LOST: 'danger',
 };
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
-  const { fmt } = await getDisplayMoney();
+type SP = { q?: string; status?: string; page?: string };
+
+/** /leads with the given filters; empty values dropped. */
+function hrefWith(sp: SP, patch: Partial<SP>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...sp, ...patch })) if (v) q.set(k, v);
+  const s = q.toString();
+  return s ? `/leads?${s}` : '/leads';
+}
+
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const rows = await listLeads({ q: sp.q, status: sp.status });
-  const total = rows.length;
-  const converted = rows.filter((r) => r.status === 'BOOKED').length;
+  const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
+  const [{ fmt }, list, stats] = await Promise.all([getDisplayMoney(), listLeads({ q: sp.q, status: sp.status, page }), leadStats()]);
+  const { rows, total: matching, pageSize } = list;
+  const pages = Math.max(1, Math.ceil(matching / pageSize));
+  const filtered = !!(sp.q || sp.status);
+  // Headline numbers count every lead, whatever the search or filter below.
+  const { total, booked: converted, lastAt } = stats;
   const convRate = total > 0 ? Math.round((converted / total) * 100) : 0;
-  const last = rows[0];
 
   const kpis = [
     { l: 'Total leads',  v: String(total),     s: 'all-time' },
     { l: 'Converted',    v: String(converted), s: 'now booked' },
     { l: 'Conv. rate',   v: total ? `${convRate}%` : '—', s: 'booked / total' },
-    { l: 'Last lead',    v: last ? formatDayMonth(last.createdAt) : '—', s: 'most recent' },
+    { l: 'Last lead',    v: lastAt ? formatDayMonth(lastAt) : '—', s: 'most recent' },
   ];
 
   return (
@@ -68,7 +80,14 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
       <Card>
         <CardContent className="pt-2">
-          {rows.length === 0 ? (
+          {rows.length === 0 && filtered ? (
+            <EmptyState
+              icon={<ClipboardList className="w-7 h-7" />}
+              title="No leads match"
+              body="Try a different search or clear the filters."
+              primary={{ label: 'Clear filters', href: '/leads' }}
+            />
+          ) : rows.length === 0 ? (
             <EmptyState
               icon={<ClipboardList className="w-7 h-7" />}
               title="No leads yet"
@@ -156,6 +175,15 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                 </tbody>
               </table>
             </div>
+            {pages > 1 && (
+              <nav aria-label="Pages" className="flex items-center justify-between gap-3 pt-4 text-[13px]">
+                <span className="text-[rgb(var(--text-secondary))] tnum">Page {page} of {pages} · {matching} leads</span>
+                <div className="flex items-center gap-2">
+                  {page > 1 && <Link href={hrefWith(sp, { page: page - 1 > 1 ? String(page - 1) : undefined }) as any} className="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-3 rounded-md border border-border font-semibold hover:border-border-strong"><ChevronLeft className="w-4 h-4" aria-hidden />Previous</Link>}
+                  {page < pages && <Link href={hrefWith(sp, { page: String(page + 1) }) as any} className="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-3 rounded-md border border-border font-semibold hover:border-border-strong">Next<ChevronRight className="w-4 h-4" aria-hidden /></Link>}
+                </div>
+              </nav>
+            )}
             </>
           )}
         </CardContent>
