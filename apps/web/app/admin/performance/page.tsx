@@ -32,7 +32,7 @@ export default async function AdminPerformancePage({ searchParams }: PageProps) 
     <AdminPage>
       <PageHeader
         title="Performance"
-        description="Conversion and revenue by agency across the platform."
+        description="Conversion and sales value by agency across the platform."
       />
 
       <FilterRow label="Window">
@@ -43,11 +43,11 @@ export default async function AdminPerformancePage({ searchParams }: PageProps) 
 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
         <StatCard label="Agencies" value={String(totals.agencies)} sub="on the platform" />
-        <StatCard label="Counsellors" value={String(totals.counsellors)} sub="on agency teams" />
+        <StatCard label="Team members" value={String(totals.counsellors)} sub="on agency teams" />
         <StatCard label="Proposals sent" value={String(totals.sent)} sub={win.label} />
         <StatCard label="Win rate" value={`${totals.conversionPct}%`} sub="sent → won" />
         <div className="col-span-2 lg:col-span-1">
-          <StatCard label="Revenue (won)" value={formatINR(totals.revenuePaise)} sub={win.label} mono />
+          <StatCard label="Sales value (won)" value={formatINR(totals.revenuePaise)} sub={win.label} mono />
         </div>
       </div>
 
@@ -58,7 +58,7 @@ export default async function AdminPerformancePage({ searchParams }: PageProps) 
           {!hasData ? (
             <EmptyState dense icon={<BarChart3 className="w-7 h-7 text-[rgb(var(--text-tertiary))]" />} title="No proposals in this window" body="Pick a wider time range or wait for agencies to start quoting." />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Performance by agency table">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left label border-b border-border">
@@ -68,7 +68,7 @@ export default async function AdminPerformancePage({ searchParams }: PageProps) 
                     <th className="py-2 px-3 font-semibold text-right">Won</th>
                     <th className="py-2 px-3 font-semibold text-right">Booked</th>
                     <th className="py-2 px-3 font-semibold text-right">Win rate</th>
-                    <th className="py-2 pl-3 font-semibold text-right">Revenue</th>
+                    <th className="py-2 pl-3 font-semibold text-right whitespace-nowrap">Sales value</th>
                   </tr>
                 </thead>
                 <tbody>
