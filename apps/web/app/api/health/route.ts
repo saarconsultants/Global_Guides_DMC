@@ -17,11 +17,12 @@ export async function GET(req: Request) {
   const apis = inventoryStatus();
   let suppliers: Record<string, { ok: boolean; status: number | null; env?: string }> | undefined;
   if (new URL(req.url).searchParams.get('check')) {
-    const [leamigo, flights, unifystays] = await Promise.all([probeApi('leamigo'), probeApi('flights'), probeApi('unifystays')]);
+    const [leamigo, flights, unifystays, ai] = await Promise.all([probeApi('leamigo'), probeApi('flights'), probeApi('unifystays'), probeApi('ai')]);
     suppliers = {
       leamigo: { ok: !!leamigo.reachable, status: leamigo.status ?? null },
       unifystays: { ok: !!unifystays.reachable, status: unifystays.status ?? null, env: unifyBaseUrl().includes('sandbox') ? 'sandbox' : 'production' },
       flights: { ok: !!flights.reachable, status: flights.status ?? null },
+      ai: { ok: !!ai.reachable, status: ai.status ?? null },
     };
   }
   try {

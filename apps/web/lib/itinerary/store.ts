@@ -77,9 +77,23 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
         const ci = new Date(d.stay.checkIn); const co = new Date(d.stay.checkOut);
         return { ...d, stay: { hotel, checkIn: ci.toISOString(), checkOut: co.toISOString() } };
       });
-      next.days = cur.days.map((day) =>
-        day.cityCode === cityCode ? { ...day, overnightAtHotelId: hotel.id, inclusions: day.inclusions.map((i) => i.kind === 'transfer' && i.transfer.kind === 'arrival' ? { kind: 'transfer', transfer: { ...i.transfer, toName: hotel.name } } : i.kind === 'transfer' && i.transfer.kind === 'departure' ? { kind: 'transfer', transfer: { ...i.transfer, fromName: hotel.name } } : i) } : day,
-      );
+      // A live transfer leg was quoted to the old hotel's address: drop it so booking asks to re-pick the
+      // transfer instead of sending the car to the old hotel.
+      const oldName = cur.destinations.find((d) => d.cityCode === cityCode)?.stay?.hotel.name;
+      const repoint = (t: Transfer, patch: Partial<Transfer>): Transfer => { const { leamigo: _stale, ...rest } = t; return { ...rest, ...patch }; };
+      next.days = cur.days.map((day) => ({
+        ...day,
+        overnightAtHotelId: day.cityCode === cityCode ? hotel.id : day.overnightAtHotelId,
+        inclusions: day.inclusions.map((i) => {
+          if (i.kind !== 'transfer') return i;
+          if (day.cityCode === cityCode && i.transfer.kind === 'arrival') return { kind: 'transfer', transfer: repoint(i.transfer, { toName: hotel.name }) };
+          if (day.cityCode === cityCode && i.transfer.kind === 'departure') return { kind: 'transfer', transfer: repoint(i.transfer, { fromName: hotel.name }) };
+          if (i.transfer.kind === 'inter-city' && oldName && (i.transfer.toName === oldName || i.transfer.fromName === oldName)) {
+            return { kind: 'transfer', transfer: repoint(i.transfer, i.transfer.toName === oldName ? { toName: hotel.name } : { fromName: hotel.name }) };
+          }
+          return i;
+        }),
+      }));
       next.pricePaise = recalcPrice(next);
       next.pricePerAdultPaise = recalcPerAdult(next);
       return { byId: { ...s.byId, [id]: next } };

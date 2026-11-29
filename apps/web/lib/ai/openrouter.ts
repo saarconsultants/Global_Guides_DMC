@@ -3,22 +3,16 @@
 // Server-side only — OPENROUTER_API_KEY never reaches the browser. We call the
 // plain HTTP /chat/completions endpoint with `fetch` (no SDK dependency).
 //
-// Default model: meta-llama/llama-3.3-70b-instruct:free — free, fast, NON-
-// reasoning, strong at structured JSON. Free models are rate-limited and shared,
-// so on a 429 / transient failure we automatically fall back through other free
-// models (different upstream providers) before giving up. Override the primary
-// with OPENROUTER_MODEL. Structured output is prompt-based JSON, parsed
-// defensively in suggest-itinerary.ts.
+// Model chain: the primary is the PAID meta-llama/llama-3.3-70b-instruct (fast, non-reasoning, good
+// at structured JSON; a full trip costs well under a rupee). On a 429 / 402 / timeout / outage we fall
+// back through free models on other providers before giving up. OPENROUTER_MODEL, when set, goes first.
+// Structured output is prompt-based JSON, parsed defensively by the callers.
+// Callers pass a per-model timeoutMs and an overall deadline so the chain never outlives the route.
 
 const BASE = process.env.OPENROUTER_BASE_URL ?? 'https://openrouter.ai/api/v1';
 
-// Free, non-reasoning instruct models in fallback order. All return clean JSON
-// quickly and sit on different providers, so a 429 on one often clears on the next.
-// Primary is the PAID Llama 3.3 70B (~$0.15/M blended — a full trip costs
-// well under a rupee; the owner's credit covers thousands of builds). Free
-// variants rotate in and out of OpenRouter's catalogue, so they are only
-// fallbacks now.
-const FREE_FALLBACKS = [
+// Paid primary, then free fallbacks (free variants rotate in and out of OpenRouter's catalogue).
+const MODEL_CHAIN = [
   'meta-llama/llama-3.3-70b-instruct',
   'qwen/qwen3-next-80b-a3b-instruct:free',
   'nousresearch/hermes-3-llama-3.1-405b:free',
@@ -26,7 +20,7 @@ const FREE_FALLBACKS = [
 
 function modelChain(): string[] {
   const primary = process.env.OPENROUTER_MODEL?.trim();
-  const chain = primary ? [primary, ...FREE_FALLBACKS] : [...FREE_FALLBACKS];
+  const chain = primary ? [primary, ...MODEL_CHAIN] : [...MODEL_CHAIN];
   return Array.from(new Set(chain)); // dedupe, preserve order
 }
 
@@ -47,7 +41,7 @@ export function aiKeyError(): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// Errors flagged retryable cause chat() to try the next free model.
+// Errors flagged retryable cause chat() to try the next model in the chain.
 class RetryableError extends Error {
   readonly retryable = true;
 }
@@ -57,11 +51,28 @@ interface ChatOpts {
   user: string;
   maxTokens?: number;
   temperature?: number;
+  /** Per-model request timeout. */
   timeoutMs?: number;
+  /** Epoch ms after which no further model is tried and requests are cut short. */
+  deadline?: number;
+  /** Aborts the request (agent cancelled the build). */
+  signal?: AbortSignal;
+}
+
+// Alert the platform once per instance per 6 hours when credit runs out (the AI then
+// quietly falls back to typed-order trips for everyone).
+let lastCreditAlert = 0;
+async function alertCreditOut() {
+  if (Date.now() - lastCreditAlert < 6 * 3_600_000) return;
+  lastCreditAlert = Date.now();
+  try {
+    const { notifyPlatform } = await import('@/lib/email/notify');
+    await notifyPlatform('AI trip planner: OpenRouter credit has run out', 'OpenRouter answered 402 (insufficient credit). AI trip builds now fall back to the typed city order without AI choices. Top up the OpenRouter balance at openrouter.ai to restore the AI planner.');
+  } catch { /* never break the build */ }
 }
 
 /**
- * One-shot chat completion with automatic free-model fallback. Returns the
+ * One-shot chat completion with automatic model fallback. Returns the
  * assistant's text content. Throws a clean, user-facing Error only after every
  * model in the chain has failed (or on a non-retryable error like a bad key).
  */
@@ -72,21 +83,44 @@ export async function chat(opts: ChatOpts): Promise<string> {
   const models = modelChain();
   let lastErr: Error | null = null;
   for (let i = 0; i < models.length; i++) {
+    if (opts.deadline && opts.deadline - Date.now() < 2_000) break;   // no time left for another model
+    opts.signal?.throwIfAborted();
     try {
       return await callModel(models[i]!, key, opts);
     } catch (e: any) {
       lastErr = e;
       if (!(e instanceof RetryableError)) throw e; // e.g. bad key — stop immediately
-      console.error(`[openrouter] ${models[i]} failed: ${e.message} — trying next free model`);
+      console.error(`[openrouter] ${models[i]} failed: ${e.message} — trying next model`);
       if (i < models.length - 1) await sleep(800); // brief gap to dodge the per-minute window
     }
   }
 
   const m = lastErr?.message ?? '';
-  if (/429|rate.?limit/i.test(m)) {
-    throw new Error('All free AI models are busy right now (rate limited). Please wait a minute and try again. Tip: adding a small one-time credit at openrouter.ai raises the free daily limit substantially.');
-  }
+  if (/402/.test(m)) { void alertCreditOut(); throw new Error('AI credit has run out.'); }
+  if (/429|rate.?limit/i.test(m)) throw new Error('The AI models are busy right now (rate limited). Please wait a minute and try again.');
   throw lastErr ?? new Error('AI request failed. Please try again.');
+}
+
+function requestSignal(opts: ChatOpts): AbortSignal {
+  const left = opts.deadline ? opts.deadline - Date.now() : Infinity;
+  const t = AbortSignal.timeout(Math.max(1_000, Math.min(opts.timeoutMs ?? 45_000, left)));
+  return opts.signal ? AbortSignal.any([t, opts.signal]) : t;
+}
+
+/** Health check: is the key accepted and how much credit is left. Never returns the key. */
+export async function probeOpenRouter(): Promise<{ reachable: boolean; status: number; ms: number; detail: string }> {
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) return { reachable: false, status: 0, ms: 0, detail: 'OPENROUTER_API_KEY is not set' };
+  const t0 = Date.now();
+  try {
+    const res = await fetch(`${BASE}/key`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5_000), cache: 'no-store' });
+    const j: any = await res.json().catch(() => null);
+    const left = j?.data?.limit_remaining;
+    const detail = !res.ok ? `HTTP ${res.status}` : typeof left === 'number' ? `credit left: ${left.toFixed(2)}` : `usage: ${Number(j?.data?.usage ?? 0).toFixed(2)}`;
+    return { reachable: res.ok, status: res.status, ms: Date.now() - t0, detail };
+  } catch (e: any) {
+    return { reachable: false, status: 0, ms: Date.now() - t0, detail: e?.name === 'TimeoutError' ? 'timed out' : 'could not reach OpenRouter' };
+  }
 }
 
 async function callModel(model: string, key: string, opts: ChatOpts): Promise<string> {
@@ -115,10 +149,11 @@ async function callModel(model: string, key: string, opts: ChatOpts): Promise<st
         'X-Title': process.env.OPENROUTER_SITE_NAME ?? 'Global Guides DMC',
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 45_000),
+      signal: requestSignal(opts),
       cache: 'no-store',
     });
   } catch (e: any) {
+    if (opts.signal?.aborted) throw e;   // cancelled by the agent: stop the chain
     if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new RetryableError('the model took too long to respond');
     throw new RetryableError('could not reach OpenRouter');
   }
@@ -127,7 +162,8 @@ async function callModel(model: string, key: string, opts: ChatOpts): Promise<st
     const raw = await res.text().catch(() => '');
     console.error(`[openrouter] ${model} HTTP ${res.status}:`, raw.slice(0, 400));
     if (res.status === 401) throw new Error('OpenRouter rejected the API key (401). Check OPENROUTER_API_KEY is correct and has access.');
-    if (res.status === 429) throw new RetryableError('free-tier rate limit (429)');
+    if (res.status === 429) throw new RetryableError('rate limit (429)');
+    if (res.status === 402) throw new RetryableError('out of credit (402)');   // free fallbacks may still answer
     if (res.status === 404) throw new RetryableError('model unavailable (404)'); // free models rotate — try the next
     if (res.status >= 500) throw new RetryableError(`upstream ${res.status}`);
     let msg = `OpenRouter HTTP ${res.status}`;

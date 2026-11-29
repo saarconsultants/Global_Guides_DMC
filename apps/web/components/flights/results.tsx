@@ -61,7 +61,7 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt }: { offer: FlightOffer; r
       <PassStub>
         <div className="label">Fare · all-in</div>
         <div className="money text-[24px] text-ink leading-none">{fmt(offer.fare.totalPaise)}</div>
-        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">taxes included</div>
+        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">for all travellers, taxes included</div>
         <SelectFlightButton offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} />
       </PassStub>
     </Pass>

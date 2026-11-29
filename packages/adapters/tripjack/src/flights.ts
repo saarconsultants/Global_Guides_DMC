@@ -53,7 +53,7 @@ export async function searchFlights(input: FlightSearchInput): Promise<FlightSea
     };
     // Search is read-only/idempotent → safe to retry once on a transient gateway 502.
     const raw = await tjPost<any>(SEARCH_PATH, body, { retries: 1 });
-    const result = normalise(raw);
+    const result = normalise(raw, input);
     cache.set(key, { at: Date.now(), result });
     return result;
   })();
@@ -64,8 +64,10 @@ export async function searchFlights(input: FlightSearchInput): Promise<FlightSea
 function mockResult(input: FlightSearchInput): FlightSearchResult {
   // Use baked fixture but swap the route codes so the UI looks accurate.
   const fx = JSON.parse(JSON.stringify(flightFixture)) as FlightSearchResult;
+  const pax = Math.max(1, input.adults + input.children);   // sample fares are party totals too
   fx.offers.forEach((o) => {
-    o.segments.forEach((s, i) => {
+    o.fare = { ...o.fare, baseFarePaise: o.fare.baseFarePaise * pax, taxesPaise: o.fare.taxesPaise * pax, totalPaise: o.fare.totalPaise * pax };
+    o.segments.forEach((s) => {
       const leg = input.legs[0]!;
       s.departureAirport = { ...s.departureAirport, code: leg.fromIATA };
       s.arrivalAirport = { ...s.arrivalAirport, code: leg.toIATA };
@@ -76,7 +78,7 @@ function mockResult(input: FlightSearchInput): FlightSearchResult {
   return fx;
 }
 
-function normalise(raw: any): FlightSearchResult {
+function normalise(raw: any, input: FlightSearchInput): FlightSearchResult {
   // Built from a real Tripjack v1 air-search-all response (2026-05).
   // Tripjack's flight-search uses `aI` for airline (note: post-booking docs use `al` — inconsistent across their APIs).
   const offers: FlightOffer[] = [];
@@ -97,9 +99,15 @@ function normalise(raw: any): FlightSearchResult {
       durationMin: Number(s?.duration ?? 0),
     }));
     const tp = t?.totalPriceList?.[0];
-    const fc = tp?.fd?.ADULT?.fC ?? {};
-    const total = Number(fc.TF ?? 0);
-    const base = Number(fc.BF ?? 0);
+    // fd holds one fare per passenger type (ADULT / CHILD / INFANT); the offer total is for the whole party.
+    // Child fare = adult fare when the supplier sends no CHILD block. Verify once against a live 2A+1C review price.
+    const fd = tp?.fd ?? {};
+    const sum = (k: 'TF' | 'BF') => {
+      const adult = Number(fd.ADULT?.fC?.[k] ?? 0);
+      return adult * input.adults + Number(fd.CHILD?.fC?.[k] ?? adult) * input.children + Number(fd.INFANT?.fC?.[k] ?? 0) * input.infants;
+    };
+    const total = sum('TF');
+    const base = sum('BF');
     const bI = tp?.fd?.ADULT?.bI ?? {};
     const checkInBag = bI?.iB ? String(bI.iB) : undefined;
     const cabinBag = bI?.cB ? String(bI.cB) : undefined;

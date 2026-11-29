@@ -10,6 +10,7 @@ import { probeTripjack } from '@gg/tripjack';
 import { probeHotelbeds } from '@gg/hotelbeds';
 import { probeLeamigo } from '@gg/leamigo';
 import { probeUnifystays } from '@gg/unifystays';
+import { probeOpenRouter } from '@/lib/ai/openrouter';
 
 export interface InventoryProbeResult {
   key: string;
@@ -33,6 +34,7 @@ export async function probeApi(key: string, force = false): Promise<InventoryPro
   else if (key === 'hotels' || key === 'activities' || key === 'transfers') base = await probeHotelbeds(key);
   else if (key === 'leamigo') base = await probeLeamigo();
   else if (key === 'unifystays') base = await probeUnifystays();
+  else if (key === 'ai') base = await probeOpenRouter();
   else throw new Error(`Unknown inventory API: ${key}`);
 
   const result: InventoryProbeResult = { key, ...base, checkedAt: new Date().toISOString() };

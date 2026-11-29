@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
 import { getActor } from '@/lib/auth/ctx';
+import { hit, clientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,10 @@ export async function POST(req: Request) {
       userEmail = actor.email ?? null;
     }
   } catch { /* unauth → ok */ }
+
+  if (!(await hit(`bug:${userId ? `user:${userId}` : `ip:${clientIp(req)}`}`, 10, 3600)).ok) {
+    return NextResponse.json({ ok: false, error: 'Thanks, we have your reports. Please wait a while before sending more.' }, { status: 429 });
+  }
 
   const report = await db.bugReport.create({
     data: {
