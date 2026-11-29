@@ -17,6 +17,8 @@ import { ResetPasswordButton } from '@/components/settings/reset-password-button
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Team' };
+
 export default async function TeamSettingsPage() {
   const actor = await requireAgency();
   const isOwner = actor.role === 'AGENCY_OWNER';

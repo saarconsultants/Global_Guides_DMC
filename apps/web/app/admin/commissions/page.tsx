@@ -27,6 +27,8 @@ type Rule = {
   agency: { name: string; code: string } | null;
 };
 
+export const metadata = { title: 'Commission rules' };
+
 export default async function AdminCommissionsPage() {
   const [rules, agencies] = await Promise.all([
     db.commissionRule.findMany({ orderBy: [{ agencyId: 'asc' }, { productType: 'asc' }], include: { agency: { select: { name: true, code: true } } } }),

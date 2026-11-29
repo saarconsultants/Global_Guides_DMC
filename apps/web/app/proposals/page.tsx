@@ -24,6 +24,8 @@ const statusVariant: Record<string, 'neutral' | 'info' | 'success' | 'warning' |
   DRAFT: 'neutral', SENT: 'info', VIEWED: 'info', ACCEPTED: 'success', BOOKED: 'success', DECLINED: 'danger', SUPERSEDED: 'neutral',
 };
 
+export const metadata = { title: 'Proposals' };
+
 export default async function ProposalsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
   const { fmt } = await getDisplayMoney();
   const sp = await searchParams;

@@ -15,6 +15,8 @@ import { ActionForm } from '@/components/ui/action-form';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Templates' };
+
 export default async function AdminTemplatesPage() {
   const rows = await db.itineraryTemplate.findMany({ orderBy: { createdAt: 'desc' }, select: TEMPLATE_CARD_SELECT });
   return (

@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { formatINR, formatDateShort } from '@/lib/utils';
 import { StatCard } from '@/components/ui/stat-card';
 import { notFound } from 'next/navigation';
+import { getActor } from '@/lib/auth/ctx';
 import { setAgencyStatusAction, updateAgencyMarkupAction, creditAgencyWalletAction, setAgencyCreditLimitAction, saveCommissionRuleAction, deleteCommissionRuleAction } from '@/app/actions/admin';
 import { viewAsAgencyAction } from '@/app/actions/impersonation';
 import { ArrowLeft, FileText, Users as UsersIcon, Wallet, Percent, Coins, Trash2, Plus, ArrowLeftRight } from 'lucide-react';
@@ -22,6 +23,13 @@ export const dynamic = 'force-dynamic';
 const statusVariant: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
   ACTIVE: 'success', PENDING: 'warning', SUSPENDED: 'danger',
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const actor = await getActor();
+  if (actor?.role !== 'SUPER_ADMIN') return { title: 'Agency' };
+  const a = await db.agency.findUnique({ where: { id: (await params).id }, select: { name: true } }).catch(() => null);
+  return { title: a?.name ?? 'Agency' };
+}
 
 export default async function AdminAgencyDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

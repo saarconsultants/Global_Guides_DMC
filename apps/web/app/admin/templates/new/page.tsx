@@ -4,6 +4,8 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { AdminPage } from '@/components/admin/admin-ui';
 
+export const metadata = { title: 'New template' };
+
 export default function NewTemplatePage() {
   return (
     <AdminPage>

@@ -24,6 +24,8 @@ const regionTint: Record<string, string> = {
   AMERICAS:    'bg-navy-900',
 };
 
+export const metadata = { title: 'Suggested itineraries' };
+
 export default async function SuggestedPage({ searchParams }: { searchParams: Promise<{ region?: string; category?: string }> }) {
   const { fmt } = await getDisplayMoney();
   const sp = await searchParams;

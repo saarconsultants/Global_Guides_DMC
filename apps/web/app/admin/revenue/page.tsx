@@ -23,6 +23,8 @@ const RANGES = [
   { key: 'all', label: 'All time' },
 ];
 
+export const metadata = { title: 'Estimated commission' };
+
 export default async function AdminRevenuePage({ searchParams }: Props) {
   const sp = await searchParams;
   const days = sp.days ?? '30';

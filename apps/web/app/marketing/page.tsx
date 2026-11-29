@@ -14,6 +14,8 @@ import { WidgetSnippet } from '@/components/marketing/widget-snippet';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Marketing flyers' };
+
 export default async function MarketingPage() {
   const { fmt } = await getDisplayMoney();
   const actor = await requireAgency();

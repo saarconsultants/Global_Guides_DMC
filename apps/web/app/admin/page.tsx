@@ -13,6 +13,8 @@ import { Pill } from '@/components/ui/pill';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Admin' };
+
 export default async function AdminOverview() {
   const [agencyCount, proposalCount, bookingCount, totalCommission, recent] = await Promise.all([
     db.agency.count(),

@@ -6,6 +6,8 @@ import { SettingsTabs, SETTINGS_CONTAINER } from '@/components/settings/settings
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Settings' };
+
 export default async function SettingsPage() {
   const actor = await requireAgency();
   const agency = await db.agency.findUnique({ where: { id: actor.agencyId } });

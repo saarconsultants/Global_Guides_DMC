@@ -24,6 +24,8 @@ function cityCodes(raw: string): string[] {
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'FIT holidays' };
+
 export default async function FITPackagesPage() {
   const { fmt } = await getDisplayMoney();
   const templates = await db.itineraryTemplate.findMany({

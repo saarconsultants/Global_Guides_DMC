@@ -19,6 +19,8 @@ interface PageProps {
   searchParams: Promise<{ city?: string; checkin?: string; checkout?: string; adults?: string; rooms?: string; children?: string; occ?: string; nationality?: string; residence?: string; star?: string; board?: string; refundable?: string; sort?: string }>;
 }
 
+export const metadata = { title: 'Hotels' };
+
 export default async function HotelsPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const city = (sp.city ?? 'PAR').toUpperCase();

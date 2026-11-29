@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { after } from 'next/server';
 import type { Metadata } from 'next';
+import { customerMeta } from '@/lib/customer-meta';
 import { getProposalByToken, proposalToItinerary, recordProposalView } from '@/lib/db/share';
 import { formatDateShort, formatWeekdayDate, formatDayMonth } from '@/lib/utils';
 import { displayMoneyFor } from '@/lib/money-server';
@@ -16,11 +17,12 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
   const p = await getProposalByToken(token);
-  if (!p) return { title: 'Proposal not found' };
-  return {
+  if (!p) return customerMeta({ title: 'Link not valid', description: '' });
+  return customerMeta({
     title: `${p.name} — ${p.agency.name}`,
-    description: `Trip proposal: ${p.name}. Total ${(await displayMoneyFor(p.agency.currency)).fmt(p.pricePaise)}.`,
-  };
+    description: `Trip proposal from ${p.agency.name}: ${p.name}. Total ${(await displayMoneyFor(p.agency.currency)).fmt(p.pricePaise)}.`,
+    agency: p.agency,
+  });
 }
 
 export default async function ProposalPublicPage({ params }: { params: Promise<{ token: string }> }) {

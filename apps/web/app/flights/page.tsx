@@ -13,6 +13,8 @@ interface PageProps {
   searchParams: Promise<{ from?: string; legs?: string; children?: string; infants?: string; airline?: string; fare?: string; to?: string; date?: string; adults?: string; cabin?: string; directOnly?: string; returnTo?: string; leg?: 'outbound' | 'return'; rdate?: string }>;
 }
 
+export const metadata = { title: 'Flights' };
+
 export default async function FlightsPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   // Multi-city: "DEL-CDG-2027-01-10|CDG-AMS-2027-01-15". Each flight is priced on its own.

@@ -20,6 +20,8 @@ interface PageProps {
   searchParams: Promise<{ city?: string; from?: string; to?: string; adults?: string; name?: string; country?: string }>;
 }
 
+export const metadata = { title: 'Activities' };
+
 export default async function ActivitiesPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const city = (sp.city ?? 'PAR').toUpperCase();

@@ -8,6 +8,8 @@ import Link from 'next/link';
 import { AdminPage } from '@/components/admin/admin-ui';
 import { CopyLink } from '@/components/admin/copy-link';
 
+export const metadata = { title: 'Onboard an agency' };
+
 export default function NewAgencyPage() {
   return (
     <AdminPage narrow>

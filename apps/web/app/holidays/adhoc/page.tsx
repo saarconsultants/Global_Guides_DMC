@@ -7,6 +7,8 @@ import { AdhocGroupForm } from './adhoc-form';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Group quote request' };
+
 export default async function AdhocGroupPage() {
   await requireAgency();
   return (

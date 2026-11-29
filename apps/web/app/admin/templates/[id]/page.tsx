@@ -8,6 +8,8 @@ import { AdminPage } from '@/components/admin/admin-ui';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Edit template' };
+
 export default async function EditTemplatePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const t = await db.itineraryTemplate.findUnique({ where: { id } });

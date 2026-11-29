@@ -21,6 +21,8 @@ const WINDOWS = [
 
 interface PageProps { searchParams: Promise<{ d?: string }> }
 
+export const metadata = { title: 'Team performance' };
+
 export default async function TeamPerformancePage({ searchParams }: PageProps) {
   const actor = await requireAgency();
   const { fmt } = await getDisplayMoney();

@@ -7,12 +7,23 @@ import { HotelDetailGallery } from '@/components/hotels/hotel-detail-gallery';
 import { Star, MapPin, Mail, Phone, Globe, Check, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
 
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ code: string }>;
   searchParams: Promise<{ from?: string }>;
+}
+
+// One supplier call per request, shared by the page and its title.
+const loadHotel = cache((code: number) => getHotelDetail(code));
+
+export async function generateMetadata({ params }: { params: Promise<{ code: string }> }) {
+  const code = parseInt((await params).code.replace(/^HB-/, ''), 10);
+  if (!isLive('hotels') || !Number.isFinite(code)) return { title: 'Hotel' };
+  const hotel = await loadHotel(code).catch(() => null);
+  return { title: hotel?.name ?? 'Hotel' };
 }
 
 export default async function HotelDetailPage({ params, searchParams }: PageProps) {
@@ -29,7 +40,7 @@ export default async function HotelDetailPage({ params, searchParams }: PageProp
   }
 
   if (!Number.isFinite(code)) notFound();
-  const hotel = await getHotelDetail(code);
+  const hotel = await loadHotel(code);
   if (!hotel) notFound();
 
   const backHref = sp.from ? decodeURIComponent(sp.from) : '/hotels';

@@ -20,6 +20,8 @@ const statusVariant: Record<string, 'neutral' | 'info' | 'success' | 'warning' |
   NEW: 'info', QUOTED: 'neutral', FOLLOWUP: 'warning', BOOKED: 'success', LOST: 'danger',
 };
 
+export const metadata = { title: 'Leads' };
+
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
   const { fmt } = await getDisplayMoney();
   const sp = await searchParams;

@@ -5,6 +5,8 @@ import { Sparkles } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Accept invite' };
+
 export default async function InviteAcceptPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const invite = await db.invite.findUnique({ where: { token }, include: { agency: { select: { name: true, primaryColor: true, accentColor: true, logoUrl: true } } } });

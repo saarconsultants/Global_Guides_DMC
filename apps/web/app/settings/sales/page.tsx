@@ -25,6 +25,8 @@ const PRODUCT_META = [
   { key: 'INSURANCE', label: 'Insurance',  icon: ShieldCheck, suggested: 25 },
 ];
 
+export const metadata = { title: 'Sales & markup' };
+
 export default async function SalesSettingsPage() {
   const actor = await requireAgency();
   const agency = await db.agency.findUnique({ where: { id: actor.agencyId } });

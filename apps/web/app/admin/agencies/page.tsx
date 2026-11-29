@@ -17,6 +17,8 @@ const statusVariant: Record<string, 'success' | 'warning' | 'danger' | 'neutral'
   ACTIVE: 'success', PENDING: 'warning', SUSPENDED: 'danger',
 };
 
+export const metadata = { title: 'Agencies' };
+
 export default async function AdminAgenciesPage() {
   const rows = await db.agency.findMany({
     orderBy: { createdAt: 'desc' },

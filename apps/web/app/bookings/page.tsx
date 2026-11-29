@@ -31,6 +31,8 @@ const statusVariant: Record<string, 'success' | 'warning' | 'danger' | 'neutral'
   CONFIRMED: 'success', PENDING: 'warning', CANCELLED: 'danger',
 };
 
+export const metadata = { title: 'Bookings' };
+
 export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { fmt } = await getDisplayMoney();
   const actor = await requireAgency();

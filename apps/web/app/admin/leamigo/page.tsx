@@ -9,6 +9,8 @@ export const maxDuration = 60;
 
 const PRODUCTS = ['all', 'transfer', 'rental', 'activity'] as const;
 
+export const metadata = { title: 'Leamigo' };
+
 export default async function LeamigoBookingsPage({ searchParams }: { searchParams: Promise<{ product?: string }> }) {
   await requireSuperAdmin();
   const { product = 'all' } = await searchParams;
