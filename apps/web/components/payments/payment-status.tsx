@@ -32,6 +32,7 @@ export function PaymentStatus({ proposalId, status, pricePaise, paidPaise, depos
   return (
     <>
       {paidPaise > 0 && <Pill variant="success">{paidPaise >= pricePaise ? 'Paid' : 'Part paid'} {formatInr(paidPaise)}</Pill>}
+      {paidPaise > pricePaise && status !== 'SUPERSEDED' && <Pill variant="warning">Refund due to customer {formatInr(paidPaise - pricePaise)}</Pill>}
       {canSet && (
         <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center min-h-6 hit-area text-xs font-semibold text-crimson-700 hover:underline" title="How much the customer pays online first">
           {depositPaise ? `Deposit ${formatInr(depositPaise)}` : 'Set deposit'}

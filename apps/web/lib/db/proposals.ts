@@ -402,6 +402,8 @@ export async function reviseProposal(sourceId: string): Promise<{ id: string; co
     const created = await createProposalWithCode({
       ...copyOf(src, days), agencyId: actor.agencyId, ownerUserId: src.ownerUserId ?? actor.userId, leadId: src.leadId, templateId: src.templateId,
       version: src.version + 1, revisedFromId: src.id,
+      // Same customer, same trip: what they already paid (and the deposit asked) carries over (a copy starts at 0).
+      paidPaise: src.paidPaise, depositPaise: src.depositPaise,
     }, tx);
     // Only retire a version that is still open: two quick clicks must not chain two revisions.
     const r = await tx.proposal.updateMany({ where: { id: src.id, status: { notIn: ['BOOKED', 'SUPERSEDED'] } }, data: { status: 'SUPERSEDED', supersededById: created.id } });

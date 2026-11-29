@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
 import { createOrder, keyId } from '@/lib/payments/razorpay';
 import { razorpayEnabled } from '@/lib/flags';
-import { amountDue, PAYABLE } from '@/lib/db/customer-payments';
+import { amountDue, OPEN_ORDER_MS, PAYABLE } from '@/lib/db/customer-payments';
 import { hit, clientIp } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -23,6 +23,11 @@ export async function POST(req: Request) {
   if (!PAYABLE.includes(p.status)) return NextResponse.json({ ok: false, error: 'This proposal cannot be paid online. Contact your travel agent.' }, { status: 409 });
   const due = amountDue(p);
   if (due < 100n) return NextResponse.json({ ok: false, error: 'Nothing is due on this proposal.' }, { status: 409 });
+  // A second click, tab or reload while a payment is still going through: reuse that order (Razorpay takes
+  // one successful payment per order), so the same balance can't be paid twice.
+  const open = await db.customerPayment.findFirst({ where: { proposalId: p.id, status: 'CREATED', createdAt: { gt: new Date(Date.now() - OPEN_ORDER_MS) } }, orderBy: { createdAt: 'desc' } });
+  if (open && open.amountPaise === due) return NextResponse.json({ ok: true, orderId: open.orderId, amountPaise: Number(due), keyId: keyId(), agencyName: p.agency.name, code: p.code });
+  if (open) return NextResponse.json({ ok: false, error: 'A payment is already being processed. Wait a few minutes before paying again.' }, { status: 409 });
   try {
     const order = await createOrder(Number(due), `pay-${p.code}-${Date.now().toString(36)}`, { proposalId: p.id, purpose: 'customer-payment' });
     await db.customerPayment.create({ data: { orderId: order.id, proposalId: p.id, agencyId: p.agencyId, amountPaise: due } });
