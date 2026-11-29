@@ -15,7 +15,7 @@ import { StatCard } from '@/components/ui/stat-card';
 import { Briefcase, FileCheck } from 'lucide-react';
 import Link from 'next/link';
 import { SupplierItems } from '@/components/bookings/supplier-items';
-import { supplierRows } from '@/lib/bookings/rows';
+import { supplierRows, refsText } from '@/lib/bookings/rows';
 
 export const dynamic = 'force-dynamic';
 
@@ -123,7 +123,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                     <span className="text-[rgb(var(--text-secondary))]">Travel <span className="font-mono text-ink">{formatDateShort(b.proposal.travelDate)}</span> · Booked <span className="font-mono">{formatDateShort(b.bookedAt)}</span></span>
                     {showMoney && <span className="money font-bold text-[13.5px] text-right">{paid(b)}</span>}
                   </div>
-                  {b.pnrs && <div className="font-mono text-xs text-[rgb(var(--text-secondary))] break-all">Ref {b.pnrs}</div>}
+                  {b.pnrs && <div className="font-mono text-xs text-[rgb(var(--text-secondary))] break-all">Ref {refsText(b.pnrs)}</div>}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
                     {manage(b)}
                     <a href={`/api/booking-voucher/${b.proposal.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs font-semibold text-crimson-700 hover:underline" title="Download voucher PDF"><FileCheck className="w-3.5 h-3.5" />Voucher</a>
@@ -156,7 +156,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                       <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap text-[rgb(var(--text-secondary))]">{formatDateShort(b.bookedAt)}</td>
                       {showMoney && <td className="py-3 pr-4 money text-right">{paid(b)}</td>}
                       <td className="py-3 pr-4"><Pill variant={statusVariant[b.status] ?? 'neutral'}>{statusLabel(b.status)}</Pill>{b.isTest && <span className="block mt-1 text-[11.5px] font-bold text-amber-900">{TEST_BOOKING_LABEL}</span>}</td>
-                      <td className="py-3 pr-4 font-mono text-xs text-[rgb(var(--text-secondary))]">{b.pnrs ?? '—'}</td>
+                      <td className="py-3 pr-4 font-mono text-xs text-[rgb(var(--text-secondary))]">{refsText(b.pnrs) ?? '—'}</td>
                       <td className="py-3 pl-4 text-right whitespace-nowrap space-x-3">
                         {manage(b)}
                         <a href={`/api/booking-voucher/${b.proposal.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs font-semibold text-crimson-700 hover:underline" title="Download voucher PDF"><FileCheck className="w-3.5 h-3.5" />Voucher</a>

@@ -11,7 +11,7 @@ import { TEST_BOOKING_LABEL } from '@/lib/flags';
 import { formatDateTimeIST, formatTripDate } from '@/lib/format';
 import { statusLabel } from '@/lib/labels';
 import { getDisplayMoney } from '@/lib/money-server';
-import { supplierRows } from '@/lib/bookings/rows';
+import { supplierRows, refsText } from '@/lib/bookings/rows';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
 import { PageHeader } from '@/components/ui/page-header';
@@ -76,7 +76,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
             <Line label="Travel" value={formatTripDate(b.proposal.travelDate)} />
             <Line label="Booked" value={formatDateTimeIST(b.bookedAt)} />
             {bookedBy && <Line label="Booked by" value={bookedBy.name || bookedBy.email} />}
-            {b.pnrs && <Line label="Supplier refs" value={b.pnrs} mono />}
+            {b.pnrs && <Line label="Supplier refs" value={refsText(b.pnrs) ?? ''} mono />}
             {showMoney && !b.isTest && (
               <>
                 <Line label="Charged to wallet" value={fmt(b.paidPaise)} mono />

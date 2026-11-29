@@ -28,6 +28,9 @@ function guestsOf(x: SupplierItem): string | undefined {
   return undefined;
 }
 
+/** Booking.pnrs for display: older rows were saved with supplier codes ("HB 123"); agents never see those. */
+export const refsText = (pnrs: string | null) => pnrs?.replace(/\b(HB|US|LM) /g, '') || null;
+
 export function supplierRows(json: string | null, opts: { detail?: boolean } = {}): SupplierRow[] {
   if (!json) return [];
   let items: SupplierItem[];
