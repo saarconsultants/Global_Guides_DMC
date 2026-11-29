@@ -49,4 +49,6 @@ export async function markAllReadForUser(agencyId: string, userId: string) {
     where: { agencyId, OR: [{ userId }, { userId: null }], readAt: null },
     data: { readAt: new Date() },
   });
+  // housekeeping: read notifications older than 90 days are never shown again (the bell lists the newest few).
+  await db.notification.deleteMany({ where: { agencyId, readAt: { lt: new Date(Date.now() - 90 * 86_400_000) } } });
 }
