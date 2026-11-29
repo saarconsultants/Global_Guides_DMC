@@ -3,9 +3,11 @@
 //   action='details'    → live status, driver, supplier contacts, meeting points, voucher
 //   action='amend'      → guest details, flight number, notes (transfers and rentals)
 //   action='reschedule' → new start and end (Headout activities)
+// Changes are for owner and ops only (booking.create); details are readable by any staff.
 
 import { NextResponse } from 'next/server';
 import { requireAgency } from '@/lib/auth/ctx';
+import { routePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import { leamigoBookingLive, amendTransferBooking, amendRentalBooking, rescheduleActivityBooking } from '@gg/leamigo';
 import { productOf } from '@/lib/bookings/leamigo';
@@ -16,8 +18,9 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
-  const actor = await requireAgency();
   const body = await req.json().catch(() => ({}));
+  const actor = body?.action === 'details' ? await requireAgency() : await routePermission('booking.create');
+  if (actor instanceof Response) return actor;
   const booking = await db.booking.findFirst({ where: { id: String(body?.bookingId ?? ''), agencyId: actor.agencyId } });
   if (!booking?.supplierJson) return NextResponse.json({ ok: false, error: 'Booking not found.' }, { status: 404 });
   const items = JSON.parse(booking.supplierJson) as SupplierItem[];

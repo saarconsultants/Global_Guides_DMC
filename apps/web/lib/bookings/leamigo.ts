@@ -14,6 +14,7 @@ import {
   type LeamigoTransfer, type LeamigoRental,
 } from '@gg/leamigo';
 import type { Itinerary, Transfer, Activity } from '@/lib/itinerary/types';
+import { NO_ANSWER } from './hotelbeds';
 
 export type LeamigoProduct = 'transfer' | 'rental' | 'activity';
 type Rules = Array<{ hoursBefore: number; chargePct: number }>;
@@ -46,7 +47,8 @@ export interface TransferQuote {
 export interface SupplierTransferBooking {
   supplier: 'LEAMIGO';
   product?: LeamigoProduct;    // absent on bookings made before rentals/activities = 'transfer'
-  status: 'CONFIRMED' | 'FAILED' | 'CANCELLED';
+  /** PENDING: Leamigo did not answer in time, so it may be booked. Staff settle it from Admin › Bookings. */
+  status: 'CONFIRMED' | 'PENDING' | 'FAILED' | 'CANCELLED';
   key: string;
   fromName: string;
   toName: string;
@@ -55,6 +57,7 @@ export interface SupplierTransferBooking {
   vehicleName: string;
   provider: string;
   netPaise: number;
+  chargedPaise?: number;       // what the wallet was charged for this item at booking (refunds start from it)
   platformFeePaise?: number;   // activities: Leamigo fee, known only after booking
   reference?: string;
   bookingId?: string;
@@ -232,11 +235,7 @@ export async function bookTransfers(args: { transfers: TransferQuote[]; contact:
   const phone = c.phone.replace(/[\s-]/g, '');
   const person = { salutation: c.salutation, firstName: c.firstName.trim(), lastName: c.lastName.trim(), email: c.email.trim(), phone };
   return Promise.all(args.transfers.map(async (q): Promise<SupplierTransferBooking> => {
-    const base = {
-      supplier: 'LEAMIGO' as const, product: q.product, key: q.key, fromName: q.fromName, toName: q.toName,
-      pickupDate: q.pickupDate, pickupTime: q.pickupTime, vehicleName: q.vehicleName, provider: q.provider,
-      netPaise: q.netPaise, cancellationRules: q.cancellationRules,
-    };
+    const base = leamigoRow(q);
     const agentRef = `${args.clientReference}-${q.key}`;
     try {
       if (q.product === 'rental') {
@@ -251,9 +250,20 @@ export async function bookTransfers(args: { transfers: TransferQuote[]; contact:
       });
       return { ...base, status: 'CONFIRMED', reference: b.reference, bookingId: b.bookingId, supplierContact: b.supplierContact };
     } catch (e: any) {
+      // No answer (timeout, network, supplier error): it may be booked. Never book it again blindly.
+      if (e?.code === 'TIMEOUT' || e?.code === 'NETWORK' || e?.status >= 500) return { ...base, status: 'PENDING', error: NO_ANSWER };
       return { ...base, status: 'FAILED', error: e?.message ?? 'Leamigo booking failed.' };
     }
   }));
+}
+
+/** The saved row for one Leamigo item, before its outcome is known. */
+export function leamigoRow(q: TransferQuote): Omit<SupplierTransferBooking, 'status'> {
+  return {
+    supplier: 'LEAMIGO', product: q.product, key: q.key, fromName: q.fromName, toName: q.toName,
+    pickupDate: q.pickupDate, pickupTime: q.pickupTime, vehicleName: q.vehicleName, provider: q.provider,
+    netPaise: q.netPaise, cancellationRules: q.cancellationRules,
+  };
 }
 
 const ACTIVITY_PRICE_TOLERANCE_PCT = 2;

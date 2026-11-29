@@ -222,7 +222,8 @@ export interface GuestsInput { rooms: RoomGuests[] }
 
 export interface SupplierHotelBooking {
   supplier: 'HOTELBEDS';
-  status: 'CONFIRMED' | 'FAILED' | 'CANCELLED';
+  /** PENDING: the supplier did not answer in time, so the room may be booked. Staff settle it from Admin › Bookings. */
+  status: 'CONFIRMED' | 'PENDING' | 'FAILED' | 'CANCELLED';
   cityName: string;
   hotelId: string;
   hotelName: string;
@@ -230,6 +231,7 @@ export interface SupplierHotelBooking {
   checkIn: string;
   checkOut: string;
   netPaise: number;            // what we paid Hotelbeds, INR at booking time
+  chargedPaise?: number;       // what the wallet was charged for this stay at booking (refunds start from it)
   reference?: string;          // Hotelbeds booking reference
   hotelPhone?: string;         // voucher, certification 4.2
   rateComments?: string[];     // voucher, certification 4.4 (from the quote when the confirmation omits them)
@@ -256,7 +258,7 @@ export async function bookHotels(args: { hotels: HotelQuote[]; guests: GuestsInp
   const holder = { name: clean(lead.name), surname: clean(lead.surname) };
 
   return Promise.all(args.hotels.map(async (hq): Promise<SupplierHotelBooking> => {
-    const base = { supplier: 'HOTELBEDS' as const, cityName: hq.cityName, hotelId: hq.hotelId, hotelName: hq.hotelName, address: hq.address, checkIn: hq.checkIn, checkOut: hq.checkOut, netPaise: hq.netPaise };
+    const base = hotelbedsRow(hq);
     try {
       const booking = await createBooking({
         holder,
@@ -283,9 +285,21 @@ export async function bookHotels(args: { hotels: HotelQuote[]; guests: GuestsInp
         rateComments: hq.rates.map((r) => r.rateComments).filter((c): c is string => !!c),
       };
     } catch (e: any) {
+      // No answer (timeout, network, supplier error): the room may be booked. Never book it again blindly.
+      if (e?.status === 0 || e?.status >= 500) return { ...base, status: 'PENDING', error: NO_ANSWER };
       return { ...base, status: 'FAILED', error: e?.message ?? 'Booking failed.' };
     }
   }));
+}
+
+/** Shown on an item whose supplier did not answer: staff check it with the supplier and settle it. */
+export const NO_ANSWER = 'The supplier did not answer in time, so this may be booked. Do not book it again: Global Guides is checking and will update it.';
+/** Shown on an item saved before the supplier was called, when the booking was interrupted. */
+export const INTERRUPTED = 'The booking was interrupted before the supplier answered. Do not book it again: Global Guides is checking and will update it.';
+
+/** The saved row for one Hotelbeds stay, before its outcome is known. */
+export function hotelbedsRow(hq: HotelQuote): Omit<SupplierHotelBooking, 'status'> {
+  return { supplier: 'HOTELBEDS', cityName: hq.cityName, hotelId: hq.hotelId, hotelName: hq.hotelName, address: hq.address, checkIn: hq.checkIn, checkOut: hq.checkOut, netPaise: hq.netPaise };
 }
 
 export { buildOccupancies };

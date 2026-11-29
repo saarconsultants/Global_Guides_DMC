@@ -3,6 +3,9 @@
   "buildCommand": "npm run build",
   "installCommand": "npm install",
   "framework": "nextjs",
+  "crons": [
+    { "path": "/api/public/cron/bookings", "schedule": "30 3 * * *" }
+  ],
   "regions": [
     "bom1"
   ],

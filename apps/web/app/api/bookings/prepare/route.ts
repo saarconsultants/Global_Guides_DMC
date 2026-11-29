@@ -1,10 +1,11 @@
-// POST /api/bookings/prepare { proposalId } → live Hotelbeds price check for
-// every hotel and Leamigo transfer in the proposal: current price, cancellation
-// fees, rate comments. Transfers are prebooked (price frozen until booking).
-// Returns a signed quote that /api/bookings/confirm will book exactly.
+// POST /api/bookings/prepare { proposalId } → live price check for every hotel and Leamigo item in
+// the proposal: current price, cancellation fees, rate comments. Transfers are prebooked (price
+// frozen until booking). Returns a signed quote that /api/bookings/confirm will book exactly, and
+// `debitPaise`: the exact amount confirm will take from the wallet (same walletDebitPaise helper).
+// Owner and ops only (booking.create).
 
 import { NextResponse } from 'next/server';
-import { requireAgency } from '@/lib/auth/ctx';
+import { routePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import { proposalToItinerary } from '@/lib/db/proposals';
 import { prepareHotelBookings, signQuote, PRICE_TOLERANCE_PCT } from '@/lib/bookings/hotelbeds';
@@ -12,16 +13,20 @@ import { prepareTransfers } from '@/lib/bookings/leamigo';
 import { prepareUnifyStays } from '@/lib/bookings/unifystays';
 import { leamigoIsLive } from '@/lib/transfers/leamigo';
 import { sampleItems } from '@/lib/bookings/sample';
+import { bookingMode, notChargedLines, NOTHING_TO_BOOK } from '@/lib/bookings/confirm';
+import { walletDebitPaise } from '@/lib/itinerary/price';
+import { TEST_BOOKING_LABEL } from '@/lib/flags';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 export async function POST(req: Request) {
-  const actor = await requireAgency();
+  const actor = await routePermission('booking.create');
+  if (actor instanceof Response) return actor;
   const body = await req.json().catch(() => ({}));
   const proposalId = String(body?.proposalId ?? '');
-  const p = await db.proposal.findFirst({ where: { id: proposalId, agencyId: actor.agencyId }, include: { lead: true } });
+  const p = await db.proposal.findFirst({ where: { id: proposalId, agencyId: actor.agencyId }, include: { lead: true, agency: { select: { visaFeePaise: true, walletPaise: true, creditLimitPaise: true } } } });
   if (!p) return NextResponse.json({ ok: false, error: 'Proposal not found.' }, { status: 404 });
   const it = proposalToItinerary(p as any);
   if (!it) return NextResponse.json({ ok: false, error: 'Proposal data is unreadable.' }, { status: 422 });
@@ -33,8 +38,17 @@ export async function POST(req: Request) {
   ]);
   const order = it.destinations.map((d) => d.cityCode);
   const res = { ...hb, hotels: [...hb.hotels, ...us.hotels].sort((a, b) => order.indexOf(a.cityCode) - order.indexOf(b.cityCode)), problems: [...hb.problems, ...us.problems] };
-  const problems = [...sampleItems(it), ...res.problems, ...tr.problems.map((p) => ({ cityName: 'Leamigo', hotelName: p.label, reason: p.reason }))];
+  const problems = [...sampleItems(it), ...res.problems, ...tr.problems.map((p) => ({ cityName: 'Transfers and activities', hotelName: p.label, reason: p.reason }))];
   const live = res.hotels.length + tr.transfers.length > 0;
+
+  // Test or blocked supplier systems (lib/flags.ts supplierBookingMode).
+  const mode = bookingMode([...res.hotels.map((h) => (h.supplier === 'UNIFYSTAYS' ? 'UNIFYSTAYS' as const : 'HOTELBEDS' as const)), ...(tr.transfers.length ? ['LEAMIGO' as const] : [])]);
+  if ('error' in mode) problems.push({ cityName: 'This trip', hotelName: 'Booking', reason: mode.error });
+  if (!live && !problems.length) problems.push({ cityName: 'This trip', hotelName: 'Nothing to book', reason: NOTHING_TO_BOOK });
+  const isTest = 'mode' in mode && mode.mode === 'TEST';
+
+  const quotes = [...res.hotels, ...tr.transfers];
+  const debitPaise = isTest ? 0 : Number(walletDebitPaise({ it, storedNetPaise: p.netCostPaise, visaFeePaise: p.agency.visaFeePaise, quotes }));
   const signed = live && problems.length === 0 ? signQuote(proposalId, res.hotels, tr.transfers) : undefined;
   return NextResponse.json({
     ok: true,
@@ -46,5 +60,10 @@ export async function POST(req: Request) {
     tolerancePct: PRICE_TOLERANCE_PCT,
     rooms: it.intake.rooms,
     leadName: p.lead?.customerName ?? null,
+    debitPaise,
+    balancePaise: Number(p.agency.walletPaise),
+    creditLimitPaise: Number(p.agency.creditLimitPaise),
+    notCharged: notChargedLines(it),
+    test: isTest ? TEST_BOOKING_LABEL : null,
   });
 }

@@ -92,6 +92,7 @@ export interface SupplierUnifyBooking {
   status: 'CONFIRMED' | 'PENDING' | 'FAILED' | 'CANCELLED';
   cityName: string; hotelId: string; hotelName: string; address: string; checkIn: string; checkOut: string;
   netPaise: number;
+  chargedPaise?: number;           // what the wallet was charged for this stay at booking (refunds start from it)
   reference?: string;              // Unifystays booking_id (ubk_…): the key for status and cancellation
   idempotencyKey: string;
   unifyStatus?: string;
@@ -103,6 +104,8 @@ export interface SupplierUnifyBooking {
   leadGuest: string;
   conditions?: string;
   error?: string;
+  /** Fee quoted when a cancellation was sent, so one the supplier finishes later can still be refunded. */
+  cancelFeePaise?: number;
   cancellation?: { at: string; feePaise: number; refundPaise: number };
 }
 
@@ -162,20 +165,31 @@ export function missingGuestDetails(hotels: HotelQuote[], guests: GuestsInput, c
   return null;
 }
 
-export async function bookUnifyStays(args: { hotels: HotelQuote[]; guests: GuestsInput; contact: LeadContact; rooms: Room[]; clientReference: string; endUserIp?: string }): Promise<SupplierUnifyBooking[]> {
+/** The saved row for one Unifystays stay, before its outcome is known. Carries the Idempotency-Key, so a lost answer can be looked up. */
+export function unifyRow(hq: HotelQuote, guests: GuestsInput, clientReference: string): Omit<SupplierUnifyBooking, 'status'> {
+  const u = hq.unify!;
+  const people = peopleOf(hq, guests);
+  return {
+    supplier: 'UNIFYSTAYS', cityName: hq.cityName, hotelId: hq.hotelId, hotelName: hq.hotelName, address: hq.address,
+    checkIn: hq.checkIn, checkOut: hq.checkOut, netPaise: hq.netPaise,
+    // Deterministic, so a retry of the same confirm reuses it instead of booking twice.
+    idempotencyKey: `${clientReference}-${u.hotelId}-${u.offerId}`.slice(0, 128),
+    roomName: hq.rates[0]?.roomName ?? '', board: hq.rates[0]?.board ?? '',
+    // Names only: passport details go to the supplier and are not kept.
+    guests: people.flat().map((p) => `${p.title ? `${p.title} ` : ''}${p.first} ${p.last}`), leadGuest: `${people[0]?.[0]?.first ?? ''} ${people[0]?.[0]?.last ?? ''}`.trim(),
+    conditions: hq.rates[0]?.rateComments,
+  };
+}
+
+/** Shown while a stay waits for approval at the supplier (the platform approves it, not the agent). */
+export const AWAITING_REVIEW = 'Waiting for the supplier to approve it. The room and price are not reserved yet.';
+
+export async function bookUnifyStays(args: { hotels: HotelQuote[]; guests: GuestsInput; contact: LeadContact; rooms: Room[]; clientReference: string; endUserIp?: string; deadline?: number }): Promise<SupplierUnifyBooking[]> {
   return Promise.all(args.hotels.map(async (hq): Promise<SupplierUnifyBooking> => {
     const u = hq.unify!;
-    // Deterministic, so a retry of the same confirm reuses it instead of booking twice.
-    const idempotencyKey = `${args.clientReference}-${u.hotelId}-${u.offerId}`.slice(0, 128);
     const people = peopleOf(hq, args.guests);
-    const base = {
-      supplier: 'UNIFYSTAYS' as const, cityName: hq.cityName, hotelId: hq.hotelId, hotelName: hq.hotelName, address: hq.address,
-      checkIn: hq.checkIn, checkOut: hq.checkOut, netPaise: hq.netPaise, idempotencyKey,
-      roomName: hq.rates[0]?.roomName ?? '', board: hq.rates[0]?.board ?? '',
-      // Names only: passport details go to the supplier and are not kept.
-      guests: people.flat().map((p) => `${p.title ? `${p.title} ` : ''}${p.first} ${p.last}`), leadGuest: `${people[0]?.[0]?.first ?? ''} ${people[0]?.[0]?.last ?? ''}`.trim(),
-      conditions: hq.rates[0]?.rateComments,
-    };
+    const base = unifyRow(hq, args.guests, args.clientReference);
+    const idempotencyKey = base.idempotencyKey;
     try {
       let s: UnifyStatus | null;
       try {
@@ -187,14 +201,17 @@ export async function bookUnifyStays(args: { hotels: HotelQuote[]; guests: Guest
         // The answer was lost (timeout, network): the booking may exist. Look it up by key, never book again.
         if (e?.code !== 'NETWORK') throw e;
         s = await bookingByIdempotencyKey(idempotencyKey);
-        if (!s) throw e;
+        if (!s) throw new Error('The supplier did not create the booking.');   // looked up: it was never made
       }
-      if (!s.isTerminal && s.status === 'PROCESSING') s = await waitForBooking(s.bookingId, Date.now() + 40_000).catch(() => s);
+      // Wait for confirmation, but never past the caller's time budget.
+      if (!s.isTerminal && s.status === 'PROCESSING') s = await waitForBooking(s.bookingId, Math.min(Date.now() + 40_000, args.deadline ?? Infinity)).catch(() => s);
       return {
         ...base, ...statusFields(s!),
-        error: s!.status === 'FAILED' ? s!.message ?? 'The supplier did not confirm the booking.' : s!.status === 'AWAITING_REVIEW' ? 'Waiting for approval in the Unifystays portal. The room and price are not reserved yet.' : undefined,
+        error: s!.status === 'FAILED' ? s!.message ?? 'The supplier did not confirm the booking.' : s!.status === 'AWAITING_REVIEW' ? AWAITING_REVIEW : undefined,
       };
     } catch (e: any) {
+      // Still no answer: the booking may exist. The saved Idempotency-Key lets Check status find it.
+      if (e?.code === 'NETWORK') return { ...base, status: 'PENDING', error: 'The supplier did not answer in time. Use Check status in a few minutes; do not book it again.' };
       return { ...base, status: 'FAILED', error: e?.message ?? 'Booking failed.' };
     }
   }));
