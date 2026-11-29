@@ -186,7 +186,7 @@ function MemberActions({ u, isOwner, selfId }: { u: { id: string; email: string;
             <option value="OPS">Ops</option>
             <option value="AGENCY_OWNER">Co-owner</option>
           </select>
-          <button type="submit" className="inline-flex items-center min-h-6 hit-area text-crimson-700 hover:underline text-xs font-medium">Change role</button>
+          <button type="submit" className="inline-flex items-center min-h-6 hit-area whitespace-nowrap text-crimson-700 hover:underline text-xs font-medium">Change role</button>
         </ActionForm>
       )}
       {u.role !== 'SUPER_ADMIN' && <ResetPasswordButton userId={u.id} email={u.email} />}

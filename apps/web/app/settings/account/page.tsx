@@ -6,13 +6,14 @@ import { ActionForm } from '@/components/ui/action-form';
 import { SettingsTabs, SETTINGS_CONTAINER } from '@/components/settings/settings-tabs';
 import { SettingsNotice } from '@/components/settings/settings-notice';
 import { ChangePasswordForm } from '@/components/settings/change-password-form';
+import { ChangeEmailForm } from '@/components/settings/change-email-form';
 import { requireActor } from '@/lib/auth/ctx';
 import { getSession } from '@/lib/auth/session';
 import { CODE_LOGIN_GRACE_MS } from '@/lib/auth/signin';
 import { db } from '@/lib/db/client';
 import { updateProfileAction } from '@/app/actions/auth';
 import { roleLabel } from '@/lib/labels';
-import { KeyRound, UserRound } from 'lucide-react';
+import { AtSign, KeyRound, UserRound } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'My account · Settings' };
@@ -49,7 +50,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                 <div>
                   <Label htmlFor="profile-email">Sign-in email</Label>
                   <Input id="profile-email" value={user.email} readOnly disabled className="font-mono text-sm" />
-                  <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">Role: {roleLabel(actor.role)}. To change your sign-in email, ask {actor.role === 'AGENCY_OWNER' ? 'Global Guides support' : 'your agency owner'}.</p>
+                  <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">Your role: {roleLabel(actor.role)}.</p>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <input id="profile-notify" name="emailNotifications" type="checkbox" defaultChecked={user.emailNotifications} className="mt-0.5 h-5 w-5 rounded border-border accent-crimson-700" />
@@ -72,6 +73,16 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <p className="text-xs text-[rgb(var(--text-secondary))]">Changing your password signs you out on your other devices.</p>
           </CardContent>
         </Card>
+
+        {!lookOnly && (
+          <Card>
+            <CardContent className="pt-6 space-y-4">
+              <h2 className="text-lg font-semibold text-ink inline-flex items-center gap-2"><AtSign className="w-4 h-4 text-crimson-700" />Sign-in email</h2>
+              <p className="text-sm text-[rgb(var(--text-secondary))]">We email a code to the new address to make sure it&apos;s yours. Your old address gets a note that it changed.</p>
+              <ChangeEmailForm needsCurrent={!recentCode} />
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

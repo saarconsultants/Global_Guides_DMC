@@ -54,6 +54,7 @@ const COPY = {
   login:  { subject: (c: string) => `${c} is your Global Guides sign-in code`, intro: 'Your Global Guides DMC sign-in code is' },
   signup: { subject: (c: string) => `${c} is your Global Guides email code`, intro: 'Enter this code to confirm your email and create your agency on Global Guides DMC:' },
   invite: { subject: (c: string) => `${c} is your Global Guides email code`, intro: 'Enter this code to confirm your email and join your team on Global Guides DMC:' },
+  email:  { subject: (c: string) => `${c} is your Global Guides email code`, intro: 'Enter this code to make this your new sign-in email on Global Guides DMC:' },
 } as const;
 
 /**

@@ -10,7 +10,7 @@ web
 
 Primary: Indian B2B travel agents (sub-agents of Global Guides DMC) quoting a customer's trip, usually fast, while the customer waits on WhatsApp or a call. Desk browser most of the day; phone when out. Job: turn "Paris and Amsterdam, 7 nights, 2 adults" into a priced, bookable, branded proposal in minutes, send it, get it accepted, book it, and track money owed and earned.
 
-Secondary: Global Guides staff (admin role) approving agencies, curating suggested itinerary templates, watching inventory health, commissions and revenue.
+Secondary: Global Guides staff (admin role) watching new sign-ups (agencies are active once the owner confirms their email by code; staff can suspend one), curating suggested itinerary templates, watching inventory health, commissions and revenue.
 
 Tertiary: the agent's end customer, who sees only the agent's brand on a share page (`/p/[token]`), a PDF proposal, vouchers, and a widget embedded on the agent's own site.
 

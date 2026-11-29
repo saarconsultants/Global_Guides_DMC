@@ -115,6 +115,50 @@ export async function updateProfileAction(formData: FormData): Promise<{ ok: boo
   return { ok: true };
 }
 
+// ── Changing your own sign-in email: password (or a recent code sign-in), then a code sent to the new address ──
+
+/** The current password is checked on both steps: a code alone is not enough, because other forms can email a code to any address. */
+async function emailChangeGate(current: string): Promise<{ ok: true; actor: Awaited<ReturnType<typeof requireActor>> } | { ok: false; error: string }> {
+  const actor = await requireActor();
+  if (actor.impersonating) return { ok: false, error: 'Stop viewing as this agency to change your email.' };
+  if (await recentCodeLogin()) return { ok: true, actor };
+  if (!(await hit(`pwchange:user:${actor.userId}`, 10, 900)).ok) return { ok: false, error: TOO_MANY };
+  const user = await db.user.findUnique({ where: { id: actor.userId }, select: { passwordHash: true } });
+  if (!current || !user?.passwordHash || !(await bcrypt.compare(current, user.passwordHash))) return { ok: false, error: 'Your current password is not right.' };
+  return { ok: true, actor };
+}
+
+export async function requestEmailChangeAction(args: { newEmail: string; current: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const newEmail = String(args.newEmail ?? '').trim().toLowerCase();
+  if (!EMAIL_RE.test(newEmail) || newEmail.length > 200) return { ok: false, error: 'Enter a valid email address.' };
+  const g = await emailChangeGate(String(args.current ?? ''));
+  if (!g.ok) return g;
+  if (newEmail === g.actor.email.toLowerCase()) return { ok: false, error: 'That is already your sign-in email.' };
+  if (await db.user.findUnique({ where: { email: newEmail }, select: { id: true } })) return { ok: false, error: 'That email already has a Global Guides account. Use a different one.' };
+  return issueCode(newEmail, 'email', true);
+}
+
+export async function confirmEmailChangeAction(args: { newEmail: string; current: string; code: string }): Promise<{ ok: boolean; error?: string }> {
+  const newEmail = String(args.newEmail ?? '').trim().toLowerCase();
+  if (!EMAIL_RE.test(newEmail)) return { ok: false, error: 'Enter a valid email address.' };
+  const g = await emailChangeGate(String(args.current ?? ''));
+  if (!g.ok) return g;
+  const checked = await checkCode(newEmail, String(args.code ?? ''));
+  if (!checked.ok) return checked;
+  const old = await db.user.findUnique({ where: { id: g.actor.userId }, select: { email: true, name: true } });
+  try {
+    await db.user.update({ where: { id: g.actor.userId }, data: { email: newEmail, emailVerifiedAt: new Date() } });
+  } catch {
+    return { ok: false, error: 'That email already has a Global Guides account. Use a different one.' };
+  }
+  const s = await getSession();
+  s.email = newEmail;
+  await s.save();
+  // Tell the old address, in case this wasn't the account's owner.
+  if (old) await sendNotification({ template: 'email_changed', to: old.email, data: { name: old.name ?? undefined, newEmail } });
+  return { ok: true };
+}
+
 // ── Self sign-up: details + email code, then the agency is created ──
 
 interface SignupArgs { agencyName: string; contact?: string; name: string; email: string; password: string; website?: string }

@@ -101,6 +101,11 @@ const TEMPLATES = {
     heading: 'Password changed',
     lines: [`${d.name ? `Hi ${d.name}, your` : 'Your'} password was just changed and other devices were signed out.`, 'If this was not you, contact your agency owner or Global Guides straight away.'],
   }),
+  email_changed: (d: { name?: string; newEmail: string }) => ({
+    subject: 'Your Global Guides sign-in email was changed',
+    heading: 'Sign-in email changed',
+    lines: [`${d.name ? `Hi ${d.name}, your` : 'Your'} sign-in email was changed to ${d.newEmail}. This address no longer signs in to your account.`, 'If this was not you, contact your agency owner or Global Guides straight away.'],
+  }),
   welcome: (d: { name?: string; agencyName: string; code: string }) => ({
     subject: `${d.agencyName} is set up on Global Guides`,
     heading: 'Your agency is ready',
