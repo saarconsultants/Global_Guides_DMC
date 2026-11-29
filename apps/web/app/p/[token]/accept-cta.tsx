@@ -22,7 +22,7 @@ export function AcceptButton({ className, style }: { className?: string; style?:
 }
 
 /** Phone-only bar: total + Accept, hidden once the response panel is on screen. */
-export function StickyAcceptBar({ total, primary }: { total: string; primary: string }) {
+export function StickyAcceptBar({ total, primary, onPrimary = '#fff' }: { total: string; primary: string; onPrimary?: string }) {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
     const el = document.getElementById('respond');
@@ -39,7 +39,7 @@ export function StickyAcceptBar({ total, primary }: { total: string; primary: st
         <div className="label">Trip total</div>
         <div className="money text-[20px] text-ink leading-tight">{total}</div>
       </div>
-      <AcceptButton style={{ background: primary, color: '#fff' }} className="h-11 px-5" />
+      <AcceptButton style={{ background: primary, color: onPrimary }} className="h-11 px-5" />
     </div>
   );
 }

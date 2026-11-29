@@ -21,6 +21,7 @@ interface Props {
   hotelNameForOvernight?: string;
   /** This city's hotel, even on the departure day (transfers start or end there). */
   hotelName?: string;
+  dayText?: string;                   // the day's text as the customer sees it (corrected for removed transfers / meals)
   hotelAtlasCode?: string;            // HB-#### → #### for live transfer search
   hotelCoords?: { address?: string; latitude: number; longitude: number };  // supplier lat/lng → Leamigo
   airportCode?: string;
@@ -48,7 +49,7 @@ const heading = (d: Day) => {
   return `Stay in ${d.cityName}`;
 };
 
-export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, childAges, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onSetArrivalDetails, onSetDepartureDetails, onSetNarrative, arrivalPrefill, departurePrefill }: Props) {
+export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.narrative, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, childAges, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onSetArrivalDetails, onSetDepartureDetails, onSetNarrative, arrivalPrefill, departurePrefill }: Props) {
   const money = useMoney();
   const [slotOpen, setSlotOpen] = useState<'morning'|'afternoon'|'evening' | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -122,9 +123,9 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode,
             </div>
           )}
 
-          <p className={`text-[13.5px] text-[rgb(var(--text-secondary))] leading-relaxed ${expanded ? '' : 'line-clamp-2'}`}>{day.narrative}</p>
+          <p className={`text-[13.5px] text-[rgb(var(--text-secondary))] leading-relaxed ${expanded ? '' : 'line-clamp-2'}`}>{dayText}</p>
           <div className="mt-1 flex flex-wrap items-center gap-x-4">
-            {day.narrative.length > 130 && (
+            {dayText.length > 130 && (
               <button type="button" aria-expanded={expanded} className="hit-area text-xs font-bold text-crimson-700 hover:underline inline-flex items-center gap-1" onClick={() => setExpanded(!expanded)}>
                 {expanded ? 'Show less' : 'Show more'} <ChevronDown className={`w-3 h-3 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden />
               </button>

@@ -1,31 +1,42 @@
 'use server';
-// Share 2–4 hotel options with a customer as a public page, priced with the agency's hotel markup.
+// Share 2–4 hotel options with a customer as a public page, priced with the same markup rules as a proposal.
 
 import { randomBytes } from 'node:crypto';
 import { db } from '@/lib/db/client';
-import { requireAgency } from '@/lib/auth/ctx';
+import { checkPermission } from '@/lib/auth/permissions';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 import { MAX_SHARED_HOTELS, type SharedHotel } from '@/lib/hotels/share';
 import type { Hotel } from '@/lib/itinerary/types';
+import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
+import { searchCities } from '@/lib/cities';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function createHotelShareAction(args: {
   cityName: string; checkIn: string; checkOut: string;
   rooms: Array<{ adults: number; children?: number }>;
-  hotels: Array<Pick<Hotel, 'id' | 'name' | 'stars' | 'address' | 'thumb' | 'room' | 'mealPlan' | 'refundable' | 'pricePerNightPaise'>>;
+  hotels: Array<Pick<Hotel, 'id' | 'name' | 'stars' | 'address' | 'thumb' | 'room' | 'mealPlan' | 'refundable' | 'pricePerNightPaise'> & { cityCode?: string }>;
 }): Promise<{ ok: true; token: string; markupPct: number } | { ok: false; error: string }> {
-  const actor = await requireAgency();
+  // Sending prices to a customer is a trip.build write (refused while an admin views as the agency).
+  const perm = await checkPermission('trip.build');
+  if (!perm.ok) return { ok: false, error: perm.error };
+  const actor = perm.actor;
   const picked = (args.hotels ?? []).slice(0, MAX_SHARED_HOTELS);
   if (picked.length < 2) return { ok: false, error: 'Pick at least two hotels to compare.' };
   if (!ISO.test(args.checkIn) || !ISO.test(args.checkOut) || args.checkOut <= args.checkIn) return { ok: false, error: 'Search with valid dates first.' };
   const nights = Math.round((Date.parse(args.checkOut) - Date.parse(args.checkIn)) / 86_400_000);
 
-  // The hotel markup from Settings → Sales, else the agency default.
-  const agency = await db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupConfigJson: true } });
+  // Same precedence as proposals: a destination/season rule, else the Hotels markup from Settings → Sales, else the default.
+  const agency = await db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupConfigJson: true, markupRulesJson: true } });
   let overrides: Record<string, number> = {};
   try { overrides = agency?.markupConfigJson ? JSON.parse(agency.markupConfigJson) : {}; } catch { /* unreadable config: use the default */ }
-  const markupPct = Number.isFinite(overrides.HOTEL) ? overrides.HOTEL! : agency?.markupPct ?? 15;
+  const base = Number.isFinite(overrides.HOTEL) ? overrides.HOTEL! : agency?.markupPct ?? 15;
+  const cityCode = picked.find((h) => h.cityCode)?.cityCode || searchCities(String(args.cityName ?? ''), 1)[0]?.code;
+  const markupPct = resolveTripMarkupPct(base, {
+    rules: parseMarkupRules(agency?.markupRulesJson),
+    destinationCodes: cityCode ? [String(cityCode)] : [],
+    travelDate: args.checkIn,
+  }).pct;
 
   const hotels: SharedHotel[] = picked.map((h) => {
     const perNight = Math.round(Math.max(0, Number(h.pricePerNightPaise) || 0) * (1 + markupPct / 100));

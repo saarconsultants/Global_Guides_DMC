@@ -1,4 +1,5 @@
 import { db } from '@/lib/db/client';
+import { SendProposalLink } from '@/components/proposals/share-actions';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
 import { statusLabel } from '@/lib/labels';
@@ -8,6 +9,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { requireAgency, getActor } from '@/lib/auth/ctx';
 import { leadScope } from '@/lib/auth/permissions';
 import { formatDateShort, formatDayMonth } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
 import { getDisplayMoney } from '@/lib/money-server';
 import { setLeadStatusAction } from '@/app/actions/leads';
 import { notFound } from 'next/navigation';
@@ -94,7 +96,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               </select>
               <Button size="sm" variant="secondary" type="submit">Update</Button>
             </ActionForm>
-            <ButtonLink href="/itinerary/new" size="sm" className="gap-1.5"><Sparkles className="w-4 h-4" />New trip</ButtonLink>
+            <ButtonLink href={tripFromLead(lead)} size="sm" className="gap-1.5"><Sparkles className="w-4 h-4" />New trip</ButtonLink>
           </>
         }
       />
@@ -138,7 +140,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
             <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3">Proposals ({lead.proposals.length})</h2>
             <Card><CardContent className="pt-2">
               {lead.proposals.length === 0 ? (
-                <EmptyState dense icon={<FileText className="w-7 h-7" />} title="No proposals yet" body="Build a trip and save it — it'll be linked to this lead." primary={{ label: 'Build a proposal', href: '/itinerary/new' }} />
+                <EmptyState dense icon={<FileText className="w-7 h-7" />} title="No proposals yet" body="Build a trip and save it — it'll be linked to this lead." primary={{ label: 'Build a proposal', href: tripFromLead(lead) }} />
               ) : (
                 <>
                 {/* Phones: stacked rows. */}
@@ -212,7 +214,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                       <MessageCircle className="w-4 h-4 text-[#25D366]" /><span className="flex-1">WhatsApp</span>
                     </a>
                     {latestProposal && (
-                      <a href={`https://wa.me/${lead.customerPhone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi ${lead.customerName.split(' ')[0]}, here's the proposal I prepared for you (${latestProposal.code}): ${origin}/p/${latestProposal.shareToken}`)}`} target="_blank" rel="noreferrer" className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} w-full gap-1.5 mt-1`}><MessageCircle className="w-4 h-4 text-[#107C41]" aria-hidden />Send latest proposal on WhatsApp</a>
+                      <SendProposalLink proposalId={latestProposal.id} href={`https://wa.me/${lead.customerPhone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi ${lead.customerName.split(' ')[0]}, here's the proposal I prepared for you (${latestProposal.code}): ${origin}/p/${latestProposal.shareToken}`)}`} className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} w-full gap-1.5 mt-1`}><MessageCircle className="w-4 h-4 text-[#107C41]" aria-hidden />Send latest proposal on WhatsApp</SendProposalLink>
                     )}
                   </>
                 )}
@@ -253,4 +255,14 @@ function proposalCodes(json: string | null | undefined): string[] {
   } catch {
     return [];
   }
+}
+
+/** The trip builder, prefilled from the lead and saving against it. */
+function tripFromLead(lead: { id: string; destinations: string; nights: number | null; travelDate: Date | null; adults?: number | null }): string {
+  const q = new URLSearchParams({ lead: lead.id });
+  if (lead.destinations && lead.destinations !== 'Unspecified') q.set('dest', lead.destinations);
+  if (lead.nights) q.set('nights', String(lead.nights));
+  if (lead.travelDate && lead.travelDate.toISOString().slice(0, 10) >= todayIST()) q.set('date', lead.travelDate.toISOString().slice(0, 10));
+  if (lead.adults) q.set('adults', String(lead.adults));
+  return `/itinerary/new?${q}`;
 }

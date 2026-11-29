@@ -122,3 +122,63 @@ export function perHead(rooms: Array<{ adults: number; children?: number }> | un
   const heads = Math.max(1, adults + kids);
   return { label: kids > 0 ? 'Per person' : 'Per adult', paise: Math.round(Number(totalPaise) / heads) };
 }
+
+/** Customer wording for a transfer's vehicle class. */
+export function vehicleLabel(v?: string): string {
+  return v === 'PRIVATE_PREMIUM' ? 'Private Premium' : v === 'PRIVATE' ? 'Private' : v === 'SHARED' ? 'Shared' : '';
+}
+
+/** "08 Nov, 23:59": the first moment a cancellation fee applies (hotel local time, as the supplier sent it). */
+export function freeUntil(policies?: Array<{ from: string }>): string | null {
+  const first = [...(policies ?? [])].sort((a, b) => a.from.localeCompare(b.from))[0];
+  const m = first?.from.match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return null;
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[1]! - 1];
+  return `${m[2]} ${mon}, ${m[3]}:${m[4]}`;
+}
+
+type StayHotel = { rateKey?: string; room: { name: string }; mealPlan: string; roomOptions?: Array<{ roomName: string; board: string; rateKey?: string; cancellationPolicies?: Array<{ from: string }> }> };
+
+/**
+ * Free-cancellation deadline of the rate chosen for a stay, or null when the supplier gave none
+ * or it has already passed. Never assume "until check-in": supplier deadlines are usually days earlier.
+ */
+export function stayFreeUntil(h: StayHotel, now = Date.now()): string | null {
+  const o = (h.roomOptions ?? []).find((x) => (h.rateKey && x.rateKey ? x.rateKey === h.rateKey : x.roomName === h.room.name && x.board === h.mealPlan));
+  const first = [...(o?.cancellationPolicies ?? [])].sort((a, b) => a.from.localeCompare(b.from))[0];
+  if (!first || !(Date.parse(first.from) > now)) return null;
+  return freeUntil([first]);
+}
+
+/**
+ * The day text the customer sees. The builder writes it once (with a private transfer and breakfast);
+ * when the agent later picks a shared ride, removes the transfer or picks a room-only rate, the
+ * stored sentence would promise something the trip does not include, so it is corrected here.
+ */
+export function customerDayText(
+  d: { type: string; narrative?: string | null; cityName?: string; fromCityName?: string; inclusions?: Array<{ kind: string; transfer?: { vehicle?: string } }> },
+  hotel?: { mealPlan?: string } | null,
+): string {
+  let text = d.narrative ?? '';
+  // Older proposals saved builder instructions as the day text.
+  if (text.includes('Use morning, afternoon and evening slots')) return `A free day in ${d.cityName ?? 'the city'} to explore at your own pace.`;
+  const rides = (d.inclusions ?? []).filter((i) => i.kind === 'transfer').map((i) => i.transfer?.vehicle);
+  // A ride with no known class is not claimed to be shared: only all-SHARED rides rewrite the text.
+  const hasPrivate = rides.some((v) => v !== 'SHARED');
+  if (!hasPrivate && /private transfer|you will be transferred/i.test(text)) {
+    if (rides.length) {
+      text = text.replace(/private transfer/gi, (m) => (m[0] === 'P' ? 'Shared transfer' : 'shared transfer'));
+    } else if (d.type === 'arrival') {
+      text = `Arrive in ${d.cityName ?? 'your destination'} and check in at your hotel.`;
+    } else if (d.type === 'transit') {
+      text = `Travel from ${d.fromCityName ?? 'your last stop'} to ${d.cityName ?? 'your next stop'}.`;
+    } else if (d.type === 'departure') {
+      text = 'Check out of your hotel in time for your return flight home.';
+    } else {
+      text = text.replace(/\s*Private transfer included\.?/gi, '');
+    }
+  }
+  const breakfast = /breakfast|half board|full board|all inclusive|bed and breakfast|\bBB\b|\bHB\b|\bFB\b|\bAI\b/i.test(hotel?.mealPlan ?? '');
+  if (!breakfast) text = text.replace(/^After breakfast you will/i, 'Today you will').replace(/^After breakfast,?\s*/i, '');
+  return text;
+}

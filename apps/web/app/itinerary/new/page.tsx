@@ -168,6 +168,8 @@ function NewItineraryForm() {
       leavingFromCode,
       leavingFromName: airportByIata(leavingFromCode)?.city ?? leavingFromCode,
       nationality, departureDate, rooms, starRating, addTransfers,
+      // Started from a lead's page: the first save attaches the proposal to that lead.
+      leadId: params.get('lead') || undefined,
     };
     setComposing(true);
     try {
@@ -219,6 +221,7 @@ function NewItineraryForm() {
           date: departureDate, from: leavingFromCode,
           adults: String(totalAdults), children: String(totalChildren),
           budget: starRating === 5 ? 'luxury' : starRating === 4 ? 'premium' : 'standard',
+          ...(params.get('lead') ? { lead: params.get('lead')! } : {}),
         })}`)}><Sparkles className="w-4 h-4" />Plan with AI</Button>
       </div>
 

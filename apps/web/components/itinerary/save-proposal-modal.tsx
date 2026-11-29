@@ -8,6 +8,7 @@ import { toast } from '@/components/ui/toast';
 import { useMoney } from '@/components/providers/currency-provider';
 import { sendProposalEmailAction } from '@/app/actions/send-proposal-email';
 import { Check, Copy, ExternalLink, MessageCircle, Mail, Percent } from 'lucide-react';
+import { markProposalSentAction } from '@/app/actions/save-proposal';
 
 interface Props {
   open: boolean;
@@ -47,6 +48,8 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
   // `updated` is fixed at save time: after a first save the trip has a proposal, so `editing` turns on.
   const [result, setResult] = useState<{ id: string; code: string; shareToken: string; updated: boolean } | null>(null);
   const [mail, setMail] = useState<'idle' | 'sending' | 'sent'>('idle');
+  // Sharing the link from here (copy, WhatsApp, email) marks a draft as Sent.
+  const markSent = () => { if (result) void markProposalSentAction(result.id); };
   const [error, setError] = useState<string | null>(null);
 
   const markupPct = Math.max(0, Math.min(100, parseFloat(markup) || 0));
@@ -120,7 +123,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
       {!result ? (
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-[rgb(var(--text-secondary))]">{editing ? 'This updates the saved proposal. The customer link stays the same.' : 'Customer details (optional — you can fill these later from the lead page).'}</p>
-          {editing?.status === 'ACCEPTED' && <p role="status" className="rounded-md bg-amber-50 text-amber-800 px-3 py-2 text-xs">The customer already accepted this proposal. After you save changes, they&apos;ll need to accept it again.</p>}
+          {editing?.status === 'ACCEPTED' && <p role="status" className="rounded-md bg-amber-50 text-amber-800 px-3 py-2 text-xs">The customer already accepted this proposal. If you change the trip or the price, they&apos;ll need to accept it again.</p>}
           <div><Label>Customer name</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rakesh Mehta" /></div>
           <div className="grid grid-cols-2 gap-3">
             <div><Label>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="rakesh@example.com" /></div>
@@ -173,21 +176,21 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
             <Label>Customer share link</Label>
             <div className="flex items-center gap-2">
               <Input value={shareUrl} readOnly className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-              <Button size="icon" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl); toast.success('Link copied'); }} aria-label="Copy link" title="Copy link">
+              <Button size="icon" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl); toast.success('Link copied'); markSent(); }} aria-label="Copy link" title="Copy link">
                 <Copy className="w-4 h-4" />
               </Button>
             </div>
-            <p className="text-xs text-[rgb(var(--text-secondary))] mt-1.5">They don't need to log in. You'll see their status change here the moment they open it.</p>
+            <p className="text-xs text-[rgb(var(--text-secondary))] mt-1.5">They don't need to log in. The proposal shows as Opened on the Proposals page when they view it (your own previews don't count).</p>
           </div>
 
           {/* Share buttons */}
           <div>
             <Label>Share now</Label>
             <div className="grid grid-cols-2 gap-2">
-              <a href={waUrl()} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-[#107C41] text-white text-sm font-semibold hover:bg-[#0B6334] transition-colors">
+              <a href={waUrl()} onClick={markSent} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-[#107C41] text-white text-sm font-semibold hover:bg-[#0B6334] transition-colors">
                 <MessageCircle className="w-4 h-4" />WhatsApp
               </a>
-              <a href={mailtoUrl()} className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-action-500 text-white text-sm font-semibold hover:bg-action-600 transition-colors">
+              <a href={mailtoUrl()} onClick={markSent} className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-action-500 text-white text-sm font-semibold hover:bg-action-600 transition-colors">
                 <Mail className="w-4 h-4" />Email
               </a>
             </div>
@@ -205,7 +208,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
             <ButtonLink href={`/p/${result.shareToken}`} target="_blank" rel="noreferrer" variant="ghost" className="gap-1.5"><ExternalLink className="w-4 h-4" />Preview as customer</ButtonLink>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={reset}>Close</Button>
-              <ButtonLink href="/proposals" external variant="primary">Go to My proposals</ButtonLink>
+              <ButtonLink href="/proposals" external variant="primary">Go to Proposals</ButtonLink>
             </div>
           </div>
         </div>

@@ -13,7 +13,7 @@ type Category = 'FLIGHT' | 'HOTEL' | 'TRANSFER' | 'ACTIVITY' | 'VISA' | 'INSURAN
 
 interface SpendBreakdown { FLIGHT: bigint; HOTEL: bigint; TRANSFER: bigint; ACTIVITY: bigint; VISA: bigint; INSURANCE: bigint; INVOICE_TOTAL: bigint; }
 
-function spendBreakdownFromProposal(p: { destinations: string; days: string; visa: string; insurance: string; pricePaise: bigint; flights: string | null }): SpendBreakdown {
+function spendBreakdownFromProposal(p: { destinations: string; days: string; visa: string; insurance: string; netCostPaise: bigint; flights: string | null }): SpendBreakdown {
   const dests = JSON.parse(p.destinations) as any[];
   const days  = JSON.parse(p.days) as Day[];
   const visa  = JSON.parse(p.visa) as any[];
@@ -35,8 +35,8 @@ function spendBreakdownFromProposal(p: { destinations: string; days: string; vis
 
   const visaTotal = (visa ?? []).reduce((s, v) => s + (v.included ? (v.pricePaise ?? 0) : 0), 0);
   const insuranceTotal = ins?.included ? (ins.pricePaise ?? 0) : 0;
-  const flightTotal = flights?.totalPaise ?? 0;
-  const total = Number(p.pricePaise);
+  const flightTotal = (flights?.totalPaise ?? 0) + (flights?.return?.totalPaise ?? 0);
+  const total = Number(p.netCostPaise);   // net; the rule's appliesTo scales it (see commissionBasis)
 
   return {
     FLIGHT:        BigInt(Math.round(flightTotal)),
@@ -52,8 +52,8 @@ function spendBreakdownFromProposal(p: { destinations: string; days: string; vis
 type Rule = { id: string; agencyId: string | null; productType: string; percent: number | null; flatPaise: bigint | null; updatedAt: Date };
 
 /** Per product: the agency's own rule beats the platform default; among duplicates the most recently edited wins. */
-export function pickRules(rules: Rule[], agencyId: string): Map<string, Rule> {
-  const best = new Map<string, Rule>();
+export function pickRules<R extends Rule>(rules: R[], agencyId: string): Map<string, R> {
+  const best = new Map<string, R>();
   const rank = (r: Rule) => (r.agencyId === agencyId ? 1 : 0);
   for (const r of rules) {
     if (r.agencyId !== agencyId && r.agencyId !== null) continue;
@@ -75,7 +75,8 @@ export async function computeAndRecordCommissions(proposalId: string) {
   for (const cat of cats) {
     const rule = rules.get(cat);
     if (!rule) continue;
-    const basis = breakdown[cat];
+    // The rule's % applies to the net spend, the agency's markup on it, or the customer total.
+    const basis = commissionBasis(breakdown[cat], rule.appliesTo, p);
     if (basis === 0n && !rule.flatPaise) continue;
     let amount = 0n;
     if (rule.percent) amount += BigInt(Math.round(Number(basis) * (rule.percent / 100)));
@@ -94,8 +95,21 @@ export async function computeAndRecordCommissions(proposalId: string) {
   ]);
 }
 
+/**
+ * Scales a category's net spend to what the rule applies to (integer paise; 0 when the trip has no net).
+ * TOTAL is the customer price before GST/TCS (taxes are not the agency's or the platform's revenue).
+ */
+export function commissionBasis(netBasis: bigint, appliesTo: string, p: { netCostPaise: bigint; markupPaise: bigint }): bigint {
+  if (appliesTo !== 'MARKUP' && appliesTo !== 'TOTAL') return netBasis;
+  if (p.netCostPaise <= 0n) return 0n;
+  return (netBasis * (appliesTo === 'MARKUP' ? p.markupPaise : p.netCostPaise + p.markupPaise)) / p.netCostPaise;
+}
+
+// Estimated commission is reported for booked trips only: drafts, declined and replaced versions earn nothing.
+const BOOKED_ONLY = { proposal: { status: 'BOOKED' } };
+
 export async function platformCommissionTotalPaise(opts: { from?: Date; to?: Date; agencyId?: string } = {}): Promise<bigint> {
-  const where: any = {};
+  const where: any = { ...BOOKED_ONLY };
   if (opts.agencyId) where.agencyId = opts.agencyId;
   if (opts.from || opts.to) where.createdAt = { gte: opts.from, lte: opts.to };
   const rows = await db.commissionEntry.findMany({ where, select: { amountPaise: true } });
@@ -104,6 +118,7 @@ export async function platformCommissionTotalPaise(opts: { from?: Date; to?: Dat
 
 export async function listAllCommissions(opts: { take?: number } = {}) {
   return db.commissionEntry.findMany({
+    where: BOOKED_ONLY,
     orderBy: { createdAt: 'desc' },
     include: { agency: { select: { name: true, code: true } }, proposal: { select: { code: true, name: true } } },
     take: opts.take ?? 200,

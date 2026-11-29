@@ -28,6 +28,7 @@ import { bookUnifyStays, missingGuestDetails, unifyRow, type SupplierUnifyBookin
 import { changeSupplierItems, itemLabel } from './settle';
 import { validateItineraryPrices, walletDebitPaise } from '@/lib/itinerary/price';
 import type { Itinerary } from '@/lib/itinerary/types';
+import { todayIST } from '@/lib/format';
 
 const NO_PRICE = 'This trip has no valid price. Open it in the builder, save it again, then book.';
 export const NOTHING_TO_BOOK = 'This trip has no hotels, transfers or activities to book. Flights and visas are arranged by your agency.';
@@ -87,6 +88,7 @@ export async function confirmProposalBooking(args: {
 
   const it = proposalToItinerary(proposal as any);
   if (!it) return { ok: false, code: 'bad_status', error: 'Proposal data is unreadable.' };
+  if (it.intake.departureDate.slice(0, 10) < todayIST()) return { ok: false, code: 'bad_status', error: 'This trip’s travel date has passed. Revise the proposal with new dates to book it.' };
 
   // Never take payment on a made-up price, however this was reached.
   const samples = sampleItems(it);

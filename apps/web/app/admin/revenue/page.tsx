@@ -73,7 +73,7 @@ export default async function AdminRevenuePage({ searchParams }: Props) {
     <AdminPage>
       <PageHeader
         title="Revenue ledger"
-        description="Every commission the platform has earned. Filter by time, agency or product."
+        description="Estimated commission on booked trips, for reporting only: nothing is deducted. Filter by time, agency or product."
         actions={
           <>
             <span className="inline-flex items-center gap-2 h-9 px-3 rounded-md border border-border-subtle bg-surface text-[13px] text-[rgb(var(--text-secondary))]">

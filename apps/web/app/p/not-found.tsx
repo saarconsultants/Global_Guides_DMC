@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Pass, PassMain, PassStub, Perforation } from '@/components/ui/pass';
 import { LinkIcon } from 'lucide-react';
 
-export const metadata: Metadata = { title: { absolute: 'Link not valid' }, description: '', applicationName: '', icons: { icon: 'data:,', apple: 'data:,' } };
+export const metadata: Metadata = { title: { absolute: 'Link not valid' }, description: '', applicationName: '', icons: { icon: 'data:,', apple: 'data:,' }, robots: { index: false, follow: false } };
 
 /**
  * Shown to a customer who opens a /p/... link (proposal or hotel options) or a

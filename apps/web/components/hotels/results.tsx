@@ -67,7 +67,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
     if (!share) return;
     setSharing(true);
     // Only what the customer page shows: a live hotel carries every room rate, which is too much to post.
-    const slim = chosen.map(({ id, name, stars, address, thumb, room, mealPlan, refundable, pricePerNightPaise }) => ({ id, name, stars, address, thumb, room, mealPlan, refundable, pricePerNightPaise }));
+    const slim = chosen.map(({ id, name, stars, address, thumb, room, mealPlan, refundable, pricePerNightPaise, cityCode }) => ({ id, name, stars, address, thumb, room, mealPlan, refundable, pricePerNightPaise, cityCode }));
     const r = await createHotelShareAction({ ...share, hotels: slim }).catch(() => ({ ok: false as const, error: 'Could not create the link. Try again.' }));
     setSharing(false);
     if (r.ok) setShared({ token: r.token, markupPct: r.markupPct }); else toast.error('Could not share', r.error);

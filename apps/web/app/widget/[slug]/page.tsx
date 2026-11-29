@@ -2,32 +2,35 @@ import type { Metadata } from 'next';
 import { cache } from 'react';
 import { db } from '@/lib/db/client';
 import { customerMeta } from '@/lib/customer-meta';
-import { notFound } from 'next/navigation';
 import { WidgetForm } from './widget-form';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
+import { NotAvailable, readableBrand, textOn } from '@/app/p/public-page';
 
 export const dynamic = 'force-dynamic';
 
 // One query per request, shared by the page and its metadata.
-const loadAgency = cache((slug: string) => db.agency.findUnique({
+const getAgency = cache((slug: string) => db.agency.findUnique({
   where: { slug },
   select: { id: true, name: true, slug: true, logoUrl: true, primaryColor: true, accentColor: true, tagline: true, status: true },
 }));
 
+// White-label: the agency's name in the tab and link previews, never the platform's.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const agency = await loadAgency((await params).slug);
+  const agency = await getAgency((await params).slug);
   if (!agency || agency.status !== 'ACTIVE') return customerMeta({ title: 'Page not available', description: '' });
   return customerMeta({
-    title: `Plan your trip — ${agency.name}`,
-    description: agency.tagline || `Tell ${agency.name} about your trip and they will send you a proposal.`,
+    title: `Plan a trip with ${agency.name}`,
+    description: agency.tagline || `Tell ${agency.name} about your trip and get a proposal made for you.`,
     agency,
   });
 }
 
 export default async function WidgetPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const agency = await loadAgency(slug);
-  if (!agency || agency.status !== 'ACTIVE') notFound();
+  const agency = await getAgency(slug);
+  // Unknown or suspended: the same neutral page (a link on an agency's site must not show the platform's 404).
+  if (!agency || agency.status !== 'ACTIVE') return <NotAvailable />;
+  const primary = readableBrand(agency.primaryColor, '#0369A1');
 
   const initials = (agency.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
   const initialsPlate = <span className="h-11 w-11 rounded-md bg-ink text-white flex items-center justify-center text-sm font-extrabold">{initials}</span>;
@@ -47,11 +50,11 @@ export default async function WidgetPage({ params }: { params: Promise<{ slug: s
             </div>
             <div className="min-w-0">
               <h1 className="text-[18px] font-extrabold text-ink leading-tight break-words">{agency.name}</h1>
-              <p className="text-[13px] text-[rgb(var(--text-secondary))] leading-snug mt-0.5">{agency.tagline || 'Tell us about your trip and we’ll send a proposal.'}</p>
+              <p className="text-[13px] text-[rgb(var(--text-secondary))] leading-snug mt-0.5">{agency.tagline || 'Tell us about your trip and we’ll send you a proposal.'}</p>
             </div>
           </div>
         </div>
-        <WidgetForm slug={agency.slug} />
+        <WidgetForm slug={agency.slug} agencyName={agency.name} primary={primary} onPrimary={textOn(primary)} />
       </div>
     </div>
   );

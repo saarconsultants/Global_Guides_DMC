@@ -28,6 +28,7 @@ export interface IntakeForm {
   rooms: Room[];
   starRating?: StarRating; // undefined = Any
   addTransfers: boolean;
+  leadId?: string;         // trip started from a lead (/itinerary/new?lead=): saved against that lead
 }
 
 export interface Hotel {

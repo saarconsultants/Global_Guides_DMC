@@ -7,7 +7,7 @@ import { buildProposalPdf } from '@/lib/pdf/proposal';
 import { db } from '@/lib/db/client';
 import { requireAgency } from '@/lib/auth/ctx';
 import { getProposal, proposalToItinerary } from '@/lib/db/proposals';
-import { getDisplayRate } from '@/lib/fx-display';
+import { proposalMoney } from '@/lib/db/share';
 import { resolvePdfLogo } from '@/lib/pdf/logo';
 import { embedItineraryImages } from '@/lib/pdf/embed-images';
 import { registerPdfDisplayFont } from '@/lib/pdf/fonts';
@@ -32,8 +32,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const origin = new URL(req.url).origin;
   const logoUrl = await resolvePdfLogo(agency.logoUrl, origin);
 
-  const currency = agency.currency ?? 'INR';
-  const rate = await getDisplayRate(currency);
+  // The quote's locked currency and rate (older rows: the agency's currency at today's rate).
+  const { currency, rate } = await proposalMoney({ currency: p.currency, fxRate: p.fxRate, agency });
 
   // Display font (Fraunces) — registered once per instance; fetched at render.
   registerPdfDisplayFont();

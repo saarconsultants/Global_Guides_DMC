@@ -14,7 +14,7 @@
 import { Document, Page, View, Text, StyleSheet, Image, Font, Link } from '@react-pdf/renderer';
 import { formatMoneyCode } from '@/lib/money';
 import type { Itinerary, Day } from '@/lib/itinerary/types';
-import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer, perHead } from '@/lib/itinerary/display';
+import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer, perHead, vehicleLabel, customerDayText } from '@/lib/itinerary/display';
 
 Font.registerEmojiSource({ format: 'png', url: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/' });
 // Never hyphenate (the cover title was rendering 'AM-STERDAM').
@@ -77,7 +77,7 @@ interface DayBlock { date: string; lines: Array<{ when: string; text: string }> 
 interface CityGroup { city: string; blocks: DayBlock[]; bridge?: string }
 interface TransferItem { date: string; from: string; to: string; vehicle?: string; kind?: string; indicative?: boolean }
 
-function groupByCity(days: Day[]): { groups: CityGroup[]; transfers: TransferItem[] } {
+function groupByCity(days: Day[], hotelFor: (cityCode: string) => { mealPlan?: string } | undefined = () => undefined): { groups: CityGroup[]; transfers: TransferItem[] } {
   const groups: CityGroup[] = [];
   const transfers: TransferItem[] = [];
   for (const day of days) {
@@ -101,7 +101,8 @@ function groupByCity(days: Day[]): { groups: CityGroup[]; transfers: TransferIte
       if (a) lines.push({ when: slot[0]!.toUpperCase() + slot.slice(1), text: `${a.leamigo?.startTime ? `${a.leamigo.startTime} · ` : ''}${a.name}${isIndicativeActivity(a) ? ` (${INDICATIVE_LABEL})` : ''}` });
     }
     if (lines.length === 0) {
-      const text = (day.type !== 'stay' && day.narrative) ? day.narrative : 'At Leisure';
+      // Corrected day text: no private-transfer or breakfast promise the trip no longer includes.
+      const text = (day.type !== 'stay' && day.narrative) ? customerDayText(day, hotelFor(day.cityCode)) : 'At Leisure';
       lines.push({ when: day.type === 'departure' ? 'Morning' : 'Full day', text });
     }
     g.blocks.push({ date: day.date, lines });
@@ -248,7 +249,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
   const visaIncluded = it.visa.some((v) => v.included);
   const hasDocs = it.visa.length > 0 || !!it.insurance?.included;
 
-  const { groups, transfers } = groupByCity(it.days);
+  const { groups, transfers } = groupByCity(it.days, (code) => it.destinations.find((d) => d.cityCode === code)?.stay?.hotel);
 
   const chips: string[] = [];
   if (it.flights) chips.push(`✈️  ${it.flights.return ? 'Round-trip' : 'One-way'} Flights`);
@@ -292,7 +293,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
 
           <View style={s.priceRow}>
             <View>
-              <Text style={s.priceLabel}>Total cost includes all taxes · dated on {longDate(new Date())}</Text>
+              <Text style={s.priceLabel}>Taxes as applicable · dated on {longDate(new Date())}</Text>
               <View style={s.priceHighlight}><Text style={s.priceText}>{money(it.pricePaise)}</Text></View>
               {shareUrl ? <Link src={shareUrl} style={s.blackTag}>Tap to view &amp; accept this trip online »</Link> : null}
               <Text style={s.priceSub}>{head.label}: {money(head.paise)} · prices subject to availability</Text>
@@ -385,7 +386,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
             <View style={s.ctaBanner} wrap={false}>
               <View>
                 <Text style={s.ctaTitle}>Prices for these hotels fluctuate</Text>
-                <Text style={s.ctaSub}>Accept this trip online to lock the quoted price.</Text>
+                <Text style={s.ctaSub}>Accepting tells us you are happy with this plan. Final prices are confirmed when we book.</Text>
               </View>
               {shareUrl ? <Link src={shareUrl} style={s.ctaBtn}>View Trip</Link> : null}
             </View>
@@ -404,7 +405,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
                   <View style={s.xferIcon}><Text style={s.xferEmoji}>🚗</Text></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.xferTitle}>{t.from} to {t.to}</Text>
-                    <Text style={s.xferSub}>{longDate(t.date)}{t.vehicle ? `  •  ${t.vehicle}` : ''}{t.kind ? `  •  ${t.kind} transfer` : ''}{t.indicative ? `  •  ${INDICATIVE_LABEL}` : ''}</Text>
+                    <Text style={s.xferSub}>{longDate(t.date)}{vehicleLabel(t.vehicle) ? `  •  ${vehicleLabel(t.vehicle)}` : ''}{t.kind ? `  •  ${t.kind} transfer` : ''}{t.indicative ? `  •  ${INDICATIVE_LABEL}` : ''}</Text>
                   </View>
                 </View>
               </View>
@@ -444,7 +445,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
             {shareUrl ? <Link src={shareUrl} style={s.btnSolid}>View &amp; Accept Online</Link> : null}
           </View>
           <Text style={s.note}>
-            Accepting online confirms your itinerary at the quoted price.
+            Accepting online tells us you are happy with this plan; final prices are confirmed when we book.
             {agency.supportPhone ? ` Questions? Call ${agency.supportPhone}.` : ''}
             {agency.footerText ? ` ${agency.footerText}` : ''}
           </Text>
