@@ -4,7 +4,7 @@
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db/client';
-import { fetchPayment, validPaymentSignature } from '@/lib/payments/razorpay';
+import { capturedPayment, validPaymentSignature } from '@/lib/payments/razorpay';
 import { creditCustomerPayment } from '@/lib/db/customer-payments';
 
 export const runtime = 'nodejs';
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (!cp || !token || cp.proposal.shareToken !== token) return NextResponse.json({ ok: false, error: 'Payment not found.' }, { status: 404 });
   if (!validPaymentSignature(orderId, paymentId, b?.signature)) return NextResponse.json({ ok: false, error: 'The payment could not be verified. If money left your account, contact your travel agent with the payment reference.' }, { status: 400 });
   try {
-    const pay = await fetchPayment(paymentId);
+    const pay = await capturedPayment(paymentId, cp.amountPaise);
     if (pay.order_id !== orderId || BigInt(pay.amount) !== cp.amountPaise) return NextResponse.json({ ok: false, error: 'The payment does not match this proposal.' }, { status: 400 });
     if (pay.status !== 'captured') return NextResponse.json({ ok: true, pending: true, message: 'Payment received and being processed. It is confirmed as soon as the bank confirms it, usually within minutes.' });
     await creditCustomerPayment(orderId, paymentId);

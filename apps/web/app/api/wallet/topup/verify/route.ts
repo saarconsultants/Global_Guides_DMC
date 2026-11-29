@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { routePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import { creditTopup } from '@/lib/db/topup';
-import { fetchPayment, validPaymentSignature } from '@/lib/payments/razorpay';
+import { capturedPayment, validPaymentSignature } from '@/lib/payments/razorpay';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   if (!validPaymentSignature(orderId, paymentId, b?.signature)) return NextResponse.json({ ok: false, error: 'The payment could not be verified. If money left your account, contact support with the payment reference.' }, { status: 400 });
   try {
     // Credit only money the gateway has actually captured, for this order and this amount.
-    const pay = await fetchPayment(paymentId);
+    const pay = await capturedPayment(paymentId, topup.amountPaise);
     if (pay.order_id !== orderId || BigInt(pay.amount) !== topup.amountPaise) return NextResponse.json({ ok: false, error: 'The payment does not match this top-up.' }, { status: 400 });
     if (pay.status !== 'captured') return NextResponse.json({ ok: true, pending: true, message: 'Payment received and being processed. Your wallet is credited as soon as the bank confirms it, usually within minutes.' });
     const r = await creditTopup(orderId, paymentId);
