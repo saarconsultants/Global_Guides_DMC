@@ -112,6 +112,8 @@ export default async function AdminOverview() {
         <Link href="/admin/agencies" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Manage agencies <ArrowRight className="w-3.5 h-3.5" /></Link>
         <Link href="/admin/templates" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Publish a template <ArrowRight className="w-3.5 h-3.5" /></Link>
         <Link href="/admin/commissions" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Commission rules <ArrowRight className="w-3.5 h-3.5" /></Link>
+        <Link href="/admin/inbox" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Group requests <ArrowRight className="w-3.5 h-3.5" /></Link>
+        <Link href="/admin/audit" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Audit log <ArrowRight className="w-3.5 h-3.5" /></Link>
       </section>
     </AdminPage>
   );

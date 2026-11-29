@@ -274,3 +274,17 @@ export async function saveTemplateRedirectAction(_prev: { error?: string } | nul
   revalidatePath('/suggested');
   redirect('/admin/templates');
 }
+
+const INBOX_STATUSES = ['NEW', 'FOLLOWUP', 'QUOTED', 'LOST'];
+
+/** Platform inbox: move a group quote request along (new, in progress, quoted, closed). */
+export async function setGroupRequestStatusAction(leadId: string, formData: FormData): Promise<Result> {
+  const admin = await requireSuperAdmin();
+  const status = String(formData.get('status') ?? '');
+  if (!INBOX_STATUSES.includes(status)) return fail('Choose a status.');
+  const r = await db.lead.updateMany({ where: { id: leadId, source: 'group_request' }, data: { status } });
+  if (r.count === 0) return fail('That request no longer exists.');
+  await adminAudit(admin, { action: 'inbox.status', meta: { leadId, status } });
+  revalidatePath('/admin/inbox');
+  return { ok: true };
+}

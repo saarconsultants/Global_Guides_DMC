@@ -143,7 +143,7 @@ export default async function AdminAgencyDetail({ params, searchParams }: { para
           <CardContent className="pt-5">
             <h2 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><Wallet className="w-4 h-4 text-crimson-700" />Wallet entry</h2>
             <WalletAdjustForm action={adjustAgencyWalletAction.bind(null, agency.id)} agencyName={agency.name} />
-            <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">Shows in the agency&apos;s wallet statement and in the audit log with your name. Amounts above ₹5,00,000 ask twice.</p>
+            <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">Shows in the agency&apos;s wallet statement and in the <Link href={`/admin/audit?agency=${agency.id}` as any} className="text-crimson-700 hover:underline">audit log</Link> with your name. Amounts above ₹5,00,000 ask twice.</p>
           </CardContent>
         </Card>
         <Card>
@@ -180,7 +180,7 @@ export default async function AdminAgencyDetail({ params, searchParams }: { para
                   ))}
                 </tbody>
               </table>
-              {agency._count.walletTxns > agency.walletTxns.length && <p className="text-xs text-[rgb(var(--text-secondary))] text-center pt-3">Showing the latest {agency.walletTxns.length} of {agency._count.walletTxns}. See every entry in the audit log or by viewing as this agency.</p>}
+              {agency._count.walletTxns > agency.walletTxns.length && <p className="text-xs text-[rgb(var(--text-secondary))] text-center pt-3">Showing the latest {agency.walletTxns.length} of {agency._count.walletTxns}. View as this agency to see the full statement.</p>}
             </div>
           )}
         </CardContent></Card>
