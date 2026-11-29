@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminGroupRequestsPage() {
   await requireSuperAdmin();
   const rows = await db.lead.findMany({
-    where: { source: 'group_request' },
+    where: { source: { in: ['group_request', 'adhoc-group'] } },   // 'adhoc-group' = requests saved before the inbox existed
     orderBy: { createdAt: 'desc' },
     take: 100,
     select: {

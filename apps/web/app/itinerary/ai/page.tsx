@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { Stepper } from '@/components/itinerary/stepper';
 import { formatDateShort, openDatePicker } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
 
 type Step = 'brief' | 'building' | 'review';
 type Stage = 'route' | 'inventory' | 'select' | 'compose';
@@ -63,8 +64,8 @@ class BuildError extends Error {}
 
 const NOTE_IDEAS = ['Honeymoon', 'Family with young kids', 'Relaxed pace', 'Adventure & outdoors', 'Food & local markets', 'First time abroad'];
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+// India calendar date + n days (the server checks the departure date against India's today too).
+const inDays = (n: number) => { const [y, m, d] = todayIST().split('-').map(Number); return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10); };
 
 export default function AiPlannerPage() {
   return <Suspense fallback={null}><AiPlanner /></Suspense>;

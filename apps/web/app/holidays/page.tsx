@@ -12,9 +12,9 @@ const SECTIONS = [
     icon: Plane,
     eyebrow: 'FIT',
     title: 'FIT packages',
-    body: 'Free Independent Traveller — fully tailored, family-of-4 style trips with private transfers and chosen hotels.',
+    body: 'Free Independent Traveller: ready-made itineraries for couples and families that you clone and tailor.',
     cta: 'See suggested itineraries',
-    pill: { variant: 'neutral' as const, label: 'Most popular' },
+    pill: { variant: 'neutral' as const, label: 'Ready-made' },
   },
   {
     href: '/holidays/adhoc',

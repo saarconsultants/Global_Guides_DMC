@@ -1,6 +1,6 @@
 'use server';
 import { db } from '@/lib/db/client';
-import { requireAgency } from '@/lib/auth/ctx';
+import { requirePermission } from '@/lib/auth/permissions';
 import { parseTemplateDestinations } from '@/lib/db/templates';
 import { composeItineraryAction } from './compose-itinerary';
 import type { IntakeForm } from '@/lib/itinerary/types';
@@ -19,9 +19,9 @@ function genShareToken() {
 }
 
 export async function cloneTemplateAction(templateId: string): Promise<{ proposalId: string }> {
-  const actor = await requireAgency();
+  const actor = await requirePermission('trip.build');   // refuses look-only (View as agency) too
   const tpl = await db.itineraryTemplate.findUnique({ where: { id: templateId } });
-  if (!tpl) throw new Error('Template not found');
+  if (!tpl || !tpl.published) throw new Error('Template not found');
 
   // Build a minimal intake form from the template destinations, default 2 adults,
   // departure date = 30 days from today, no flights yet. Compose locally so we get
