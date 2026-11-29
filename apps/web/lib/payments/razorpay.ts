@@ -34,6 +34,18 @@ export const createOrder = (amountPaise: number, receipt: string, notes: Record<
 export const fetchPayment = (paymentId: string) =>
   rz<{ id: string; order_id: string; amount: number; currency: string; status: string }>(`/v1/payments/${encodeURIComponent(paymentId)}`);
 
+/** Capture an authorised payment (accounts set to manual capture, or auto-capture not yet run). */
+export const capturePayment = (paymentId: string, amountPaise: number) =>
+  rz<{ id: string; order_id: string; amount: number; currency: string; status: string }>(`/v1/payments/${encodeURIComponent(paymentId)}/capture`, { amount: amountPaise, currency: 'INR' });
+
+/** The payment as the gateway sees it, captured first when it is only authorised. A capture that
+ *  loses a race with auto-capture fails with "already captured": then the payment is read again. */
+export async function capturedPayment(paymentId: string, amountPaise: bigint) {
+  const pay = await fetchPayment(paymentId);
+  if (pay.status !== 'authorized' || BigInt(pay.amount) !== amountPaise) return pay;
+  return capturePayment(paymentId, Number(amountPaise)).catch(() => fetchPayment(paymentId));
+}
+
 const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 const hmac = (data: string, key: string) => createHmac('sha256', key).update(data).digest('hex');
 

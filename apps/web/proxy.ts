@@ -38,10 +38,10 @@ export async function proxy(req: NextRequest) {
     // Unknown URLs (not an app section) fall through to app/not-found.tsx
     // instead of bouncing a signed-out visitor to the sign-in page.
     if (!isAppRoute(pathname)) return res;
-    // In-page requests get a JSON answer they can show; a redirect to the sign-in page would read as a broken response.
-    // Browser navigations (voucher or PDF links) still go to the sign-in page.
+    // A fetch() from a signed-out tab must get JSON it can show, not the sign-in page. Links opened in
+    // the browser (PDFs, CSV exports) ask for text/html and still go to sign-in.
     if (pathname.startsWith('/api/') && !(req.headers.get('accept') ?? '').includes('text/html')) {
-      return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.', code: 'signed_out' }, { status: 401 });
+      return NextResponse.json({ ok: false, code: 'signed_out', error: 'You have been signed out. Refresh the page and sign in again. Nothing was booked or changed.' }, { status: 401 });
     }
     const url = req.nextUrl.clone();
     url.pathname = '/login';

@@ -2,13 +2,14 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Building2, Sparkles, Percent, Coins, LogOut, ArrowLeftRight, Menu, X, Bug, Plug, BarChart3, KeyRound } from 'lucide-react';
+import { LayoutDashboard, Building2, Sparkles, Percent, Coins, LogOut, ArrowLeftRight, Menu, X, Bug, Plug, BarChart3, KeyRound, Briefcase } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { logoutAction } from '@/app/actions/auth';
 
 const items = [
   { href: '/admin',             label: 'Overview',         icon: LayoutDashboard },
   { href: '/admin/agencies',    label: 'Agencies',         icon: Building2 },
+  { href: '/admin/bookings',    label: 'Bookings',         icon: Briefcase },
   { href: '/admin/templates',   label: 'Templates',        icon: Sparkles },
   { href: '/admin/commissions', label: 'Commission rules', icon: Percent },
   { href: '/admin/revenue',     label: 'Revenue ledger',   icon: Coins },

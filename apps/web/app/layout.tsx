@@ -54,8 +54,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       listNotifications(actor.agencyId, actor.userId, 15).catch(() => []),
     ]);
     rate = r;
-    // The wallet is kept in rupees, whatever currency the agency sells in.
-    walletLabel = formatINR(actor.agency?.walletPaise ?? 0n);
+    // The wallet is kept in rupees, whatever currency the agency sells in. Roles without wallet.view never get the balance.
+    walletLabel = can(actor.role, 'wallet.view') ? formatINR(actor.agency?.walletPaise ?? 0n) : '';
     notif = { unread, items: items.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, href: n.href, readAt: n.readAt?.toISOString() ?? null, createdAt: n.createdAt.toISOString() })) };
   }
 

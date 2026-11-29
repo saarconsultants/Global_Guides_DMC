@@ -14,6 +14,7 @@ import {
   type LeamigoTransfer, type LeamigoRental,
 } from '@gg/leamigo';
 import type { Itinerary, Transfer, Activity } from '@/lib/itinerary/types';
+import { NO_ANSWER } from './hotelbeds';
 
 export type LeamigoProduct = 'transfer' | 'rental' | 'activity';
 type Rules = Array<{ hoursBefore: number; chargePct: number }>;
@@ -46,7 +47,7 @@ export interface TransferQuote {
 export interface SupplierTransferBooking {
   supplier: 'LEAMIGO';
   product?: LeamigoProduct;    // absent on bookings made before rentals/activities = 'transfer'
-  /** PENDING: the booking call got no clear answer (timeout, network, 5xx), so it may exist at Leamigo. */
+  /** PENDING: Leamigo did not answer in time, so it may be booked. Staff settle it from Admin › Bookings. */
   status: 'CONFIRMED' | 'PENDING' | 'FAILED' | 'CANCELLED';
   key: string;
   agentRef?: string;           // our reference sent to Leamigo (agent_ref_id / partnerReference), to match a PENDING item
@@ -57,6 +58,8 @@ export interface SupplierTransferBooking {
   vehicleName: string;
   provider: string;
   netPaise: number;
+  chargedPaise?: number;       // what the wallet was charged for this item at booking (refunds start from it)
+  quotedPaise?: number;        // the proposal's price for it; chargedPaise − quotedPaise moved the proposal cost at booking
   platformFeePaise?: number;   // activities: Leamigo fee, known only after booking
   reference?: string;
   bookingId?: string;
@@ -179,8 +182,11 @@ async function quoteActivity(a: Activity, key: string, dayNo: number, date: stri
   const lm = a.leamigo;
   if (!lm) return 'Missing activity details. Re-add it in the builder.';
   if (lm.timed && !lm.startTime) return 'Needs a start time. Open this day in the builder and re-add the activity to pick one.';
-  if (!lm.openDated) {
-    const av = await activityAvailability(lm.activityId, lm.optionId, date, lm.startTime);
+  // Open-dated tickets have no visit date: ask about tomorrow only to learn the supplier's questions.
+  const av = lm.openDated
+    ? await activityAvailability(lm.activityId, lm.optionId, new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)).catch(() => null)
+    : await activityAvailability(lm.activityId, lm.optionId, date, lm.startTime);
+  if (!lm.openDated && av) {
     if (!av.available) return `Sold out on ${date}. Pick another day or activity.`;
     if (av.capacity !== null && av.capacity < lm.quantity) return `Only ${av.capacity} places left on ${date}.`;
     if (lm.startTime && av.timeslots.length) {
@@ -188,14 +194,14 @@ async function quoteActivity(a: Activity, key: string, dayNo: number, date: stri
       if (!slot || !slot.available) return `The ${lm.startTime} start is no longer available on ${date}. Re-add the activity to pick another time.`;
       if (slot.capacity !== null && slot.capacity < lm.quantity) return `Only ${slot.capacity} places left at ${lm.startTime} on ${date}.`;
     }
-    // Name, email and phone we can answer at booking; anything else needs our team.
-    const unknown = av.requiredFields.filter((f) => f.required && !/name|e-?mail|phone|mobile/i.test(`${f.id} ${f.name}`));
-    if (unknown.length) return `The supplier needs extra details (${unknown.map((f) => f.name).join(', ')}). Our team will book this one.`;
   }
+  // Name, email and phone we can answer at booking; anything else needs our team.
+  const unknown = (av?.requiredFields ?? []).filter((f) => f.required && !/name|e-?mail|phone|mobile/i.test(`${f.id} ${f.name}`));
+  if (unknown.length) return `The supplier needs extra details (${unknown.map((f) => f.name).join(', ')}). Our team will book this one.`;
   return {
     product: 'activity', key, dayNo, kind: 'activity', fromName: a.name, toName: a.description?.split(' · ')[0] ?? '',
     pickupDate: date, pickupTime: lm.startTime ?? '', passengers: lm.quantity,
-    vehicleName: `${lm.quantity} ticket${lm.quantity !== 1 ? 's' : ''}`, provider: 'Leamigo',
+    vehicleName: `${lm.quantity} ticket${lm.quantity !== 1 ? 's' : ''}`, provider: '',
     prebookingId: '', prebookExpiresAt: '',
     // The exact supplier total is restated when the place is reserved at confirm.
     netPaise: a.pricePaise, quotedPaise: a.pricePaise, priceChangePct: 0, sameVehicle: true,
@@ -234,12 +240,8 @@ export async function bookTransfers(args: { transfers: TransferQuote[]; contact:
   const phone = c.phone.replace(/[\s-]/g, '');
   const person = { salutation: c.salutation, firstName: c.firstName.trim(), lastName: c.lastName.trim(), email: c.email.trim(), phone };
   return Promise.all(args.transfers.map(async (q): Promise<SupplierTransferBooking> => {
-    const agentRef = `${args.clientReference}-${q.key}`;
-    const base = {
-      supplier: 'LEAMIGO' as const, product: q.product, key: q.key, fromName: q.fromName, toName: q.toName,
-      pickupDate: q.pickupDate, pickupTime: q.pickupTime, vehicleName: q.vehicleName, provider: q.provider,
-      netPaise: q.netPaise, cancellationRules: q.cancellationRules, agentRef,
-    };
+    const base = leamigoRow(q, args.clientReference);
+    const agentRef = base.agentRef!;
     try {
       if (q.product === 'rental') {
         const b = await createRentalBooking({ prebookingId: q.prebookingId, ...person, agentRef });
@@ -255,15 +257,23 @@ export async function bookTransfers(args: { transfers: TransferQuote[]; contact:
     } catch (e: any) {
       // A lost answer on the booking call may still have booked. (An activity's hold is safe to lose:
       // bookOneActivity handles its own booking step.)
-      if (q.product !== 'activity' && answerLost(e)) return { ...base, status: 'PENDING', error: LOST_ANSWER };
+      if (q.product !== 'activity' && answerLost(e)) return { ...base, status: 'PENDING', error: NO_ANSWER };
       return { ...base, status: 'FAILED', error: e?.message ?? 'Leamigo booking failed.' };
     }
   }));
 }
 
-const LOST_ANSWER = 'The supplier did not answer. This may already be booked: do not book it again. Our team will check.';
 /** Timeout, network failure or a 5xx: the request may have gone through. A missing key (NO_KEY) is a plain failure. */
 const answerLost = (e: any) => e?.code === 'TIMEOUT' || e?.code === 'NETWORK' || e?.status >= 500;
+
+/** The saved row for one Leamigo item, before its outcome is known. agentRef is our reference sent to Leamigo. */
+export function leamigoRow(q: TransferQuote, clientReference: string): Omit<SupplierTransferBooking, 'status'> {
+  return {
+    supplier: 'LEAMIGO', product: q.product, key: q.key, fromName: q.fromName, toName: q.toName,
+    pickupDate: q.pickupDate, pickupTime: q.pickupTime, vehicleName: q.vehicleName, provider: q.provider,
+    netPaise: q.netPaise, cancellationRules: q.cancellationRules, agentRef: `${clientReference}-${q.key}`,
+  };
+}
 
 const ACTIVITY_PRICE_TOLERANCE_PCT = 2;
 
@@ -283,18 +293,22 @@ async function bookOneActivity(q: TransferQuote, base: Omit<SupplierTransferBook
   // booked (the hold simply lapses) — the agent re-quotes instead.
   const fx = await inrRatesFor();
   const nowPaise = fx(hold.totalMinor, hold.currency);
-  if (nowPaise !== null && pct(nowPaise, q.netPaise) > ACTIVITY_PRICE_TOLERANCE_PCT) {
+  // No readable supplier total (unknown currency, rate feed down, missing amount): never book blind.
+  if (nowPaise === null || (nowPaise === 0 && q.netPaise > 0)) {
+    return { ...base, status: 'FAILED', error: 'The supplier price could not be checked at booking time, so this was not booked. Try again in a few minutes.' };
+  }
+  if (pct(nowPaise, q.netPaise) > ACTIVITY_PRICE_TOLERANCE_PCT) {
     return { ...base, status: 'FAILED', error: `Supplier price rose ${pct(nowPaise, q.netPaise)}% at booking time — not booked. Re-quote this activity.` };
   }
   let b: Awaited<ReturnType<typeof bookActivity>>;
   try { b = await bookActivity(hold.prebookingId); } catch (e: any) {
-    if (answerLost(e)) return { ...base, status: 'PENDING', error: LOST_ANSWER };
+    if (answerLost(e)) return { ...base, status: 'PENDING', error: NO_ANSWER };
     throw e;
   }
   const det = await activityBookingDetails(b.reference).catch(() => null);
   const feePaise = det ? fx(det.platformFeeMinor, det.platformCurrency) ?? undefined : undefined;
   return {
     ...base, status: 'CONFIRMED', reference: b.reference, bookingId: b.bookingId,
-    netPaise: nowPaise ?? q.netPaise, platformFeePaise: feePaise, voucherUrl: det?.voucherUrl,
+    netPaise: nowPaise, platformFeePaise: feePaise, voucherUrl: det?.voucherUrl,
   };
 }

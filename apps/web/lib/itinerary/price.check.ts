@@ -50,6 +50,8 @@ assert.equal(walletDebitPaise({ it: withFlight, storedNetPaise: 33_500_00n + 78_
 assert.equal(walletDebitPaise({ it: normal, storedNetPaise: 33_500_00n + 1_500_00n, visaFeePaise: 500_00n, quotes: [] }), 33_500_00n, 'agency visa fee not charged');
 assert.equal(walletDebitPaise({ it: normal, storedNetPaise: 40_000_00n, visaFeePaise: 0, quotes: [] }), 37_500_00n, 'a higher stored net wins (minus its insurance)');
 assert.equal(walletDebitPaise({ it: normal, storedNetPaise: 33_500_00n, visaFeePaise: 0, quotes: [q(31_000_00, 30_000_00)] }), 33_500_00n + 1_000_00n, 'accepted rise is added');
+assert.equal(walletDebitPaise({ it: normal, storedNetPaise: 33_500_00n, visaFeePaise: 0, quotes: [q(28_000_00, 30_000_00)] }), 33_500_00n - 2_000_00n, 'a supplier price fall is passed on');
+assert.equal(walletDebitPaise({ it: normal, storedNetPaise: 33_500_00n, visaFeePaise: 0, quotes: [q(31_000_00, 30_000_00), q(1_000_00, 1_500_00)] }), 33_500_00n + 500_00n, 'a rise and a fall net off');
 assert.equal(walletDebitPaise({ it: trip({ ppn: 0, transfer: 0, activity: 0 }), storedNetPaise: 0n, visaFeePaise: 0, quotes: [q(9_000_00, 9_000_00)] }), 9_000_00n, 'never below the live supplier total');
 
 console.log('price.check: all good');

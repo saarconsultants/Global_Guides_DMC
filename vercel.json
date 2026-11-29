@@ -17,8 +17,8 @@
       "schedule": "30 2 * * *"
     },
     {
-      "path": "/api/public/cron/unify-status",
-      "schedule": "30 2 * * *"
+      "path": "/api/public/cron/bookings",
+      "schedule": "30 3 * * *"
     }
   ]
 }

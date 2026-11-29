@@ -8,14 +8,7 @@
 // Unifystays bookings aren't confirmed on the spot: PROCESSING or AWAITING_REVIEW
 // stay pending (never "confirmed", never a voucher) until a later status check.
 
-import { errSummary } from '@/lib/observability';
-import { getRoomOffers, prebook, createBooking, bookingByIdempotencyKey, bookingStatus, waitForBooking, isLive, type UnifyOffer, type UnifyRequirement, type UnifyStatus } from '@gg/unifystays';
-import { db } from '@/lib/db/client';
-import { claimOnce } from '@/lib/db/idempotency';
-import { emitNotification } from '@/lib/db/notifications';
-import { formatInr } from '@/lib/format';
-import type { SupplierItem } from './confirm';
-import { settledStatus, pnrsOf } from './status';
+import { getRoomOffers, prebook, createBooking, bookingByIdempotencyKey, waitForBooking, isLive, type UnifyOffer, type UnifyRequirement, type UnifyStatus } from '@gg/unifystays';
 import { BEST_ROOM, UNIFY_PREFIX, boardLabel, roomLabel, unifyRooms } from '@/lib/hotels/unifystays';
 import type { Itinerary, Room } from '@/lib/itinerary/types';
 import type { HotelQuote, GuestsInput, GuestName, QuotedPolicy } from './hotelbeds';
@@ -99,6 +92,8 @@ export interface SupplierUnifyBooking {
   status: 'CONFIRMED' | 'PENDING' | 'FAILED' | 'CANCELLED';
   cityName: string; hotelId: string; hotelName: string; address: string; checkIn: string; checkOut: string;
   netPaise: number;
+  chargedPaise?: number;           // what the wallet was charged for this stay at booking (refunds start from it)
+  quotedPaise?: number;            // the proposal's price for it; chargedPaise − quotedPaise moved the proposal cost at booking
   reference?: string;              // Unifystays booking_id (ubk_…): the key for status and cancellation
   idempotencyKey: string;
   unifyStatus?: string;
@@ -109,7 +104,10 @@ export interface SupplierUnifyBooking {
   guests: string[];
   leadGuest: string;
   conditions?: string;
+  cancellationPolicies?: QuotedPolicy[];   // the terms the agent accepted at booking (booking detail)
   error?: string;
+  /** Fee quoted when a cancellation was sent, so one the supplier finishes later can still be refunded. */
+  cancelFeePaise?: number;
   cancellation?: { at: string; feePaise: number; refundPaise: number };
 }
 
@@ -169,20 +167,32 @@ export function missingGuestDetails(hotels: HotelQuote[], guests: GuestsInput, c
   return null;
 }
 
-export async function bookUnifyStays(args: { hotels: HotelQuote[]; guests: GuestsInput; contact: LeadContact; rooms: Room[]; clientReference: string; endUserIp?: string }): Promise<SupplierUnifyBooking[]> {
+/** The saved row for one Unifystays stay, before its outcome is known. Carries the Idempotency-Key, so a lost answer can be looked up. */
+export function unifyRow(hq: HotelQuote, guests: GuestsInput, clientReference: string): Omit<SupplierUnifyBooking, 'status'> {
+  const u = hq.unify!;
+  const people = peopleOf(hq, guests);
+  return {
+    supplier: 'UNIFYSTAYS', cityName: hq.cityName, hotelId: hq.hotelId, hotelName: hq.hotelName, address: hq.address,
+    checkIn: hq.checkIn, checkOut: hq.checkOut, netPaise: hq.netPaise,
+    // Deterministic, so a retry of the same confirm reuses it instead of booking twice.
+    idempotencyKey: `${clientReference}-${u.hotelId}-${u.offerId}`.slice(0, 128),
+    roomName: hq.rates[0]?.roomName ?? '', board: hq.rates[0]?.board ?? '',
+    // Names only: passport details go to the supplier and are not kept.
+    guests: people.flat().map((p) => `${p.title ? `${p.title} ` : ''}${p.first} ${p.last}`), leadGuest: `${people[0]?.[0]?.first ?? ''} ${people[0]?.[0]?.last ?? ''}`.trim(),
+    conditions: hq.rates[0]?.rateComments,
+    cancellationPolicies: hq.rates.flatMap((r) => r.cancellationPolicies ?? []),
+  };
+}
+
+/** Shown while a stay waits for approval at the supplier (the platform approves it, not the agent). */
+export const AWAITING_REVIEW = 'Waiting for the supplier to approve it. The room and price are not reserved yet.';
+
+export async function bookUnifyStays(args: { hotels: HotelQuote[]; guests: GuestsInput; contact: LeadContact; rooms: Room[]; clientReference: string; endUserIp?: string; deadline?: number }): Promise<SupplierUnifyBooking[]> {
   return Promise.all(args.hotels.map(async (hq): Promise<SupplierUnifyBooking> => {
     const u = hq.unify!;
-    // Deterministic, so a retry of the same confirm reuses it instead of booking twice.
-    const idempotencyKey = `${args.clientReference}-${u.hotelId}-${u.offerId}`.slice(0, 128);
     const people = peopleOf(hq, args.guests);
-    const base = {
-      supplier: 'UNIFYSTAYS' as const, cityName: hq.cityName, hotelId: hq.hotelId, hotelName: hq.hotelName, address: hq.address,
-      checkIn: hq.checkIn, checkOut: hq.checkOut, netPaise: hq.netPaise, idempotencyKey,
-      roomName: hq.rates[0]?.roomName ?? '', board: hq.rates[0]?.board ?? '',
-      // Names only: passport details go to the supplier and are not kept.
-      guests: people.flat().map((p) => `${p.title ? `${p.title} ` : ''}${p.first} ${p.last}`), leadGuest: `${people[0]?.[0]?.first ?? ''} ${people[0]?.[0]?.last ?? ''}`.trim(),
-      conditions: hq.rates[0]?.rateComments,
-    };
+    const base = unifyRow(hq, args.guests, args.clientReference);
+    const idempotencyKey = base.idempotencyKey;
     try {
       let s: UnifyStatus | null;
       try {
@@ -197,12 +207,15 @@ export async function bookUnifyStays(args: { hotels: HotelQuote[]; guests: Guest
         // Not found yet: still unknown. "Check status" (or the daily check) settles it by the same key.
         if (!s) return { ...base, status: 'PENDING', error: 'The hotel supplier did not answer yet. Do not book it again: check its status in Bookings.' };
       }
-      if (!s.isTerminal && s.status === 'PROCESSING') s = await waitForBooking(s.bookingId, Date.now() + 40_000).catch(() => s);
+      // Wait for confirmation, but never past the caller's time budget.
+      if (!s.isTerminal && s.status === 'PROCESSING') s = await waitForBooking(s.bookingId, Math.min(Date.now() + 40_000, args.deadline ?? Infinity)).catch(() => s);
       return {
         ...base, ...statusFields(s!),
-        error: s!.status === 'FAILED' ? s!.message ?? 'The supplier did not confirm the booking.' : s!.status === 'AWAITING_REVIEW' ? 'Waiting for approval in the Unifystays portal. The room and price are not reserved yet.' : undefined,
+        error: s!.status === 'FAILED' ? s!.message ?? 'The supplier did not confirm the booking.' : s!.status === 'AWAITING_REVIEW' ? AWAITING_REVIEW : undefined,
       };
     } catch (e: any) {
+      // Still no answer: the booking may exist. The saved Idempotency-Key lets Check status find it.
+      if (e?.code === 'NETWORK') return { ...base, status: 'PENDING', error: 'The supplier did not answer in time. Use Check status in a few minutes; do not book it again.' };
       return { ...base, status: 'FAILED', error: e?.message ?? 'Booking failed.' };
     }
   }));
@@ -215,75 +228,4 @@ export function statusFields(s: UnifyStatus): Pick<SupplierUnifyBooking, 'status
     reference: s.bookingId || undefined, unifyStatus: s.status,
     providerReference: s.providerReference ?? undefined, hotelConfirmationNumber: s.hotelConfirmationNumber ?? undefined, hotelPhone: s.hotelPhone ?? undefined,
   };
-}
-
-// ── Later status checks ─────────────────────────────────────────────────────────
-
-const LOOKUP_GRACE_MS = 15 * 60_000;   // a booking still unknown by key after this never reached the supplier
-
-/**
- * Ask Unifystays where one pending hotel stands and record it: from the "Check status" button, the
- * Bookings page and the daily job. The write only lands if nobody changed the booking meanwhile, and a
- * failure is refunded once (claimOnce), so two runs at the same moment can't pay twice.
- */
-export async function refreshUnifyBooking(bookingId: string, find: { reference?: string; key?: string }): Promise<{ ok: true; status: SupplierUnifyBooking['status']; message: string } | { ok: false; error: string }> {
-  const booking = await db.booking.findUnique({ where: { id: bookingId }, include: { proposal: { select: { code: true } } } });
-  if (!booking?.supplierJson) return { ok: false, error: 'Booking not found.' };
-  const items = JSON.parse(booking.supplierJson) as SupplierItem[];
-  const entry = items.find((h): h is SupplierUnifyBooking => h.supplier === 'UNIFYSTAYS' && (find.reference ? h.reference === find.reference : !!find.key && h.idempotencyKey === find.key));
-  if (!entry) return { ok: false, error: 'No hotel booking with that reference.' };
-  if (entry.status !== 'PENDING') return { ok: true, status: entry.status, message: `Already ${entry.status.toLowerCase()}.` };
-
-  const s = entry.reference ? await bookingStatus(entry.reference) : await bookingByIdempotencyKey(entry.idempotencyKey);
-  if (!s) {
-    if (Date.now() - booking.bookedAt.getTime() < LOOKUP_GRACE_MS) return { ok: true, status: 'PENDING', message: `${entry.hotelName} is still waiting for the supplier.` };
-    Object.assign(entry, { status: 'FAILED', error: 'The supplier has no record of this booking.' });
-  } else {
-    const next = statusFields(s);
-    Object.assign(entry, next);
-    entry.error = next.status === 'FAILED' ? s.message ?? 'The supplier did not confirm the booking.' : s.status === 'AWAITING_REVIEW' ? 'Waiting for supplier approval. The room and price are not reserved yet.' : undefined;
-  }
-  const now = entry.status as SupplierUnifyBooking['status'];   // set just above (TS keeps the earlier narrowing)
-  if (now === 'PENDING') return { ok: true, status: 'PENDING', message: `${entry.hotelName} is still waiting for the supplier.` };
-
-  const failed = now === 'FAILED';
-  const refund = failed && !booking.isTest && entry.netPaise > 0 ? BigInt(entry.netPaise) : 0n;
-  const status = settledStatus(items);
-  const changed = await db.$transaction(async (tx) => {
-    const claimed = await tx.booking.updateMany({
-      where: { id: booking.id, supplierJson: booking.supplierJson },
-      data: { supplierJson: JSON.stringify(items), ...(status ? { status } : {}), pnrs: pnrsOf(items) },
-    });
-    if (claimed.count === 0) return false;   // changed meanwhile: the other run recorded it
-    // Nothing left booked or waiting: the trip can be booked again (DECISIONS: back to Accepted).
-    if (status === 'CANCELLED') await tx.proposal.updateMany({ where: { id: booking.proposalId, status: 'BOOKED' }, data: { status: 'ACCEPTED' } });
-    if (refund > 0n && (await claimOnce(tx, `refund:${booking.id}:UNIFYSTAYS:${entry.idempotencyKey}`))) {
-      await tx.agency.update({ where: { id: booking.agencyId }, data: { walletPaise: { increment: refund } } });
-      await tx.walletTxn.create({ data: { agencyId: booking.agencyId, type: 'REFUND', amountPaise: refund, ref: booking.proposal.code, bookingId: booking.id, note: `Hotel not confirmed · ${entry.hotelName}${entry.reference ? ` · US ${entry.reference}` : ''}` } });
-    }
-    return true;
-  });
-  if (!changed) return { ok: true, status: now, message: 'This booking was just updated. Reopen to see it.' };
-
-  const money = formatInr(entry.netPaise);
-  const message = failed
-    ? `${entry.hotelName} was not confirmed.${refund > 0n ? ` ${money} refunded to your wallet.` : ''}`
-    : `${entry.hotelName} is confirmed.`;
-  await emitNotification({ agencyId: booking.agencyId, userId: booking.bookedById ?? null, kind: failed ? 'BOOKING_FAILED' : 'BOOKING_CONFIRMED', title: `${failed ? 'Hotel not confirmed' : 'Hotel confirmed'} · ${booking.proposal.code}`, body: message, href: '/bookings' });
-  return { ok: true, status: now, message };
-}
-
-/** Refresh pending Unifystays hotels, oldest first (at most `cap` bookings). Never throws. */
-export async function refreshPendingUnify(where: { agencyId?: string }, cap: number): Promise<number> {
-  if (!isLive()) return 0;
-  const rows = await db.booking.findMany({
-    where: { ...where, status: 'PENDING', supplierJson: { contains: '"supplier":"UNIFYSTAYS"' } },
-    select: { id: true, supplierJson: true }, orderBy: { bookedAt: 'asc' }, take: cap,
-  }).catch(() => []);
-  // Bookings in parallel; one booking's hotels one after another, so each write sees the last one.
-  const done = await Promise.allSettled(rows.map(async (b) => {
-    const pending = (JSON.parse(b.supplierJson ?? '[]') as SupplierItem[]).filter((h): h is SupplierUnifyBooking => h.supplier === 'UNIFYSTAYS' && h.status === 'PENDING');
-    for (const h of pending) await refreshUnifyBooking(b.id, h.reference ? { reference: h.reference } : { key: h.idempotencyKey }).catch((e) => console.error('[unify-refresh]', b.id, errSummary(e)));
-  }));
-  return done.length;
 }

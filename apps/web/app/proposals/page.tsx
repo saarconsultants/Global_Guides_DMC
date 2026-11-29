@@ -13,8 +13,10 @@ import { FilterBar } from '@/components/ui/filter-bar';
 import Link from 'next/link';
 import { duplicateProposalAction } from '@/app/actions/duplicate-proposal';
 import { reviseProposalAction } from '@/app/actions/revise-proposal';
-import { BookTripModal } from '@/components/bookings/book-trip-modal';
+import { BookTripModal } from '@/components/bookings/book-trip';
 import { RowSubmitButton } from '@/components/common/row-submit-button';
+import { PaymentStatus } from '@/components/payments/payment-status';
+import { razorpayEnabled } from '@/lib/flags';
 
 const BOOKABLE = ['SENT', 'VIEWED', 'ACCEPTED'];
 
@@ -151,6 +153,7 @@ function ProposalActions({ p, walletBalance, creditLimit, stacked }: { p: Propos
           variant="link"
         />
       )}
+      <PaymentStatus proposalId={p.id} status={p.status} pricePaise={Number(p.pricePaise)} paidPaise={Number(p.paidPaise)} depositPaise={p.depositPaise === null ? null : Number(p.depositPaise)} online={razorpayEnabled()} />
       {p.status === 'BOOKED' && (
         <a href={`/api/booking-voucher/${p.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs font-semibold text-success-600 hover:underline" title="Download booking voucher"><FileCheck className="w-3 h-3" />Voucher</a>
       )}

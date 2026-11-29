@@ -3,7 +3,8 @@ import { AdminPage, FilterChip } from '@/components/admin/admin-ui';
 import { db } from '@/lib/db/client';
 import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { formatDateShort } from '@/lib/utils';
-import { SettlePending } from '@/components/admin/settle-pending';
+import { SettleItemForm } from '@/components/admin/settle-item-form';
+import { settleItemAction } from '@/app/actions/admin-bookings';
 import type { SupplierItem } from '@/lib/bookings/confirm';
 
 export const dynamic = 'force-dynamic';
@@ -26,8 +27,8 @@ export default async function LeamigoBookingsPage({ searchParams }: { searchPara
   // Items whose booking call got no answer: someone must say whether Leamigo booked them.
   const waiting = saved.flatMap((b) => {
     try {
-      return (JSON.parse(b.supplierJson!) as SupplierItem[]).filter((i) => i.supplier === 'LEAMIGO' && i.status === 'PENDING')
-        .map((i) => ({ bookingId: b.id, code: b.proposal.code, isTest: b.isTest, item: i as Extract<SupplierItem, { supplier: 'LEAMIGO' }> }));
+      return (JSON.parse(b.supplierJson!) as SupplierItem[]).flatMap((i, index) => (i.supplier === 'LEAMIGO' && i.status === 'PENDING'
+        ? [{ bookingId: b.id, index, code: b.proposal.code, isTest: b.isTest, item: i }] : []));
     } catch { return []; }
   });
   const ours = new Map<string, string>();
@@ -57,7 +58,8 @@ export default async function LeamigoBookingsPage({ searchParams }: { searchPara
             {waiting.map((w) => (
               <li key={`${w.bookingId}:${w.item.key}`} className="rounded-md border border-border-subtle bg-surface p-3 space-y-2">
                 <p className="text-sm"><span className="font-mono font-bold">{w.code}</span>{w.isTest && ' · TEST'} · {w.item.fromName}{w.item.product === 'activity' ? '' : ` → ${w.item.toName}`} · {w.item.pickupDate}{w.item.agentRef && <> · our ref <span className="font-mono">{w.item.agentRef}</span></>}</p>
-                <SettlePending bookingId={w.bookingId} itemKey={w.item.key} />
+                {/* Same settle path as Admin › Bookings (one refund per item, audited). */}
+                <SettleItemForm action={settleItemAction.bind(null, w.bookingId, w.index)} pending />
               </li>
             ))}
           </ul>

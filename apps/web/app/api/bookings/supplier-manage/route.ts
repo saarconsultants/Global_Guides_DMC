@@ -3,10 +3,12 @@
 //   action='details'    → live status, driver, supplier contacts, meeting points, voucher
 //   action='amend'      → guest details, flight number, notes (transfers and rentals)
 //   action='reschedule' → new start and end (Headout activities)
+// Changes are for owner and ops only (booking.create); details are readable by any staff.
 
 import { errSummary } from '@/lib/observability';
 import { NextResponse } from 'next/server';
 import { requireAgency } from '@/lib/auth/ctx';
+import { routePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import { leamigoBookingLive, amendTransferBooking, amendRentalBooking, rescheduleActivityBooking } from '@gg/leamigo';
 import { productOf } from '@/lib/bookings/leamigo';
@@ -17,13 +19,14 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
-  const actor = await requireAgency();
   const body = await req.json().catch(() => ({}));
+  const actor = body?.action === 'details' ? await requireAgency() : await routePermission('booking.create');
+  if (actor instanceof Response) return actor;
   const booking = await db.booking.findFirst({ where: { id: String(body?.bookingId ?? ''), agencyId: actor.agencyId } });
   if (!booking?.supplierJson) return NextResponse.json({ ok: false, error: 'Booking not found.' }, { status: 404 });
   const items = JSON.parse(booking.supplierJson) as SupplierItem[];
   const entry = items.find((h) => h.supplier === 'LEAMIGO' && h.reference === body?.reference);
-  if (!entry || entry.supplier !== 'LEAMIGO' || !entry.reference) return NextResponse.json({ ok: false, error: 'No Leamigo booking with that reference.' }, { status: 404 });
+  if (!entry || entry.supplier !== 'LEAMIGO' || !entry.reference) return NextResponse.json({ ok: false, error: 'No transfer or activity booking with that reference.' }, { status: 404 });
   const product = productOf(entry);
 
   try {
@@ -39,6 +42,12 @@ export async function POST(req: Request) {
         specialRequirements: clean(a.specialRequirements, 500), flightNumber: product === 'transfer' ? clean(a.flightNumber, 12) : undefined,
       };
       if (!Object.values(change).some(Boolean)) return NextResponse.json({ ok: false, error: 'Enter at least one change.' }, { status: 400 });
+      // Same rules as at booking, for the fields being changed.
+      if (change.email && !/^\S+@\S+\.\S+$/.test(change.email)) return NextResponse.json({ ok: false, error: 'Enter a valid email.' }, { status: 400 });
+      if (change.phone) {
+        change.phone = change.phone.replace(/[\s-]/g, '');
+        if (!/^\+\d{8,15}$/.test(change.phone)) return NextResponse.json({ ok: false, error: 'Enter the mobile number with country code, e.g. +919876543210.' }, { status: 400 });
+      }
       if (product === 'transfer') await amendTransferBooking(entry.reference, change);
       else await amendRentalBooking(entry.reference, change);
       return NextResponse.json({ ok: true });
@@ -47,6 +56,7 @@ export async function POST(req: Request) {
       if (product !== 'activity') return NextResponse.json({ ok: false, error: 'Only activities can be rescheduled here.' }, { status: 400 });
       const start = String(body.startDateTime ?? ''), end = String(body.endDateTime ?? '');
       if (!start || !end) return NextResponse.json({ ok: false, error: 'Enter the new start and end.' }, { status: 400 });
+      if (Number.isNaN(Date.parse(start)) || !(Date.parse(end) > Date.parse(start))) return NextResponse.json({ ok: false, error: 'The new end must be after the new start.' }, { status: 400 });
       await rescheduleActivityBooking(entry.reference, { startDateTime: start, endDateTime: end, comment: typeof body.comment === 'string' ? body.comment.slice(0, 300) : undefined });
       return NextResponse.json({ ok: true });
     }

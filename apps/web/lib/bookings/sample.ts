@@ -4,7 +4,7 @@
 import { isLive } from '@gg/hotelbeds';
 import { isLive as unifyLive } from '@gg/unifystays';
 import { isLive as leamigoLive } from '@gg/leamigo';
-import { supplierBookingMode, type Supplier } from '@/lib/flags';
+import type { Supplier } from '@/lib/flags';
 import type { Itinerary } from '@/lib/itinerary/types';
 import { leamigoLegs } from './leamigo';
 
@@ -12,6 +12,9 @@ export interface SampleItem { cityName: string; hotelName: string; reason: strin
 
 export function sampleItems(it: Itinerary): SampleItem[] {
   const out: SampleItem[] = [];
+  // Transfers and activities are bookable only through Leamigo (confirm.ts has no other booking path).
+  const lm = leamigoLive();
+  const notHere = 'This item can’t be booked here yet. Pick another option for it or remove it in the builder.';
   for (const d of it.destinations) {
     const h = d.stay?.hotel;
     if (h && !((h.id.startsWith('HB-') && isLive('hotels')) || (h.id.startsWith('US-') && unifyLive()))) {
@@ -22,14 +25,14 @@ export function sampleItems(it: Itinerary): SampleItem[] {
     for (const inc of day.inclusions ?? []) {
       if (inc.kind !== 'transfer') continue;
       const id = inc.transfer.id;
-      if (!id.startsWith('LM-') && !id.startsWith('LMR-') && (id.startsWith('tx_') || !isLive('transfers'))) {
-        out.push({ cityName: `Day ${day.dayNo}`, hotelName: `${inc.transfer.fromName} → ${inc.transfer.toName}`, reason: 'Sample price. Pick a live transfer or remove it in the builder.' });
+      if (!(lm && (id.startsWith('LM-') || id.startsWith('LMR-')))) {
+        out.push({ cityName: `Day ${day.dayNo}`, hotelName: `${inc.transfer.fromName} → ${inc.transfer.toName}`, reason: id.startsWith('tx_') ? 'Sample price. Pick a live transfer or remove it in the builder.' : notHere });
       }
     }
     for (const slot of ['morning', 'afternoon', 'evening'] as const) {
       const a = day[slot];
-      if (a && !a.id.startsWith('LMA-') && !(a.id.startsWith('ACT-') && isLive('activities'))) {
-        out.push({ cityName: `Day ${day.dayNo}`, hotelName: a.name, reason: 'Sample price. Pick a live activity or remove it in the builder.' });
+      if (a && !(lm && a.id.startsWith('LMA-'))) {
+        out.push({ cityName: `Day ${day.dayNo}`, hotelName: a.name, reason: a.id.startsWith('ACT-') || a.id.startsWith('LMA-') ? notHere : 'Sample price. Pick a live activity or remove it in the builder.' });
       }
     }
   }
@@ -58,9 +61,4 @@ export function combineModes(modes: Array<'LIVE' | 'TEST' | 'BLOCKED'>): Booking
   if (modes.includes('BLOCKED')) return { mode: 'BLOCKED', reason: TEST_BLOCKED_REASON };
   if (modes.includes('TEST')) return modes.includes('LIVE') ? { mode: 'BLOCKED', reason: TEST_MIXED_REASON } : { mode: 'TEST' };
   return { mode: 'LIVE' };
-}
-
-/** LIVE: book and charge. TEST: book on the test system, no charge, marked test. BLOCKED: refuse. */
-export function bookingMode(it: Itinerary): BookingMode {
-  return combineModes(bookingSuppliers(it).map(supplierBookingMode));
 }
