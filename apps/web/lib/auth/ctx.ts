@@ -36,10 +36,12 @@ export const getActor = cache(async function getActor(): Promise<ActorContext | 
   if (!s.userId || !s.role) return null;
   const user = await db.user.findUnique({
     where: { id: s.userId },
-    select: { id: true, email: true, name: true, role: true, agencyId: true, sessionVersion: true, agency: { select: AGENCY_SELECT } },
+    select: { id: true, email: true, name: true, role: true, agencyId: true, sessionVersion: true, emailVerifiedAt: true, agency: { select: AGENCY_SELECT } },
   });
   if (!user) return null;
   if ((s.sv ?? 0) !== user.sessionVersion) return null;
+  // An email not yet proven by a code cannot use the app (sign-in sends them through the code step).
+  if (!user.emailVerifiedAt) return null;
   // Agency staff without an agency would bounce between /admin and /dashboard: treat as signed out.
   if (user.role !== 'SUPER_ADMIN' && (!user.agency || user.agency.status === 'SUSPENDED')) return null;
 

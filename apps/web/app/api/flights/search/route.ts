@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getActor } from '@/lib/auth/ctx';
 import { z } from 'zod';
 import { searchFlights, TripjackHttpError, TripjackBizError } from '@gg/tripjack';
 
@@ -17,6 +18,8 @@ const schema = z.object({
 });
 
 export async function GET(req: Request) {
+  // The proxy only checks that a cookie exists; this re-checks the user (removed staff, suspended agency).
+  if (!(await getActor())) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
   const url = new URL(req.url);
   const parse = schema.safeParse(Object.fromEntries(url.searchParams));
   if (!parse.success) return NextResponse.json({ error: parse.error.flatten() }, { status: 400 });

@@ -3,12 +3,15 @@
 // `times` is empty when the supplier takes any start time (`anyTime: true`).
 
 import { NextResponse } from 'next/server';
+import { getActor } from '@/lib/auth/ctx';
 import { activityAvailability, inrRatesFor, isLive } from '@gg/leamigo';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
+  // The proxy only checks that a cookie exists; this re-checks the user (removed staff, suspended agency).
+  if (!(await getActor())) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
   const b = await req.json().catch(() => null);
   const activityId = Number(b?.activityId), optionId = Number(b?.optionId), quantity = Math.max(1, Number(b?.quantity) || 1);
   if (!activityId || !optionId || !/^\d{4}-\d{2}-\d{2}$/.test(b?.date ?? '')) return NextResponse.json({ ok: false, error: 'Missing activity or date.' }, { status: 400 });

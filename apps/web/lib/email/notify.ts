@@ -101,6 +101,23 @@ const TEMPLATES = {
     heading: 'Password changed',
     lines: [`${d.name ? `Hi ${d.name}, your` : 'Your'} password was just changed and other devices were signed out.`, 'If this was not you, contact your agency owner or Global Guides straight away.'],
   }),
+  email_changed: (d: { name?: string; newEmail: string }) => ({
+    subject: 'Your Global Guides sign-in email was changed',
+    heading: 'Sign-in email changed',
+    lines: [`${d.name ? `Hi ${d.name}, your` : 'Your'} sign-in email was changed to ${d.newEmail}. This address no longer signs in to your account.`, 'If this was not you, contact your agency owner or Global Guides straight away.'],
+  }),
+  welcome: (d: { name?: string; agencyName: string; code: string }) => ({
+    subject: `${d.agencyName} is set up on Global Guides`,
+    heading: 'Your agency is ready',
+    lines: [`${d.name ? `Hi ${d.name}, ` : ''}${d.agencyName} is set up. Your agency ID is ${d.code}.`, 'Next steps: add your logo and colours in Settings, invite your team, then build your first trip.'],
+    cta: { label: 'Sign in', href: '/login' },
+  }),
+  account_exists: (_d: Record<string, never>) => ({
+    subject: 'You already have a Global Guides account',
+    heading: 'You already have an account',
+    lines: ['Someone tried to create a new agency with this email address. It already has an account, so nothing was created.', 'To get in, sign in with your password, or choose “Sign in with an email code instead” on the sign-in page.', 'If this was not you, you can ignore this email.'],
+    cta: { label: 'Sign in', href: '/login' },
+  }),
   // ── To customers (only when the agent clicks "Email to customer") ──
   proposal_to_customer: (d: { customerName: string; agencyName: string; tripName: string; totalText: string; validUntil?: Date | null; message?: string; href: string }) => ({
     subject: `Your trip proposal: ${d.tripName}`,

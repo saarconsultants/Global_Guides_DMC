@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { NotificationBell } from './notification-bell';
 import { NavAccount, type Actor } from './nav-account';
 import { useMoney } from '@/components/providers/currency-provider';
+import { logoutAction } from '@/app/actions/auth';
 
 type NavLink = { href: string; label: string; match?: string[] };
 type NavGroup = { label: string; items: Array<NavLink & { desc: string; icon: React.ComponentType<{ className?: string }> }> };
@@ -151,7 +152,9 @@ export function TopNav({ walletLabel: walletLabelProp, actor, notif }: Props) {
             <Link href="/settings" className="inline-flex items-center gap-1.5 text-navy-700"><Settings className="w-4 h-4" /> Settings</Link>
             <Link href="/settings/password" className="inline-flex items-center gap-1.5 text-navy-700"><KeyRound className="w-4 h-4" /> Change password</Link>
             {actor.role === 'SUPER_ADMIN' && <Link href="/admin" className="inline-flex items-center gap-1.5 text-crimson-700 font-semibold"><ShieldCheck className="w-4 h-4" /> Admin</Link>}
-            <a href="/logout" className="inline-flex items-center gap-1.5 text-navy-700 ml-auto"><LogOut className="w-4 h-4" /> Sign out</a>
+            <form action={logoutAction} className="ml-auto">
+              <button type="submit" className="inline-flex items-center gap-1.5 min-h-6 text-navy-700"><LogOut className="w-4 h-4" /> Sign out</button>
+            </form>
           </div>
         </div>
       )}

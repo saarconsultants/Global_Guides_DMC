@@ -7,6 +7,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { WalletTopupDetails } from '@/components/wallet/wallet-topup-details';
+import { logoutAction } from '@/app/actions/auth';
 
 /** "AGENCY_OWNER" -> "Agency Owner" */
 function formatRole(role: string): string {
@@ -133,7 +134,9 @@ export function NavAccount({ actor, walletLabel, compact }: { actor: Actor; wall
             {actor.role === 'SUPER_ADMIN' && (
               <Link href="/admin" onClick={() => setProfileOpen(false)} className={item}><ShieldCheck className="w-4 h-4 text-crimson-700" /> Platform admin</Link>
             )}
-            <a href="/logout" className={cn(item, 'border-t border-border-subtle hover:bg-danger-100 hover:text-danger-500')}><LogOut className="w-4 h-4" /> Sign out</a>
+            <form action={logoutAction}>
+              <button type="submit" className={cn(item, 'w-full text-left border-t border-border-subtle hover:bg-danger-100 hover:text-danger-500')}><LogOut className="w-4 h-4" /> Sign out</button>
+            </form>
           </div>
         )}
       </div>

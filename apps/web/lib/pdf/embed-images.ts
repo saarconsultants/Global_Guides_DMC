@@ -8,12 +8,13 @@
 // photo" (clean) instead of an empty bordered box.
 
 import type { Itinerary } from '@/lib/itinerary/types';
+import { isSafeImageUrl, safeFetch } from '@/lib/safe-url';
 
 async function toDataUrl(url: string, timeoutMs: number): Promise<string | null> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
-    if (!res.ok) return null;
-    const ct = res.headers.get('content-type') || 'image/jpeg';
+    const res = await safeFetch(url, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
+    if (!res?.ok) return null;
+    const ct = res.headers.get('content-type') ?? '';
     if (!ct.startsWith('image/')) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length === 0 || buf.length > 3_000_000) return null; // skip empty / oversized
@@ -31,7 +32,8 @@ export async function embedItineraryImages(
   const max = opts?.max ?? 12;
 
   const urls = new Set<string>();
-  const add = (t?: string) => { if (t && /^https?:\/\//i.test(t)) urls.add(t); };
+  // Only public hosts: the server must never fetch an address inside its own network.
+  const add = (t?: string) => { if (t && isSafeImageUrl(t)) urls.add(t); };
   for (const d of it.destinations) add(d.stay?.hotel.thumb);
   // Activities render emoji markers (not photos), so only hotel images need embedding.
 

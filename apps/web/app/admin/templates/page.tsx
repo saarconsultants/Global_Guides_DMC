@@ -9,7 +9,7 @@ import { toggleTemplatePublishedAction, deleteTemplateAction } from '@/app/actio
 import { formatINR } from '@/lib/utils';
 import { statusLabel } from '@/lib/labels';
 import { AdminPage, CodeLink, PrintedDate, RowFact } from '@/components/admin/admin-ui';
-import { Sparkles, Plus, Edit, Eye } from 'lucide-react';
+import { Sparkles, Plus, Edit } from 'lucide-react';
 import Link from 'next/link';
 import { ActionForm } from '@/components/ui/action-form';
 
@@ -126,9 +126,6 @@ function RowActions({ t }: { t: { id: string; code: string; region: string; publ
   return (
     <div className="inline-flex items-center gap-3 whitespace-nowrap">
       <Link href={`/admin/templates/${t.id}` as any} className="text-xs font-semibold text-crimson-700 hover:underline inline-flex items-center gap-1 min-h-8"><Edit className="w-3 h-3" />Edit</Link>
-      {t.published && (
-        <Link href={`/suggested?region=${t.region}` as any} target="_blank" className="text-xs font-semibold text-[rgb(var(--text-secondary))] hover:text-ink inline-flex items-center gap-1 min-h-8"><Eye className="w-3 h-3" />Preview</Link>
-      )}
       <ActionForm action={deleteTemplateAction.bind(null, t.id)} confirm={`Delete template ${t.code}? Agencies will no longer see it in Suggested. This can't be undone.`} success="Template deleted" className="inline">
         <button type="submit" className="inline-flex items-center min-h-8 text-xs font-semibold text-danger-500 hover:underline">Delete</button>
       </ActionForm>

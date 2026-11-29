@@ -39,7 +39,8 @@ export async function resetHits(key: string): Promise<void> {
  * Returns 'unknown' when absent or malformed, so limits still apply to a shared bucket.
  */
 export function clientIp(source: Request | Pick<Headers, 'get'>): string {
-  const h = 'headers' in source ? source.headers : source;   // next/headers' ReadonlyHeaders is not instanceof Headers
+  // Test for .get, not 'headers' in source: next/headers' ReadonlyHeaders has its own internal `headers` field.
+  const h = typeof (source as Pick<Headers, 'get'>).get === 'function' ? (source as Pick<Headers, 'get'>) : (source as Request).headers;
   const first = (h.get('x-forwarded-for') ?? '').split(',')[0]?.trim() || h.get('x-real-ip')?.trim() || '';
   return /^[0-9a-fA-F:.]{3,45}$/.test(first) ? first : 'unknown';
 }

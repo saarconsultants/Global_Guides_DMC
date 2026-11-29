@@ -39,7 +39,7 @@ export function ResetPasswordButton({ userId, email }: { userId: string; email: 
             });
           }}
         >
-          <p className="text-sm text-ink">Set a new password for <strong>{email}</strong>. Their old password stops working straight away. Share the new one with them privately, for example on a call.</p>
+          <p className="text-sm text-ink">Set a new password for <strong>{email}</strong>. Their old password stops working straight away and they are signed out on every device. Share the new one with them privately, for example on a call.</p>
           <div>
             <Label htmlFor={`pw-${userId}`} required>New password</Label>
             <Input id={`pw-${userId}`} name="password" type="password" autoComplete="new-password" minLength={8} required />

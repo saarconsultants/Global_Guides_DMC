@@ -38,6 +38,11 @@ export async function proxy(req: NextRequest) {
     // Unknown URLs (not an app section) fall through to app/not-found.tsx
     // instead of bouncing a signed-out visitor to the sign-in page.
     if (!isAppRoute(pathname)) return res;
+    // In-page requests get a JSON answer they can show; a redirect to the sign-in page would read as a broken response.
+    // Browser navigations (voucher or PDF links) still go to the sign-in page.
+    if (pathname.startsWith('/api/') && !(req.headers.get('accept') ?? '').includes('text/html')) {
+      return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.', code: 'signed_out' }, { status: 401 });
+    }
     const url = req.nextUrl.clone();
     url.pathname = '/login';
     // Keep the whole address, so signing in lands on the same search.
@@ -50,6 +55,16 @@ export async function proxy(req: NextRequest) {
   if (pathname.startsWith('/admin') && session.role !== 'SUPER_ADMIN') {
     const url = req.nextUrl.clone();
     url.pathname = '/dashboard';
+    return NextResponse.redirect(url);
+  }
+  // A platform admin who is not viewing as an agency has no agency to build trips for: agency screens go to /admin.
+  // Their own account page (and the API) stay open.
+  const first = pathname.split('/')[1] ?? '';
+  if (session.role === 'SUPER_ADMIN' && !session.impersonatingAgencyId && APP_SECTIONS.has(first)
+      && first !== 'admin' && first !== 'api' && !pathname.startsWith('/settings/account') && !pathname.startsWith('/settings/password')) {
+    const url = req.nextUrl.clone();
+    url.pathname = '/admin';
+    url.search = '';
     return NextResponse.redirect(url);
   }
   // Root → dashboard (or /admin for super-admin)

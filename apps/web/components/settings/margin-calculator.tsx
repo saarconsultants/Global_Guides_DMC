@@ -17,7 +17,6 @@ const PRODUCTS = [
   { key: 'TRANSFER', label: 'Transfers' },
   { key: 'ACTIVITY', label: 'Activities' },
   { key: 'VISA', label: 'Visa' },
-  { key: 'INSURANCE', label: 'Insurance' },
 ];
 
 export function MarginCalculator({ defaultMarkupPct, overrides }: Props) {
@@ -49,7 +48,7 @@ export function MarginCalculator({ defaultMarkupPct, overrides }: Props) {
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="min-w-0">
             <Label>Net supplier cost ({currencyMeta(currency).symbol})</Label>
-            <Input type="number" min={0} step={100} value={netInr} onChange={(e) => setNetInr(e.target.value)} />
+            <Input type="number" min={0} step="any" value={netInr} onChange={(e) => setNetInr(e.target.value)} />
           </div>
           <div>
             <Label>Product type</Label>
