@@ -2,7 +2,7 @@
 // In-memory itinerary store (Zustand). Will be replaced with Postgres persistence in task C.
 
 import { create } from 'zustand';
-import type { Itinerary, Hotel, Activity, FlightSelection, FlightLeg, Transfer } from './types';
+import type { Itinerary, Hotel, Activity, FlightSelection, FlightLeg, Transfer, Day } from './types';
 // Shared with the server, which re-adds the total itself (never trusts this one).
 import { itineraryNetPaise as recalcPrice } from './price';
 
@@ -18,8 +18,8 @@ interface ItineraryStoreState {
   addTransfer: (id: string, dayNo: number, transfer: Transfer) => void;
   setActivity: (id: string, dayNo: number, slot: 'morning'|'afternoon'|'evening', activity: Activity | undefined) => void;
   removeInclusion: (id: string, dayNo: number, transferId: string) => void;
-  toggleVisa: (id: string, countryCode: string, included: boolean) => void;
-  toggleInsurance: (id: string, included: boolean) => void;
+  /** pricePaise: the agency's visa fee for the whole party (0 or omitted = information only). */
+  toggleVisa: (id: string, countryCode: string, included: boolean, pricePaise?: number) => void;
   setArrivalDetails: (id: string, dayNo: number, details: { flightNumber: string; arrivalTime: string }) => void;
   setDepartureDetails: (id: string, dayNo: number, details: { flightNumber: string; departureTime: string }) => void;
 }
@@ -73,13 +73,31 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       const cur = s.byId[id]; if (!cur) return s;
       const next: Itinerary = { ...cur };
       next.destinations = cur.destinations.map((d) => {
-        if (d.cityCode !== cityCode || !d.stay) return d;
-        const ci = new Date(d.stay.checkIn); const co = new Date(d.stay.checkOut);
-        return { ...d, stay: { hotel, checkIn: ci.toISOString(), checkOut: co.toISOString() } };
+        if (d.cityCode !== cityCode) return d;
+        const was = d.stay ?? d.removedStay;
+        if (was) return { ...d, stay: { hotel, checkIn: was.checkIn, checkOut: was.checkOut }, removedStay: undefined };
+        // No hotel yet in this city: the stay runs from its first day for its nights.
+        const first = cur.days.find((x) => x.cityCode === cityCode);
+        if (!first) return d;
+        const ci = new Date(`${first.date}T14:00:00`);
+        const co = new Date(ci); co.setDate(co.getDate() + d.nights); co.setHours(12, 0, 0, 0);
+        return { ...d, stay: { hotel, checkIn: ci.toISOString(), checkOut: co.toISOString() }, removedStay: undefined };
       });
-      next.days = cur.days.map((day) =>
-        day.cityCode === cityCode ? { ...day, overnightAtHotelId: hotel.id, inclusions: day.inclusions.map((i) => i.kind === 'transfer' && i.transfer.kind === 'arrival' ? { kind: 'transfer', transfer: { ...i.transfer, toName: hotel.name } } : i.kind === 'transfer' && i.transfer.kind === 'departure' ? { kind: 'transfer', transfer: { ...i.transfer, fromName: hotel.name } } : i) } : day,
-      );
+      // Live transfers were searched and priced to the old hotel's address: drop them (the agent re-adds
+      // them from the day card). Sample placeholders only carry a name, so they are renamed.
+      const stale = new Set(transfersTiedToHotel(cur, cityCode).map((x) => x.id));
+      next.days = cur.days.map((day) => {
+        if (!touchesCity(day, cityCode)) return day;
+        const inclusions = day.inclusions
+          .filter((i) => i.kind !== 'transfer' || !stale.has(i.transfer.id))
+          .map((i) => i.kind !== 'transfer' || day.cityCode !== cityCode ? i
+            : i.transfer.kind === 'arrival' ? { kind: 'transfer' as const, transfer: { ...i.transfer, toName: hotel.name } }
+            : i.transfer.kind === 'departure' ? { kind: 'transfer' as const, transfer: { ...i.transfer, fromName: hotel.name } }
+            : i);
+        // No overnight on the day they fly home.
+        const overnight = day.cityCode === cityCode && day.type !== 'departure' ? { overnightAtHotelId: hotel.id } : {};
+        return { ...day, ...overnight, inclusions };
+      });
       next.pricePaise = recalcPrice(next);
       next.pricePerAdultPaise = recalcPerAdult(next);
       return { byId: { ...s.byId, [id]: next } };
@@ -133,16 +151,10 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       return { byId: { ...s.byId, [id]: next } };
     }),
 
-  toggleVisa: (id, countryCode, included) =>
+  toggleVisa: (id, countryCode, included, pricePaise) =>
     set((s) => {
       const cur = s.byId[id]; if (!cur) return s;
-      return { byId: { ...s.byId, [id]: { ...cur, visa: cur.visa.map((v) => v.countryCode === countryCode ? { ...v, included } : v) } } };
-    }),
-
-  toggleInsurance: (id, included) =>
-    set((s) => {
-      const cur = s.byId[id]; if (!cur) return s;
-      const next = { ...cur, insurance: { ...cur.insurance, included, pricePaise: included ? 250000 : 0 } };
+      const next: Itinerary = { ...cur, visa: cur.visa.map((v) => v.countryCode === countryCode ? { ...v, included, pricePaise: included && pricePaise ? pricePaise : 0 } : v) };
       next.pricePaise = recalcPrice(next);
       next.pricePerAdultPaise = recalcPerAdult(next);
       return { byId: { ...s.byId, [id]: next } };
@@ -164,4 +176,21 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
 function recalcPerAdult(it: Itinerary): number {
   const adults = it.intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;
   return Math.round(it.pricePaise / adults);
+}
+
+// A day whose transfers start or end at this city's hotel: the city's own days and the next city's travel day.
+function touchesCity(day: Day, cityCode: string): boolean {
+  return day.cityCode === cityCode || (day.type === 'transit' && day.fromCityCode === cityCode);
+}
+
+/** Live transfers and car hires that use this city's hotel as a pickup or drop-off point. */
+export function transfersTiedToHotel(it: Itinerary, cityCode: string): Array<{ dayNo: number; id: string }> {
+  const out: Array<{ dayNo: number; id: string }> = [];
+  for (const day of it.days) {
+    if (!touchesCity(day, cityCode)) continue;
+    for (const i of day.inclusions) {
+      if (i.kind === 'transfer' && (i.transfer.leamigo || i.transfer.leamigoRental || !i.transfer.id.startsWith('tx_'))) out.push({ dayNo: day.dayNo, id: i.transfer.id });
+    }
+  }
+  return out;
 }
