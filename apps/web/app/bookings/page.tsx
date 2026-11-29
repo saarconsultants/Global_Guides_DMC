@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { SupplierItems, type SupplierRow } from '@/components/bookings/supplier-items';
 import type { SupplierItem } from '@/lib/bookings/confirm';
 import { TEST_BOOKING_LABEL } from '@/lib/flags';
+import { refreshPendingUnify } from '@/lib/bookings/unifystays';
 
 function supplierRows(json: string | null): SupplierRow[] {
   if (!json) return [];
@@ -21,7 +22,7 @@ function supplierRows(json: string | null): SupplierRow[] {
     return (JSON.parse(json) as SupplierItem[]).map((x): SupplierRow => x.supplier === 'HOTELBEDS'
       ? { supplier: x.supplier, status: x.status, reference: x.reference, title: x.hotelName, detail: `${x.cityName} · ${x.checkIn} → ${x.checkOut}`, netPaise: x.netPaise, error: x.error }
       : x.supplier === 'UNIFYSTAYS'
-      ? { supplier: x.supplier, status: x.status, reference: x.reference, title: x.hotelName, detail: `${x.cityName} · ${x.checkIn} → ${x.checkOut}${x.hotelConfirmationNumber ? ` · Hotel conf. ${x.hotelConfirmationNumber}` : ''}`, netPaise: x.netPaise, error: x.error }
+      ? { supplier: x.supplier, status: x.status, reference: x.reference, idempotencyKey: x.idempotencyKey, title: x.hotelName, detail: `${x.cityName} · ${x.checkIn} → ${x.checkOut}${x.hotelConfirmationNumber ? ` · Hotel conf. ${x.hotelConfirmationNumber}` : ''}`, netPaise: x.netPaise, error: x.error }
       : { supplier: x.supplier, status: x.status, reference: x.reference, title: x.product === 'activity' ? x.fromName : x.product === 'rental' ? `Car with driver · ${x.fromName}` : `${x.fromName} → ${x.toName}`, detail: `${x.pickupDate}${x.pickupTime ? ` ${x.pickupTime}` : ''} · ${x.vehicleName}${x.product === 'rental' ? ` · ${x.toName}` : ''}`, netPaise: x.netPaise, error: x.error });
   } catch { return []; }
 }
@@ -39,6 +40,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const where: any = { agencyId: actor.agencyId };
   if (sp.status) where.status = sp.status;
 
+  // Settle a few pending hotels first so the list is fresh, without waiting long on a slow supplier.
+  await Promise.race([refreshPendingUnify({ agencyId: actor.agencyId }, 3), new Promise((r) => setTimeout(r, 4_000))]);
   const rows = await db.booking.findMany({
     where, orderBy: { bookedAt: 'desc' },
     // Only the proposal columns the table shows — not its itinerary JSON.

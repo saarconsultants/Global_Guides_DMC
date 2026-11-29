@@ -165,7 +165,8 @@ export async function confirmProposalBooking(args: {
       ? `${proposal.lead?.customerName ?? 'Customer'} · ${proposal.name}${confirmed.length ? ` · ${confirmed.map((h) => h.reference).join(', ')}` : ''}`
       : [
           hotels.some((h) => h.status === 'FAILED') && `${hotels.filter((h) => h.status === 'FAILED').map(label).join(', ')} could not be booked — operations will follow up.`,
-          hotels.some((h) => h.status === 'PENDING') && `${hotels.filter((h) => h.status === 'PENDING').map(label).join(', ')} is waiting for the supplier to confirm. Check its status in Bookings.`,
+          hotels.some((h) => h.status === 'PENDING' && h.supplier === 'UNIFYSTAYS') && `${hotels.filter((h) => h.status === 'PENDING' && h.supplier === 'UNIFYSTAYS').map(label).join(', ')} is waiting for the supplier to confirm. Check its status in Bookings.`,
+          hotels.some((h) => h.status === 'PENDING' && h.supplier !== 'UNIFYSTAYS') && `${hotels.filter((h) => h.status === 'PENDING' && h.supplier !== 'UNIFYSTAYS').map(label).join(', ')}: the supplier did not answer, so this may already be booked. Do not book it again; our team is checking.`,
         ].filter(Boolean).join(' '),
     href: '/bookings',
   });
@@ -177,6 +178,6 @@ export async function confirmProposalBooking(args: {
 function alertText(code: string, agencyId: string, bookingId: string, isTest: boolean, items: SupplierItem[], label: (h: SupplierItem) => string): string {
   return [
     `Proposal ${code} · booking ${bookingId} · agency ${agencyId}${isTest ? ' · TEST booking (no wallet charge)' : ''}`,
-    ...items.map((h) => `${h.supplier} · ${label(h)} · ${h.status}${h.reference ? ` · ref ${h.reference}` : ''}${h.error ? ` · ${h.error}` : ''}`),
+    ...items.map((h) => `${h.supplier} · ${label(h)} · ${h.status}${h.reference ? ` · ref ${h.reference}` : ''}${h.supplier === 'LEAMIGO' && h.agentRef ? ` · our ref ${h.agentRef}` : ''}${h.supplier === 'UNIFYSTAYS' && !h.reference ? ` · idempotency key ${h.idempotencyKey}` : ''}${h.error ? ` · ${h.error}` : ''}`),
   ].join('\n');
 }

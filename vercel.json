@@ -10,5 +10,11 @@
     "deploymentEnabled": {
       "main": true
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/public/cron/unify-status",
+      "schedule": "30 2 * * *"
+    }
+  ]
 }

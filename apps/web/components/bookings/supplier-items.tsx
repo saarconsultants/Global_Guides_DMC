@@ -20,6 +20,8 @@ export interface SupplierRow {
   detail: string;
   netPaise: number;
   error?: string;
+  /** Unifystays: finds a booking whose reference never came back. */
+  idempotencyKey?: string;
 }
 
 export function SupplierItems({ bookingId, code, items }: { bookingId: string; code: string; items: SupplierRow[] }) {
@@ -32,9 +34,9 @@ export function SupplierItems({ bookingId, code, items }: { bookingId: string; c
   const route = (s: SupplierRow['supplier']) => (s === 'LEAMIGO' ? '/api/bookings/cancel-transfer' : '/api/bookings/cancel-hotel');
 
   async function refresh(item: SupplierRow) {
-    setBusy(item.reference!);
+    setBusy(item.reference ?? item.idempotencyKey ?? 'status');
     try {
-      const j = await fetch('/api/bookings/hotel-status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bookingId, reference: item.reference }) }).then((r) => r.json());
+      const j = await fetch('/api/bookings/hotel-status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bookingId, reference: item.reference, key: item.idempotencyKey }) }).then((r) => r.json());
       if (!j.ok) { toast.error('Could not check', j.error ?? 'Try again.'); return; }
       toast.success('Status checked', j.message);
       router.refresh();
@@ -76,9 +78,9 @@ export function SupplierItems({ bookingId, code, items }: { bookingId: string; c
                 </div>
               </div>
               {it.error && <p className="text-xs text-danger-500">{it.error}</p>}
-              {it.supplier === 'UNIFYSTAYS' && it.status === 'PENDING' && it.reference && (
+              {it.supplier === 'UNIFYSTAYS' && it.status === 'PENDING' && (it.reference || it.idempotencyKey) && (
                 <div className="flex justify-end">
-                  <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => refresh(it)}>{busy === it.reference ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Check status'}</Button>
+                  <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => refresh(it)}>{busy === (it.reference ?? it.idempotencyKey) ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Check status'}</Button>
                 </div>
               )}
               {it.supplier === 'LEAMIGO' && it.reference && <LeamigoLivePanel bookingId={bookingId} reference={it.reference} ourStatus={it.status} open={open} />}

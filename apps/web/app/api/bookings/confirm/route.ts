@@ -1,6 +1,6 @@
 // POST /api/bookings/confirm { proposalId, quoteToken?, guests?, contact?, acceptPriceChange? }
-// Books every live hotel with Hotelbeds (60s confirmation timeout each, run in
-// parallel), then finalizes the internal booking. See lib/bookings/confirm.ts.
+// Books every live hotel, transfer and activity (suppliers run in parallel), then finalizes the
+// internal booking. See lib/bookings/confirm.ts.
 
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
@@ -9,7 +9,9 @@ import { confirmProposalBooking } from '@/lib/bookings/confirm';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 120;
+// The longest single supplier chain (activity: availability, reserve, book, details) can pass 120s;
+// being cut off mid-way would leave a paid booking with no supplier references. 300s is the plan ceiling.
+export const maxDuration = 300;
 
 export async function POST(req: Request) {
   const actor = await requireAgency();

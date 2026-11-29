@@ -222,7 +222,8 @@ export interface GuestsInput { rooms: RoomGuests[] }
 
 export interface SupplierHotelBooking {
   supplier: 'HOTELBEDS';
-  status: 'CONFIRMED' | 'FAILED' | 'CANCELLED';
+  /** PENDING: the booking call got no clear answer (timeout, 5xx), so it may exist. Never refunded automatically. */
+  status: 'CONFIRMED' | 'PENDING' | 'FAILED' | 'CANCELLED';
   cityName: string;
   hotelId: string;
   hotelName: string;
@@ -283,6 +284,8 @@ export async function bookHotels(args: { hotels: HotelQuote[]; guests: GuestsInp
         rateComments: hq.rates.map((r) => r.rateComments).filter((c): c is string => !!c),
       };
     } catch (e: any) {
+      // No clear answer (timeout, gateway error): the room may be booked. Never refund or retry on a guess.
+      if (e?.status >= 500) return { ...base, status: 'PENDING', error: 'The hotel supplier did not answer. This room may already be booked: do not book it again. Our team will check.' };
       return { ...base, status: 'FAILED', error: e?.message ?? 'Booking failed.' };
     }
   }));
