@@ -11,6 +11,7 @@ import { pickHotelForStars, airportToHotelTransfer, hotelToAirportTransfer, inte
 import { itineraryNetPaise } from './price';
 import { airportPlace } from '@/lib/airport-coords';
 import { COUNTRIES } from '@/lib/countries';
+import { CITIES } from '@/lib/cities';
 
 const HOTEL_CHECKIN_HOUR = 14;
 const HOTEL_CHECKOUT_HOUR = 12;
@@ -202,5 +203,5 @@ function ymd(d: Date): string {
 }
 function countryName(iso2: string): string {
   const m: Record<string, string> = { NL: 'Netherlands', MV: 'Maldives', PT: 'Portugal', GR: 'Greece', AT: 'Austria', CZ: 'Czechia', HU: 'Hungary', BE: 'Belgium', IE: 'Ireland', IS: 'Iceland', NO: 'Norway', SE: 'Sweden', DK: 'Denmark', FI: 'Finland', PL: 'Poland', HR: 'Croatia', KH: 'Cambodia', MA: 'Morocco', JO: 'Jordan', AZ: 'Azerbaijan', GE: 'Georgia', BT: 'Bhutan', SC: 'Seychelles', AR: 'Argentina', BR: 'Brazil', MX: 'Mexico', PE: 'Peru' };
-  return m[iso2] ?? COUNTRIES.find((c) => c.code === iso2)?.name ?? iso2;
+  return m[iso2] ?? COUNTRIES.find((c) => c.code === iso2)?.name ?? CITIES.find((c) => c.countryCode === iso2)?.country ?? iso2;
 }

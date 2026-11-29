@@ -4,6 +4,7 @@ import { composeItinerary, drivableBetween, applyTemplateNarratives } from './co
 import { stopIndexOfDay, hotelOfDay, splitNights, pickupBeforeFlight, perHead } from './display';
 import { useItineraryStore, transfersTiedToHotel } from './store';
 import type { IntakeForm } from './types';
+import { CITIES } from '@/lib/cities';
 
 const intake = (dests: Array<[string, string, number]>, over: Partial<IntakeForm> = {}): IntakeForm => ({
   destinations: dests.map(([cityCode, cityName, nights]) => ({ cityCode, cityName, countryCode: '', nights })),
@@ -91,5 +92,11 @@ assert.equal(pickupBeforeFlight(undefined, '2026-12-10'), undefined);
 assert.deepEqual(perHead([{ adults: 2, children: 2 }], 400000), { label: 'Per person', paise: 100000 });
 assert.deepEqual(perHead([{ adults: 2, children: 0 }, { adults: 1, children: 0 }], 300001n), { label: 'Per adult', paise: 100000 });
 assert.deepEqual(perHead(undefined, 5000), { label: 'Per adult', paise: 5000 });
+
+// Every catalogue city's visa row reads as a country name, never a bare code.
+for (const c of CITIES) {
+  const v = composeItinerary(intake([[c.code, c.name, 1]])).visa[0];
+  if (v) assert.notEqual(v.country, v.countryCode, `${c.code}: visa row shows a code`);
+}
 
 console.log('compose.check: all good');
