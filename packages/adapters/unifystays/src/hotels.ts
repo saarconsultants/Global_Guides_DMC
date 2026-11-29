@@ -36,17 +36,24 @@ export interface UnifySearchResult {
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const placeCache = new Map<string, { at: number; id: number | null; name?: string }>();
 const PLACE_TTL = 48 * 3600_000;   // the docs' advice for autocomplete
+const MISS_TTL = 10 * 60_000;      // a miss is retried sooner: it may be a hiccup, not a missing city
 const POLL_MS = 2_000;
 
-/** The place_id for a city: exact name in the right country first, then the biggest place in that country. */
+/** Unifystays allows 1-5 adults and at most 5 guests (adults + children) per room. */
+export const MAX_GUESTS_PER_ROOM = 5;
+export const OCCUPANCY_MESSAGE = 'This hotel supplier takes at most 5 guests per room, adults and children together. Add another room.';
+export const roomsTooFull = (rooms: UnifyRoomRequest[]) => rooms.some((r) => r.adults + r.childAges.length > MAX_GUESTS_PER_ROOM);
+
+/** The place_id for a city: exact name in the right country first, then the biggest place in that country.
+ *  With a country given, a place in another country is never used. */
 export async function resolvePlace(cityName: string, countryCode?: string): Promise<{ id: number; name: string } | null> {
   const key = `${norm(cityName)}|${countryCode ?? ''}`;
   const hit = placeCache.get(key);
-  if (hit && Date.now() - hit.at < PLACE_TTL) return hit.id ? { id: hit.id, name: hit.name ?? cityName } : null;
+  if (hit && Date.now() - hit.at < (hit.id ? PLACE_TTL : MISS_TTL)) return hit.id ? { id: hit.id, name: hit.name ?? cityName } : null;
   const r = await usCall<any>('/destinations/autocomplete', { query: { q: cityName, types: 'place', limit: '10' } });
   const places: any[] = (r?.data?.results ?? []).filter((p: any) => p.type === 'place' && p.place_id);
   const inCountry = countryCode ? places.filter((p) => String(p.country_code).toUpperCase() === countryCode.toUpperCase()) : places;
-  const pool = inCountry.length ? inCountry : places;
+  const pool = inCountry;
   const pick = pool.find((p) => norm(p.display_name) === norm(cityName)) ?? [...pool].sort((a, b) => (b.hotel_count ?? 0) - (a.hotel_count ?? 0))[0];
   placeCache.set(key, { at: Date.now(), id: pick ? Number(pick.place_id) : null, name: pick?.display_name });
   return pick ? { id: Number(pick.place_id), name: String(pick.display_name) } : null;
@@ -91,19 +98,41 @@ async function searchPage(body: any, waitMs: number): Promise<{ cards: Map<strin
   return { cards, nextCursor: r?.data?.next_cursor ?? null };
 }
 
-export async function searchHotels(input: {
+type SearchInput = {
   cityName: string; countryCode?: string; checkIn: string; checkOut: string;
   rooms: UnifyRoomRequest[]; nationality?: string; minStars?: number;
   /** Pages of 100 hotels. Each page is one request against the per-minute limit. */
   maxPages?: number; waitMs?: number;
-}): Promise<UnifySearchResult> {
+};
+
+// Repeat and parallel identical searches share one request for 90s (per-minute and monthly limits).
+// Prices are re-checked at booking, so this short reuse is safe. Room offers and prebook are never cached.
+const CACHE_MS = 90_000;
+const cache = new Map<string, { at: number; promise: Promise<UnifySearchResult> }>();
+
+export function searchHotels(input: SearchInput): Promise<UnifySearchResult> {
+  const key = [norm(input.cityName), input.countryCode ?? '', input.checkIn, input.checkOut,
+    input.rooms.map((r) => `${r.adults}-${r.childAges.join('.')}`).join(','), (input.nationality ?? 'IN').toUpperCase(),
+    input.minStars ?? '', input.maxPages ?? 2, input.waitMs ?? 12_000].join('|');
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.promise;
+  const promise = runSearch(input);
+  for (const [k, v] of cache) if (Date.now() - v.at >= CACHE_MS) cache.delete(k);
+  cache.set(key, { at: Date.now(), promise });
+  // Keep neither failures nor empty (still pricing) results.
+  promise.then((r) => { if (!r.hotels.length) cache.delete(key); }, () => cache.delete(key));
+  return promise;
+}
+
+async function runSearch(input: SearchInput): Promise<UnifySearchResult> {
+  if (roomsTooFull(input.rooms)) return { hotels: [], unpriced: 0, checkable: [], warning: OCCUPANCY_MESSAGE };
   const place = await resolvePlace(input.cityName, input.countryCode);
   if (!place) return { hotels: [], unpriced: 0, checkable: [], warning: `Unifystays has no destination called ${input.cityName}.` };
   const body: any = {
     destination: { type: 'place', id: place.id },
     check_in: input.checkIn, check_out: input.checkOut,
     nationality: (input.nationality ?? 'IN').toUpperCase(),
-    rooms: input.rooms.map((r) => ({ adults: Math.min(5, Math.max(1, r.adults)), child_ages: r.childAges })),
+    rooms: input.rooms.map((r) => ({ adults: Math.max(1, r.adults), child_ages: r.childAges })),
     limit: 100, pricing_mode: 'instant', sort: 'recommended',
     ...(input.minStars ? { star_ratings: [1, 2, 3, 4, 5].filter((s) => s >= input.minStars!) } : {}),
   };

@@ -90,10 +90,6 @@ export async function waitForBooking(bookingId: string, deadlineMs: number): Pro
   return s;
 }
 
-export async function bookingDetails(bookingId: string): Promise<any> {
-  return (await usCall<any>(`/hotels/book/${encodeURIComponent(bookingId)}/details`))?.data ?? null;
-}
-
 export interface UnifyCancelQuote { quoteId: string; cancellable: boolean; penaltyPaise: number | null; penaltyStatus: string; policyText?: string }
 
 export async function cancellationQuote(bookingId: string): Promise<UnifyCancelQuote> {

@@ -2,7 +2,7 @@
 // These mirror the shapes used by the rest of the platform (apps/web/lib/itinerary/types.ts)
 // so callers don't care which inventory provider returned the data.
 
-// Match the app's StarRating (3 | 4 | 5). 1–2★ inventory is clamped to 3 in hotels.ts.
+// Match the app's StarRating (3 | 4 | 5). 1–2★ inventory is filtered out in hotels.ts (sellableCategory).
 export type StarRating = 3 | 4 | 5;
 
 // A single bookable room+rate option for a hotel (board, refundability, price).

@@ -27,7 +27,7 @@ export function SupplierItems({ bookingId, code, items }: { bookingId: string; c
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ ref: string; feePaise: number; refundPaise: number } | null>(null);
+  const [preview, setPreview] = useState<{ ref: string; feePaise: number; refundPaise: number; estimate?: boolean } | null>(null);
 
   const route = (s: SupplierRow['supplier']) => (s === 'LEAMIGO' ? '/api/bookings/cancel-transfer' : '/api/bookings/cancel-hotel');
 
@@ -48,7 +48,7 @@ export function SupplierItems({ bookingId, code, items }: { bookingId: string; c
       const r = await fetch(route(item.supplier), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bookingId, reference: item.reference, confirm }) });
       const j = await r.json();
       if (!j.ok) { toast.error('Could not cancel', j.error ?? 'Try again.'); return; }
-      if (!confirm) { setPreview({ ref: item.reference!, feePaise: j.feePaise, refundPaise: j.refundPaise }); return; }
+      if (!confirm) { setPreview({ ref: item.reference!, feePaise: j.feePaise, refundPaise: j.refundPaise, estimate: j.estimate }); return; }
       toast.success('Cancelled', `${item.title} cancelled. ${money(j.refundPaise)} refunded to your wallet.`);
       setPreview(null);
       router.refresh();
@@ -85,7 +85,7 @@ export function SupplierItems({ bookingId, code, items }: { bookingId: string; c
               {it.status === 'CONFIRMED' && it.reference && (
                 preview?.ref === it.reference ? (
                   <div className="rounded bg-amber-50 text-amber-800 px-3 py-2 text-xs flex items-center justify-between gap-3">
-                    <span>Cancellation fee {money(preview.feePaise)} · refund {money(preview.refundPaise)} to wallet.</span>
+                    <span>{preview.estimate ? <>Estimated cancellation fee {money(preview.feePaise)} · estimated refund {money(preview.refundPaise)} to wallet. The supplier confirms the final amount.</> : <>Cancellation fee {money(preview.feePaise)} · refund {money(preview.refundPaise)} to wallet.</>}</span>
                     <span className="flex gap-2 shrink-0">
                       <Button size="sm" variant="ghost" onClick={() => setPreview(null)}>Keep</Button>
                       <Button size="sm" disabled={!!busy} onClick={() => call(it, true)}>{busy === it.reference ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Confirm cancel'}</Button>

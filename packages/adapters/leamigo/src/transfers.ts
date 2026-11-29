@@ -4,9 +4,7 @@
 // latitude/longitude for BOTH ends, so it can also quote routes Hotelbeds
 // can't express (city ↔ city, hotel ↔ hotel, any landmark).
 //
-// Scope: SEARCH ONLY. Prebooking (GET /search/{session}/{ride}) and booking
-// (POST /bookings) are deliberately not wired — live supplier booking is off
-// platform-wide until the booking flow is signed off.
+// Search only. Prebook, book, amend and cancel live in booking.ts.
 
 import { lmCall, isLive, LeamigoError } from './client';
 import { inrRates, minorToInrPaise } from './fx';
@@ -74,14 +72,6 @@ export interface LeamigoSearchResult {
   warning?: string;
 }
 
-export interface LeamigoOperator {
-  id: number;
-  name: string;
-  countryCode: string;
-  countryName: string;
-  status: 'active' | 'inactive' | 'suspended';
-}
-
 // ── Raw API shapes (from the published OpenAPI spec) ─────────────────────────
 
 interface RawRide {
@@ -130,7 +120,8 @@ function cacheKey(i: LeamigoSearchInput): string {
 }
 
 const POLL_INTERVAL_MS = 1_200;
-const MAX_POLLS = 20;   // ~24s for the slowest suppliers; the flag normally clears much sooner
+const MAX_POLLS = 20;
+const POLL_BUDGET_MS = 25_000;   // wall-clock cap on polling: the flag normally clears much sooner
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function validPlace(p: LeamigoPlace): boolean {
@@ -149,6 +140,7 @@ export async function searchTransfers(input: LeamigoSearchInput): Promise<Leamig
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.promise;
 
   const promise = runSearch(input);
+  for (const [k, v] of cache) if (Date.now() - v.at >= CACHE_MS) cache.delete(k);
   cache.set(key, { at: Date.now(), promise });
   // Don't cache failures — the next call should retry.
   promise.catch(() => cache.delete(key));
@@ -180,7 +172,8 @@ async function runSearch(input: LeamigoSearchInput): Promise<LeamigoSearchResult
   }
 
   // Slow suppliers: follow the polling flag, within a bounded budget.
-  for (let i = 0; i < MAX_POLLS && res?.metadata?.requires_polling && !res.metadata.has_all_results; i++) {
+  const until = Date.now() + POLL_BUDGET_MS;
+  for (let i = 0; i < MAX_POLLS && Date.now() < until && res?.metadata?.requires_polling && !res.metadata.has_all_results; i++) {
     await sleep(POLL_INTERVAL_MS);
     try {
       res = await lmCall<RawSearchResponse>(`/v1/transfers/search/${encodeURIComponent(res.metadata.search_id)}`, { timeoutMs: 5_000 });
@@ -194,16 +187,19 @@ async function runSearch(input: LeamigoSearchInput): Promise<LeamigoSearchResult
 
   const rates = await inrRates();
   const transfers: LeamigoTransfer[] = [];
-  let unpriced = 0;
+  const skipped: string[] = [];
   for (const r of [...rides].sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99))) {
     const t = normalize(r, res.metadata, rates);
-    if (t) transfers.push(t); else unpriced++;
+    if (t) transfers.push(t); else skipped.push(String(r.supplier_total?.supplier_currency ?? r.platform_fee?.currency ?? '?').toUpperCase());
   }
+  const codes = [...new Set(skipped)].join(', ');
+  // Visible in logs so a missing rate can be added (FX_EXTRA_INR) if a currency keeps coming up.
+  if (skipped.length) console.warn(`[leamigo:fx] ${skipped.length} transfer option(s) skipped: no INR rate for ${codes}`);
 
   return {
     transfers,
     source: 'live',
-    warning: unpriced ? `${unpriced} option${unpriced !== 1 ? 's' : ''} skipped: quoted in a currency we cannot convert to INR.` : undefined,
+    warning: skipped.length ? `${skipped.length} option${skipped.length !== 1 ? 's' : ''} skipped: no INR rate for ${codes}.` : undefined,
   };
 }
 
@@ -255,13 +251,4 @@ function normalize(r: RawRide, meta: RawSearchResponse['metadata'], rates: Recor
     },
     expiresAt: meta.expires_at,
   };
-}
-
-// ── Operators (coverage) ────────────────────────────────────────────────────
-
-export async function listOperators(): Promise<LeamigoOperator[]> {
-  const res = await lmCall<{ data?: Array<{ id: number; name: string; country_code: string; country_name: string; status: LeamigoOperator['status'] }> }>(
-    '/v1/transfers/search/operators',
-  );
-  return (res?.data ?? []).map((o) => ({ id: o.id, name: o.name, countryCode: o.country_code, countryName: o.country_name, status: o.status }));
 }

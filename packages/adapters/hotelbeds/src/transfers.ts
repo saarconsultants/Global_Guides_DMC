@@ -1,6 +1,7 @@
 // Hotelbeds Transfers API — airport ↔ hotel + intercity transfers.
 //
-// Endpoint: GET /transfer-api/1.0/availability/{language}/from/{fromType}/{fromCode}/to/{toType}/{toCode}/{fromDate}/{toDate}/{adults}/{children}/{infants}
+// Endpoint: GET /transfer-api/1.0/availability/{language}/from/{fromType}/{fromCode}/to/{toType}/{toCode}/{outbound date-time}/{adults}/{children}/{infants}
+// One way only (no return segment). Not yet confirmed against the live API: run one test search before turning Hotelbeds on.
 // Docs:     https://developer.hotelbeds.com/documentation/transfers/
 
 import { hbCall, isLive, isEnabled } from './client';
@@ -14,6 +15,7 @@ export interface TransferSearchInput {
   toType: TransferLocationType;
   toCode: string;
   pickupDate: string;                  // YYYY-MM-DD
+  pickupTime?: string;                 // HH:mm, defaults to 12:00
   adults: number;
   children?: number;
   infants?: number;
@@ -44,7 +46,7 @@ const CACHE_MS = 90_000;
 type CachedEntry = { at: number; promise: Promise<TransferSearchResult> };
 const cache = new Map<string, CachedEntry>();
 function cacheKey(i: TransferSearchInput): string {
-  return `${i.fromType}:${i.fromCode}|${i.toType}:${i.toCode}|${i.pickupDate}|${i.adults}-${i.children ?? 0}-${i.infants ?? 0}`;
+  return `${i.fromType}:${i.fromCode}|${i.toType}:${i.toCode}|${i.pickupDate}|${i.pickupTime ?? ''}|${i.adults}-${i.children ?? 0}-${i.infants ?? 0}`;
 }
 
 export async function searchTransfers(input: TransferSearchInput): Promise<TransferSearchResult> {
@@ -55,7 +57,7 @@ export async function searchTransfers(input: TransferSearchInput): Promise<Trans
   const promise = (async (): Promise<TransferSearchResult> => {
     if (!isLive('transfers')) return { transfers: [], source: 'mock', warning: isEnabled() ? 'HOTELBEDS_TRANSFERS_API_KEY (or fallback HOTELBEDS_API_KEY) not set' : undefined };
 
-    const path = `/transfer-api/1.0/availability/en/from/${input.fromType}/${input.fromCode}/to/${input.toType}/${input.toCode}/${input.pickupDate}/${input.pickupDate}/${input.adults}/${input.children ?? 0}/${input.infants ?? 0}`;
+    const path = `/transfer-api/1.0/availability/en/from/${input.fromType}/${input.fromCode}/to/${input.toType}/${input.toCode}/${input.pickupDate}T${input.pickupTime ?? '12:00'}:00/${input.adults}/${input.children ?? 0}/${input.infants ?? 0}`;
     try {
       const [res, rates] = await Promise.all([
         hbCall<HbTransfersResponse>(path, undefined, { method: 'GET', timeoutMs: 7_000, product: 'transfers', retries: 1 }),
@@ -63,10 +65,12 @@ export async function searchTransfers(input: TransferSearchInput): Promise<Trans
       ]);
       return { transfers: normalize(res, rates), source: 'live' };
     } catch (e: any) {
+      cache.delete(key);   // a failure must not be served from the cache for 90s
       return { transfers: [], source: 'mock', warning: `Hotelbeds Transfers error: ${e?.message ?? e}` };
     }
   })();
 
+  for (const [k, v] of cache) if (Date.now() - v.at >= CACHE_MS) cache.delete(k);
   cache.set(key, { at: Date.now(), promise });
   promise.catch(() => cache.delete(key));
   return promise;

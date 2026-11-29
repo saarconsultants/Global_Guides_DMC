@@ -101,6 +101,7 @@ export async function searchHotels(input: AvailabilitySearchInput): Promise<Avai
     return { hotels, source: 'live' };
   })();
 
+  for (const [k, v] of cache) if (Date.now() - v.at >= CACHE_MS) cache.delete(k);
   cache.set(key, { at: Date.now(), promise });
   // Don't poison the cache with rejected promises — if this call fails,
   // the next caller should retry instead of getting the cached failure.
@@ -266,7 +267,7 @@ function parseStars(category?: string): StarRating {
   if (!category) return 3;
   const match = category.match(/(\d)/);
   const n = match ? parseInt(match[1]!, 10) : 3;
-  // App only supports 3/4/5★ hotels — clamp 1/2★ up to 3, anything else also 3.
+  // Only 3/4/5★ hotels reach here (sellableCategory drops the rest); 3 is a safe default for an odd label.
   if (n >= 3 && n <= 5) return n as StarRating;
   return 3;
 }

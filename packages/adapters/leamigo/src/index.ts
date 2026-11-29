@@ -1,11 +1,12 @@
 export { isLive, baseUrl, probeLeamigo, LeamigoError } from './client';
-export { searchTransfers, listOperators } from './transfers';
-export type { LeamigoPlace, LeamigoSearchInput, LeamigoTransfer, LeamigoSearchResult, LeamigoOperator } from './transfers';
-export { prebookTransfer, createTransferBooking, amendTransferBooking, transferCancellationPolicy, cancelTransferBooking, chargePctNow } from './booking';
-export type { LeamigoPrebooking, LeamigoBookingRequest, LeamigoBooking, LeamigoAmendment, LeamigoCancelPolicy } from './booking';
+export { searchTransfers } from './transfers';
+export type { LeamigoPlace, LeamigoSearchInput, LeamigoTransfer, LeamigoSearchResult } from './transfers';
+export { prebookTransfer, createTransferBooking, amendTransferBooking, transferCancellationPolicy, cancelTransferBooking, chargePctNow, cancelChargePct } from './booking';
+export type { LeamigoPrebooking, LeamigoBookingRequest, LeamigoBooking, LeamigoAmendment, LeamigoCancelPolicy, LeamigoCancelResult } from './booking';
 export { searchRentals, prebookRental, createRentalBooking, rentalCancellationPolicy, cancelRentalBooking } from './rentals';
 export type { LeamigoRental, LeamigoRentalSearchInput } from './rentals';
 export { leamigoCityPoint, searchLeamigoCityDirectory, searchLeamigoActivities, leamigoActivityOptions, leamigoActivityInfo, matchesCity, activityAvailability, reserveActivity, bookActivity, activityBookingDetails, activityCancellationPolicy, cancelActivityBooking, inrRatesFor } from './activities';
 export type { LeamigoActivityCity, LeamigoActivityOption, LeamigoActivityInfo, LeamigoListing, ActivityTicketLine, LeamigoActivity, ActivityReserveRequest, ActivityTimeslot } from './activities';
 export { listLeamigoBookings, leamigoBookingLive, amendRentalBooking, rescheduleActivityBooking } from './manage';
 export type { LeamigoProduct, LeamigoBookingRow, LeamigoBookingLive } from './manage';
+export { fxState } from './fx';

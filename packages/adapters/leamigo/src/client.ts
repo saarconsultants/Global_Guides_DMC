@@ -9,7 +9,7 @@
 const DEFAULT_BASE = 'https://staging-transfers.leamigo.com';
 
 export function baseUrl(): string {
-  return (process.env.LEAMIGO_BASE_URL ?? DEFAULT_BASE).replace(/\/+$/, '');
+  return (process.env.LEAMIGO_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
 }
 
 export function isLive(): boolean {
@@ -45,7 +45,7 @@ interface CallOpts {
 
 export async function lmCall<T>(path: string, opts: CallOpts = {}): Promise<T> {
   const key = process.env.LEAMIGO_API_KEY;
-  if (!key) throw new LeamigoError('LEAMIGO_API_KEY is not set — Leamigo is in mock-only mode.', 0, 'NO_KEY', true);
+  if (!key) throw new LeamigoError('Leamigo is not connected.', 0, 'NO_KEY', true);
 
   const url = new URL(baseUrl() + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined) url.searchParams.set(k, v);
@@ -75,12 +75,13 @@ export async function lmCall<T>(path: string, opts: CallOpts = {}): Promise<T> {
   if (!res.ok) {
     const body = (json ?? {}) as LeamigoErrorBody;
     const code = body.error?.code;
-    const raw = body.error?.message ?? (Array.isArray(body.message) ? body.message.join('; ') : body.message) ?? text.slice(0, 200);
+    // The supplier's own sentence, only from a JSON body (never an HTML gateway page).
+    const sentence = body.error?.message ?? (Array.isArray(body.message) ? body.message.join('; ') : body.message);
     const fatal = res.status === 401 || res.status === 403;
     const friendly =
-      res.status === 401 ? 'Leamigo rejected the API key (401). Check LEAMIGO_API_KEY.' :
-      res.status === 403 ? `Leamigo account inactive or transfers not enabled for this key (403${code ? ` ${code}` : ''}).` :
-      `Leamigo ${res.status}${code ? ` ${code}` : ''}: ${raw}`;
+      fatal ? 'Leamigo is not available right now. Please contact support.' :
+      res.status >= 500 || !sentence ? 'Leamigo is temporarily unavailable. Try again in a few minutes.' :
+      String(sentence);
     // Log status + code only. Never the request headers (they carry the key).
     console.error(`[leamigo] ${opts.method ?? 'GET'} ${path} → ${res.status}${code ? ` ${code}` : ''}`);
     throw new LeamigoError(friendly, res.status, code, fatal);
@@ -105,6 +106,7 @@ export async function probeLeamigo(): Promise<{ reachable: boolean; status: numb
       detail: `${active.length} active operator${active.length !== 1 ? 's' : ''}${countries.length ? ` · ${countries.join(', ')}` : ''}`,
     };
   } catch (e: any) {
-    return { reachable: false, status: e?.status ?? null, ms: Date.now() - t0, detail: String(e?.message ?? e) };
+    // Admin-only detail: status and code kept for diagnosis (the user-facing message hides them).
+    return { reachable: false, status: e?.status ?? null, ms: Date.now() - t0, detail: e?.status ? `HTTP ${e.status}${e.code ? ` ${e.code}` : ''} · ${e.message}` : String(e?.message ?? e) };
   }
 }

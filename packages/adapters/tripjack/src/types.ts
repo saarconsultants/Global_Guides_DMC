@@ -45,15 +45,18 @@ export interface Segment {
   durationMin: number;
 }
 
+/** Whole-party amounts: every traveller searched (adults, children, infants) is included. */
 export interface FareBreakup {
   baseFarePaise: number;
   taxesPaise: number;
   totalPaise: number;
+  /** One adult's fare, for display beside the party total. */
+  perAdultPaise?: number;
   currency: 'INR';
 }
 
 export interface FlightOffer {
-  priceId: string;          // pass to repricing / temp-booking
+  priceId: string;          // Tripjack price id (no repricing or ticketing is wired)
   segments: Segment[];
   refundable: boolean;
   cabin: Cabin;
@@ -65,34 +68,5 @@ export interface FlightOffer {
 export interface FlightSearchResult {
   searchedAt: string;
   offers: FlightOffer[];
-  source: 'live' | 'mock';
-}
-
-// Hotels (TBC with Tripjack docs)
-export interface Room { adults: number; childAges?: number[] }
-export interface HotelSearchInput {
-  cityCode?: string;          // Tripjack city code
-  hotelName?: string;
-  checkin: string;            // YYYY-MM-DD
-  checkout: string;
-  rooms: Room[];
-  nationality?: string;       // ISO-2, default 'IN'
-}
-export interface HotelOption {
-  hotelId: string;
-  name: string;
-  stars: 1|2|3|4|5;
-  address?: string;
-  city?: string;
-  rating?: { score: number; label: string; reviewCount: number };
-  thumbnail?: string;
-  pricePerNightPaise: number;
-  totalPaise: number;
-  refundable: boolean;
-  mealPlan?: string;
-}
-export interface HotelSearchResult {
-  searchedAt: string;
-  options: HotelOption[];
   source: 'live' | 'mock';
 }

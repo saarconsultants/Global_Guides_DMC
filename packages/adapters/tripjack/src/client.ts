@@ -36,7 +36,7 @@ export class TripjackBizError extends Error {
 }
 
 export function baseUrl(): string {
-  return process.env.TRIPJACK_BASE_URL ?? 'https://apitest.tripjack.com';
+  return (process.env.TRIPJACK_BASE_URL || 'https://apitest.tripjack.com').replace(/\/+$/, '');
 }
 
 function apiKey(): string | undefined {
@@ -120,6 +120,8 @@ export async function tjPost<T = unknown>(path: string, body: unknown, init?: { 
       return json as T;
     } catch (e: any) {
       if (e?.name === 'AbortError') e = new TripjackHttpError(504, `Request aborted after ${timeoutMs}ms timeout.`);
+      // Network-level failure (DNS, refused, reset): report it as an outage, not a raw 'fetch failed'.
+      else if (!(e instanceof TripjackHttpError) && !(e instanceof TripjackBizError)) e = new TripjackHttpError(503, '');
       // Retry once on a FAST transient upstream blip (5xx / HTML gateway page) — these
       // recover in seconds. Never retry rate-limits (429) or timeouts (504, budget already
       // spent), and only while we still have time budget left (<3s elapsed).
