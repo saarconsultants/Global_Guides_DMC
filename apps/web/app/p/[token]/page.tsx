@@ -6,6 +6,7 @@ import { formatDateShort, formatWeekdayDate, formatDayMonth } from '@/lib/utils'
 import { displayMoneyFor } from '@/lib/money-server';
 import { Check, Bed, ShieldCheck, FileText, Plane, Star } from 'lucide-react';
 import { ResponseButtons } from './response-buttons';
+import { ProposalPayment } from '@/components/payments/proposal-payment';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { AcceptButton, StickyAcceptBar } from './accept-cta';
 import { allocate, insuranceDetail, visaDetail, visaTitle } from '@/lib/itinerary/display';
@@ -319,6 +320,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
           ) : (
             <ResponseButtons token={token} accent={accent} />
           )}
+          {accepted && <ProposalPayment token={token} accent={accent} />}
         </section>
 
         <footer className="text-center text-xs text-[rgb(var(--text-secondary))] pt-6">

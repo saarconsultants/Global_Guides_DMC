@@ -72,6 +72,12 @@ const TEMPLATES = {
     lines: list([`${d.item ? `${d.item} in ` : ''}${d.code} · ${d.tripName} was cancelled.`, `Refunded to your wallet: ${money(d.refundedPaise)}`]),
     cta: { label: 'Open bookings', href: d.href },
   }),
+  proposal_paid: (d: { code: string; customerName: string; amountPaise: number | bigint; paidSoFarPaise: number | bigint; totalPaise: number | bigint; href: string }) => ({
+    subject: `${d.customerName} paid ${money(d.amountPaise)} for ${d.code}`,
+    heading: 'Customer payment received',
+    lines: [`${d.customerName} paid ${money(d.amountPaise)} online for ${d.code}.`, `Paid so far: ${money(d.paidSoFarPaise)} of ${money(d.totalPaise)}.`, 'The amount has been added to your wallet.'],
+    cta: { label: 'Open statement', href: d.href },
+  }),
   wallet_credited: (d: { amountPaise: number | bigint; reference?: string; balancePaise?: number | bigint; href: string }) => ({
     subject: `Wallet credited with ${money(d.amountPaise)}`,
     heading: 'Wallet top-up credited',

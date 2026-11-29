@@ -9,7 +9,8 @@ import { toast } from '@/components/ui/toast';
 const CHECKOUT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
 const QUICK = [10_000, 25_000, 50_000, 1_00_000];
 
-function loadCheckout(): Promise<boolean> {
+/** Loads Razorpay's checkout script once. Shared with the customer Pay now button. */
+export function loadCheckout(): Promise<boolean> {
   if ((window as any).Razorpay) return Promise.resolve(true);
   return new Promise((resolve) => {
     const s = document.createElement('script');
