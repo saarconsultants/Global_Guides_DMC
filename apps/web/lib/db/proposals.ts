@@ -6,7 +6,6 @@ import { requireAgency } from '@/lib/auth/ctx';
 import { requirePermission } from '@/lib/auth/permissions';
 import { itineraryNetPaise, validateItineraryPrices } from '@/lib/itinerary/price';
 import { computeAndRecordCommissions } from './commissions';
-import { emitNotification } from './notifications';
 import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
 import type { Itinerary } from '@/lib/itinerary/types';
 
@@ -156,16 +155,6 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
 
   // Record commission ledger entries (platform revenue)
   await computeAndRecordCommissions(proposal.id);
-
-  // Notify the agency that a new proposal is out the door
-  await emitNotification({
-    agencyId: actor.agencyId,
-    userId: actor.userId,
-    kind: 'PROPOSAL_SENT',
-    title: `Proposal ${proposal.code} saved`,
-    body: `${args.customerName ?? 'Unknown customer'} · ${tripName(it)}`,
-    href: `/proposals`,
-  });
 
   return { id: proposal.id, code: proposal.code, shareToken: proposal.shareToken };
 }

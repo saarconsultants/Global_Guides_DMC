@@ -25,7 +25,7 @@ export async function recordProposalView(token: string) {
         kind: 'PROPOSAL_VIEWED',
         title: `${p.code} opened by customer`,
         body: `Your customer just opened the proposal. Now might be a great time to follow up.`,
-        href: `/proposals`,
+        href: `/itinerary/${p.id}/customize`,
       });
     }
   } catch { /* viewing should never error the page */ }
@@ -46,7 +46,7 @@ export async function recordProposalAcceptance(token: string): Promise<boolean> 
     kind: 'PROPOSAL_ACCEPTED',
     title: `🎉 ${p.code} accepted`,
     body: 'Customer accepted the proposal. Convert to a booking.',
-    href: '/proposals',
+    href: `/itinerary/${p.id}/customize`,
   });
   return true;
 }
@@ -70,7 +70,7 @@ export async function recordProposalChangeRequest(token: string, message: string
     kind: 'PROPOSAL_CHANGES_REQUESTED',
     title: `${p.code}: customer asked for changes`,
     body: `"${preview}"`,
-    href: p.leadId ? `/leads/${p.leadId}` : '/proposals',
+    href: p.leadId ? `/leads/${p.leadId}` : `/itinerary/${p.id}/customize`,
   });
   return true;
 }
