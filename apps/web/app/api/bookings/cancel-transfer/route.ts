@@ -4,6 +4,7 @@
 //   confirm=true  → cancel at Leamigo, refund (transfer net − penalty) to the wallet
 // A test booking (Booking.isTest) was never charged, so it is never refunded.
 
+import { errSummary } from '@/lib/observability';
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { requireAgency } from '@/lib/auth/ctx';
@@ -63,13 +64,13 @@ export async function POST(req: Request) {
       });
     } catch (e) {
       // Cancelled at the supplier but not recorded here: someone must fix the record and refund by hand.
-      await notifyPlatform(`Cancellation not recorded · ${booking.proposal.code}`, `Leamigo cancelled ${entry.reference} for booking ${booking.id} (agency ${actor.agencyId}), but saving the cancellation and the refund of ${refundPaise} paise failed: ${(e as Error)?.message ?? e}`);
+      await notifyPlatform(`Cancellation not recorded · ${booking.proposal.code}`, `Leamigo cancelled ${entry.reference} for booking ${booking.id} (agency ${actor.agencyId}), but saving the cancellation and the refund of ${refundPaise} paise failed: ${errSummary(e)}`);
       throw e;
     }
     for (const p of ['/bookings', '/statement']) revalidatePath(p);
     return NextResponse.json({ ok: true, cancelled: true, feePaise: finalFee, refundPaise });
   } catch (e: any) {
-    console.error('[cancel-transfer]', e);
+    console.error('[cancel-transfer]', errSummary(e));
     // Adapter errors are already plain sentences; anything else (database, bug) gets a fixed one.
     return NextResponse.json({ ok: false, error: e?.name === 'LeamigoError' ? e.message : 'Cancellation failed. Try again, or contact support.' }, { status: 502 });
   }

@@ -1,5 +1,6 @@
 // POST /api/search-hotels — see comment in search-activities/route.ts for why this isn't a server action.
 
+import { errSummary } from '@/lib/observability';
 import { NextResponse } from 'next/server';
 import { searchLiveHotels } from '@/lib/hotels/live';
 
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
       warning: res.warning,
     });
   } catch (e: any) {
-    console.error('[search-hotels]', e);
+    console.error('[search-hotels]', errSummary(e));
     return NextResponse.json({ ok: false, error: 'Live hotel prices could not load. Try again in a minute.' });
   }
 }

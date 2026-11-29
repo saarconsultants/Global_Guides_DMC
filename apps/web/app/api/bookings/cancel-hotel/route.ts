@@ -3,6 +3,7 @@
 //   confirm=true  → cancel at the supplier, refund (hotel net − fee) to the wallet
 // A test booking (Booking.isTest) was never charged, so it is never refunded.
 
+import { errSummary } from '@/lib/observability';
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { requireAgency } from '@/lib/auth/ctx';
@@ -15,7 +16,7 @@ import { notifyPlatform } from '@/lib/email/notify';
 
 /** Adapter errors are plain sentences; anything else (database, bug) gets a fixed one. */
 function failure(e: any) {
-  console.error('[cancel-hotel]', e);
+  console.error('[cancel-hotel]', errSummary(e));
   const plain = e?.name === 'UnifyError' || e?.name === 'HotelbedsHttpError' || e?.name === 'HotelbedsBookingError';
   return NextResponse.json({ ok: false, error: plain ? e.message : 'Cancellation failed. Try again, or contact support.' }, { status: 502 });
 }
@@ -23,7 +24,7 @@ function failure(e: any) {
 /** Save the cancellation; if that fails after the supplier cancelled, tell the platform team, then fail. */
 async function recordCancel(write: () => Promise<unknown>, what: string) {
   try { await write(); } catch (e) {
-    await notifyPlatform(`Cancellation not recorded · ${what}`, `${what}: the supplier cancelled, but saving the cancellation and refund failed: ${(e as Error)?.message ?? e}`);
+    await notifyPlatform(`Cancellation not recorded · ${what}`, `${what}: the supplier cancelled, but saving the cancellation and refund failed: ${errSummary(e)}`);
     throw e;
   }
 }

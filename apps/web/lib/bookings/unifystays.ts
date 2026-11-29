@@ -8,6 +8,7 @@
 // Unifystays bookings aren't confirmed on the spot: PROCESSING or AWAITING_REVIEW
 // stay pending (never "confirmed", never a voucher) until a later status check.
 
+import { errSummary } from '@/lib/observability';
 import { getRoomOffers, prebook, createBooking, bookingByIdempotencyKey, bookingStatus, waitForBooking, isLive, type UnifyOffer, type UnifyRequirement, type UnifyStatus } from '@gg/unifystays';
 import { db } from '@/lib/db/client';
 import { claimOnce } from '@/lib/db/idempotency';
@@ -285,7 +286,7 @@ export async function refreshPendingUnify(where: { agencyId?: string }, cap: num
   // Bookings in parallel; one booking's hotels one after another, so each write sees the last one.
   const done = await Promise.allSettled(rows.map(async (b) => {
     const pending = (JSON.parse(b.supplierJson ?? '[]') as SupplierItem[]).filter((h): h is SupplierUnifyBooking => h.supplier === 'UNIFYSTAYS' && h.status === 'PENDING');
-    for (const h of pending) await refreshUnifyBooking(b.id, h.reference ? { reference: h.reference } : { key: h.idempotencyKey }).catch((e) => console.error('[unify-refresh]', b.id, e?.message ?? e));
+    for (const h of pending) await refreshUnifyBooking(b.id, h.reference ? { reference: h.reference } : { key: h.idempotencyKey }).catch((e) => console.error('[unify-refresh]', b.id, errSummary(e)));
   }));
   return done.length;
 }

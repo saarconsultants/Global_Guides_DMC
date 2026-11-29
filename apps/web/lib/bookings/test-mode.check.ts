@@ -3,6 +3,7 @@
 import assert from 'node:assert';
 import { combineModes, TEST_BLOCKED_REASON, TEST_MIXED_REASON } from './sample';
 import { supplierIsTest, supplierBookingMode } from '@/lib/flags';
+import { errSummary } from '@/lib/observability';
 
 // One mode for the whole trip; a mix of real and test suppliers is refused (no unpaid real booking).
 assert.deepEqual(combineModes([]), { mode: 'LIVE' });
@@ -31,5 +32,10 @@ env.BOOKINGS_ALLOW_TEST_SUPPLIERS = '1';
 assert.equal(supplierBookingMode('LEAMIGO'), 'TEST');
 env.NODE_ENV = 'development'; delete env.BOOKINGS_ALLOW_TEST_SUPPLIERS;
 assert.equal(supplierBookingMode('LEAMIGO'), 'TEST');
+
+// Alerts and logs carry one line of an error: database errors list the data they wrote further down.
+const dbErr = Object.assign(new Error('Invalid `prisma.booking.update()` invocation:\n\n  guests: ["Asha Rao"]'), { name: 'PrismaClientValidationError' });
+assert.equal(errSummary(dbErr), 'PrismaClientValidationError · Invalid `prisma.booking.update()` invocation:');
+assert.ok(!errSummary(dbErr).includes('Asha'));
 
 console.log('test-mode checks passed');

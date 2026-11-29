@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errSummary } from '@/lib/observability';
 import { timingSafeEqual } from 'node:crypto';
 import { db } from '@/lib/db/client';
 import { getActor } from '@/lib/auth/ctx';
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
     await db.$queryRaw`SELECT 1`;
     dbLatencyMs = Date.now() - t0;
   } catch (e) {
-    console.error('[health] db', e);
+    console.error('[health] db', errSummary(e));
     return NextResponse.json({ ok: false, error: 'Database unreachable' }, { status: 503 });
   }
 

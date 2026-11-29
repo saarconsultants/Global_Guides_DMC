@@ -8,6 +8,7 @@
 //   3. All confirmed → CONFIRMED. All failed → full rollback + refund.
 //      Partial → stays PENDING with the confirmed references, flagged for ops.
 
+import { errSummary } from '@/lib/observability';
 import { db } from '@/lib/db/client';
 import { emitNotification } from '@/lib/db/notifications';
 import { proposalToItinerary } from '@/lib/db/proposals';
@@ -151,7 +152,7 @@ export async function confirmProposalBooking(args: {
     });
   } catch (e) {
     // Booked at the supplier but not saved here: the references exist only in this alert.
-    await notifyPlatform(`Booking not saved · ${proposal.code}`, `${alertText(proposal.code, agencyId, bookingId, isTest, hotels, label)}\n\nSaving the result failed: ${(e as Error)?.message ?? e}`);
+    await notifyPlatform(`Booking not saved · ${proposal.code}`, `${alertText(proposal.code, agencyId, bookingId, isTest, hotels, label)}\n\nSaving the result failed: ${errSummary(e)}`);
     throw e;
   }
   if (!allOk) await notifyPlatform(`Booking needs attention · ${proposal.code}`, alertText(proposal.code, agencyId, bookingId, isTest, hotels, label));

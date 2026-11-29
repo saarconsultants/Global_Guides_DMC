@@ -19,3 +19,11 @@ export async function captureException(error: unknown, ctx?: Ctx): Promise<void>
   // eslint-disable-next-line no-console
   console.error(`[capture] ${err.message}${fmt(ctx)}`, err.stack ?? '');
 }
+
+/** One safe line about an error for logs and alerts: name, code and the first line of the message.
+ *  Database errors can echo the data they were writing (guest names) further down, so never more. */
+export function errSummary(e: unknown): string {
+  const x = e as { name?: string; code?: string; message?: string } | null;
+  const first = String(x?.message ?? e ?? '').split('\n').find((l) => l.trim()) ?? '';
+  return [x?.name, x?.code, first.slice(0, 200)].filter(Boolean).join(' · ');
+}

@@ -4,6 +4,7 @@
 //   action='amend'      → guest details, flight number, notes (transfers and rentals)
 //   action='reschedule' → new start and end (Headout activities)
 
+import { errSummary } from '@/lib/observability';
 import { NextResponse } from 'next/server';
 import { requireAgency } from '@/lib/auth/ctx';
 import { db } from '@/lib/db/client';
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ ok: false, error: 'Unknown action.' }, { status: 400 });
   } catch (e: any) {
-    console.error('[supplier-manage]', e);
+    console.error('[supplier-manage]', errSummary(e));
     // Adapter errors are already plain sentences; anything else gets a fixed one.
     return NextResponse.json({ ok: false, error: e?.name === 'LeamigoError' ? e.message : 'The supplier could not make that change. Try again, or contact support.' }, { status: 502 });
   }

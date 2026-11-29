@@ -2,6 +2,7 @@
 // hotel booking stands and record it (by booking reference, or by idempotency key when the booking
 // call's answer was lost). A booking that failed after it was paid for is refunded to the wallet once.
 
+import { errSummary } from '@/lib/observability';
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { requireAgency } from '@/lib/auth/ctx';
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
     for (const p of ['/bookings', '/statement']) revalidatePath(p);
     return NextResponse.json(r);
   } catch (e: any) {
-    console.error('[hotel-status]', e);
+    console.error('[hotel-status]', errSummary(e));
     return NextResponse.json({ ok: false, error: e?.name === 'UnifyError' ? e.message : 'Status check failed. Try again in a minute.' }, { status: 502 });
   }
 }
