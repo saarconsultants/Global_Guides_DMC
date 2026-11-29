@@ -24,11 +24,12 @@ import { cityInfo } from '@/lib/itinerary/mock-inventory';
 import { CurrencyProvider, useCurrency, useMoney } from '@/components/providers/currency-provider';
 import { saveProposalAction } from '@/app/actions/save-proposal';
 import { loadItineraryByIdAction } from '@/app/actions/load-itinerary';
+import { duplicateProposalAction } from '@/app/actions/duplicate-proposal';
 import { toast } from '@/components/ui/toast';
 import { Plane, FileText, Check, Loader2, Plus, Pencil, Bed } from 'lucide-react';
 import { formatDayMonth } from '@/lib/utils';
 import { formatTripDate } from '@/lib/format';
-import { visaTitle, visaDetail, indicativeCount } from '@/lib/itinerary/display';
+import { visaTitle, visaDetail, indicativeCount, stopIndexOfDay, hotelOfDay } from '@/lib/itinerary/display';
 
 // The trip as last loaded from or saved to the database, per id (module scope, so it survives the
 // URL switching from a new trip's id to its proposal id). Anything else on screen is unsaved.
@@ -55,7 +56,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   const [saveOpen, setSaveOpen] = useState(false);
   const [hydrating, setHydrating] = useState(false);
   const [hydrateFailed, setHydrateFailed] = useState(false);
-  const [addHotelFor, setAddHotelFor] = useState<string | null>(null);   // city code of a hotel-less stop
+  const [addHotelFor, setAddHotelFor] = useState<number | null>(null);   // index of a hotel-less stop
 
   // Hydrate from DB if not in memory (page refresh, deep link from My Proposals, etc.)
   useEffect(() => {
@@ -74,6 +75,20 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
     }).catch(() => setHydrateFailed(true))
       .finally(() => setHydrating(false));
   }, [id, itinerary, hydrating, hydrateFailed, upsert]);
+
+  // A saved proposal already in memory may be out of date (the customer accepted it, or it was booked,
+  // since it was opened): fetch it once per visit. Unsaved edits are kept; only the status etc. refresh.
+  useEffect(() => {
+    if (id.startsWith('it_') || !useItineraryStore.getState().byId[id]) return;
+    let live = true;
+    loadItineraryByIdAction(id).then((r) => {
+      const now = useItineraryStore.getState().byId[id];
+      if (!live || !r.ok || !now) return;
+      if (now === savedTrips.get(id)) { savedTrips.set(id, r.itinerary); upsert(r.itinerary); }
+      else upsert({ ...now, proposal: r.itinerary.proposal });
+    }).catch(() => { /* offline: keep what is on screen */ });
+    return () => { live = false; };
+  }, [id, upsert]);
 
   // Keep unsaved edits in this tab, so a refresh doesn't lose the agent's work.
   const dirty = !!itinerary && itinerary !== savedTrips.get(id);
@@ -103,6 +118,9 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
 
   const saved = itinerary?.proposal;
   const locked = saved?.status === 'BOOKED' || saved?.status === 'SUPERSEDED' || saved?.status === 'DECLINED';
+  const lockedNote = !locked ? undefined : saved!.status === 'BOOKED'
+    ? 'This trip is booked, so it can’t be changed. Copy it to quote a new trip from it.'
+    : 'This proposal is closed, so it can’t be changed. Copy it to start a new one from it.';
 
   // The markup the agency's rules give this trip (lib/markup.ts precedence); a saved proposal keeps its own %.
   const quote = itinerary ? resolveTripMarkup(settings.markup, {
@@ -117,16 +135,15 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   const sellFactor = !settings.canViewCost ? (net > 0 ? sellPaise / net : 1 + settings.markup.defaultPct / 100) : 1;
   const money = (paise: number | bigint) => (sellFactor === 1 ? plainMoney(paise) : formatMoney(Math.round(Number(paise) * sellFactor), currency, rate));
 
-  // Removing a flight or transfer is instant; offer a short-lived Undo that
-  // puts back the trip exactly as it was.
-  function removeWithUndo(title: string, remove: () => void) {
-    const snapshot = useItineraryStore.getState().byId[id];
+  // Removing a flight or transfer is instant; offer a short-lived Undo that puts back only that
+  // item (other edits made while the toast shows are kept).
+  function removeWithUndo(title: string, remove: () => void, undo: () => void) {
     remove();
     const tid = toast.show({
       variant: 'info',
       title,
       duration: 8000,
-      action: { label: 'Undo', onClick: () => { if (snapshot) upsert(snapshot); toast.dismiss(tid); } },
+      action: { label: 'Undo', onClick: () => { undo(); toast.dismiss(tid); } },
     });
   }
 
@@ -134,7 +151,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   // The handoff payload carries `leg: 'outbound' | 'return'` so we route to
   // the right store action.
   useEffect(() => {
-    if (!itinerary) return;
+    if (!itinerary || locked) return;
     try {
       const raw = sessionStorage.getItem('gg-pending-flight');
       if (!raw) return;
@@ -151,14 +168,15 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
     } catch (e) {
       console.error('flight handoff parse failed', e);
     }
-  }, [itinerary, id, setFlight, setReturnFlight]);
+  }, [itinerary, id, locked, setFlight, setReturnFlight]);
 
   if (!itinerary && hydrateFailed) return (
     <div className="min-h-[60vh] flex items-center justify-center px-6">
       <div className="max-w-md text-center" role="alert">
         <h1 className="text-[20px] font-extrabold text-ink">We couldn&apos;t open this trip</h1>
-        <p className="mt-2 text-sm text-[rgb(var(--text-secondary))]">It may have been deleted, or it was an unsaved trip from another tab or an earlier visit. Unsaved trips only stay in the tab they were built in.</p>
+        <p className="mt-2 text-sm text-[rgb(var(--text-secondary))]">Check your connection and try again. It may also have been deleted, or it was an unsaved trip from another tab or an earlier visit. Unsaved trips only stay in the tab they were built in.</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {!id.startsWith('it_') && <Button variant="secondary" onClick={() => setHydrateFailed(false)}>Try again</Button>}
           <ButtonLink href="/proposals">Go to My proposals</ButtonLink>
           <ButtonLink href="/itinerary/new" variant="secondary">New trip</ButtonLink>
         </div>
@@ -182,20 +200,20 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   const visaFee = settings.visaFeePaise;
   const editHref = `/itinerary/new?edit=${encodeURIComponent(id)}`;
 
-  function onHotelPicked(cityCode: string, cityName: string, h: Hotel, what: 'hotel' | 'room') {
+  function onHotelPicked(stop: number, cityName: string, h: Hotel, what: 'hotel' | 'room') {
     const cur = useItineraryStore.getState().byId[id];
-    const dropped = cur && what === 'hotel' ? transfersTiedToHotel(cur, cityCode).length : 0;
-    changeHotel(id, cityCode, h);
+    const dropped = cur && what === 'hotel' ? transfersTiedToHotel(cur, stop).length : 0;
+    changeHotel(id, stop, h);
     if (what === 'room') toast.success('Room changed', `${h.room.name}, ${h.mealPlan}.`);
     else if (dropped) toast.info('Hotel changed', `${dropped} transfer${dropped !== 1 ? 's were' : ' was'} priced to the old hotel and ${dropped !== 1 ? 'were' : 'was'} removed. Add ${dropped !== 1 ? 'them' : 'it'} again from the day plan.`);
     else toast.success('Hotel changed', `Now staying at ${h.name} in ${cityName}.`);
   }
-  const addHotelDest = addHotelFor ? itinerary.destinations.find((d) => d.cityCode === addHotelFor) : undefined;
+  const addHotelDest = addHotelFor !== null ? itinerary.destinations[addHotelFor] : undefined;
   const addHotelDates = (() => {
-    const first = addHotelDest && itinerary.days.find((x) => x.cityCode === addHotelDest.cityCode);
+    const first = addHotelDest && itinerary.days.find((x) => stopIndexOfDay(itinerary, x) === addHotelFor);
     if (!addHotelDest || !first) return null;
-    const ci = new Date(`${first.date}T14:00:00`);
-    const co = new Date(ci); co.setDate(co.getDate() + addHotelDest.nights); co.setHours(12, 0, 0, 0);
+    const ci = new Date(`${first.date}T14:00:00Z`);
+    const co = new Date(ci); co.setUTCDate(co.getUTCDate() + addHotelDest.nights); co.setUTCHours(12, 0, 0, 0);
     return { checkIn: ci.toISOString(), checkOut: co.toISOString() };
   })();
 
@@ -210,11 +228,13 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
             <Stepper step={2} editHref={locked ? undefined : editHref} />
             {!locked && <ButtonLink href={editHref as any} size="sm" variant="ghost" className="gap-1.5"><Pencil className="w-3.5 h-3.5" aria-hidden />Edit trip details</ButtonLink>}
           </div>
-          <div className="text-right">
+          <div className="text-right min-w-0">
+            <p className="text-[12px] font-bold text-ink truncate"><span className="font-mono">{saved?.code ?? 'Unsaved trip'}</span>{saved?.customerName && saved.customerName !== 'Unknown customer' ? ` · ${saved.customerName}` : ''} · {itinerary.destinations.map((d) => d.cityName).join(' → ')}</p>
             <p className="hidden sm:block text-[12px] text-[rgb(var(--text-secondary))] tnum"><span className="font-mono">{formatTripDate(itinerary.intake.departureDate)}</span> · {totalNights} night{totalNights !== 1 ? 's' : ''} · {rooms} room{rooms !== 1 ? 's' : ''} · {travellerCount(itinerary)} traveller{travellerCount(itinerary) !== 1 ? 's' : ''}</p>
             <p className="flex items-center justify-end gap-2">
               {warnOnLeave && <Pill variant="warning">Unsaved changes</Pill>}
               <span className="money text-[18px] text-ink leading-tight">{money(itinerary.pricePaise)}</span>
+              {!locked && <Button size="sm" className="lg:hidden" onClick={() => setSaveOpen(true)}>{saved ? 'Save changes' : 'Save'}</Button>}
             </p>
           </div>
         </div>
@@ -223,9 +243,18 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
       <h1 className="sr-only">Customize proposal</h1>
       <QuickNavRail flightsOn={settings.flightsOn} />
 
+      {locked && (
+        <div className="shell pt-6">
+          <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm font-semibold">{lockedNote}</p>
+            <form action={duplicateProposalAction.bind(null, saved!.id)}><Button type="submit" size="sm" variant="secondary">Copy to a new proposal</Button></form>
+          </div>
+        </div>
+      )}
+
       <div className="shell py-8 grid gap-6 lg:grid-cols-[1fr_360px]">
-        {/* main column */}
-        <div className="space-y-8 min-w-0">
+        {/* main column (a booked or closed proposal can't be changed, so it is shown but not editable) */}
+        <div className={`space-y-8 min-w-0 ${locked ? 'opacity-60' : ''}`} inert={locked}>
           {/* Flights (only while flight booking is switched on) */}
           {settings.flightsOn && <section id="section-flights" className="scroll-mt-32">
             <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3 flex items-center gap-2"><Plane className="w-4 h-4 text-crimson-700" />Flights</h2>
@@ -264,7 +293,10 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                         <SelectedFlightCard
                           flight={itinerary.flights}
                           searchHref={outboundSearchHref}
-                          onRemove={() => removeWithUndo('Outbound flight removed', () => setFlight(id, undefined))}
+                          onRemove={() => {
+                            const prev = itinerary.flights;   // the return leg sits inside it, so it goes (and comes back) too
+                            removeWithUndo(prev?.return ? 'Outbound and return flights removed' : 'Outbound flight removed', () => setFlight(id, undefined), () => setFlight(id, prev));
+                          }}
                         />
                       </div>
 
@@ -274,7 +306,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                           <SelectedFlightCard
                             flight={{ ...itinerary.flights.return }}
                             searchHref={returnSearchHref}
-                            onRemove={() => removeWithUndo('Return flight removed', () => setReturnFlight(id, undefined))}
+                            onRemove={() => { const prev = itinerary.flights?.return; removeWithUndo('Return flight removed', () => setReturnFlight(id, undefined), () => setReturnFlight(id, prev)); }}
                           />
                         </div>
                       ) : (
@@ -294,29 +326,30 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
 
           {/* Stays per destination */}
           <section id="section-stays" className="scroll-mt-32">
-            {itinerary.destinations.map((d) => (
+            {itinerary.destinations.map((d, stop) => (
               d.stay ? (
-                <div key={d.cityCode} className="mb-6">
+                <div key={`${stop}-${d.cityCode}`} className="mb-6">
                   <StayCard
                     cityCode={d.cityCode}
                     cityName={d.cityName}
                     nights={d.nights}
                     stay={d.stay}
                     rooms={itinerary.intake.rooms}
-                    onChange={(h) => onHotelPicked(d.cityCode, d.cityName, h, 'hotel')}
-                    onRemove={() => removeHotel(itinerary.id, d.cityCode)}
-                    onRoomChange={(h) => onHotelPicked(d.cityCode, d.cityName, h, 'room')}
+                    nationality={itinerary.intake.nationality}
+                    onChange={(h) => onHotelPicked(stop, d.cityName, h, 'hotel')}
+                    onRemove={() => removeHotel(itinerary.id, stop)}
+                    onRoomChange={(h) => onHotelPicked(stop, d.cityName, h, 'room')}
                   />
                 </div>
               ) : (
-                <div key={d.cityCode} className="mb-6 rounded-lg border border-dashed border-border bg-surface px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div key={`${stop}-${d.cityCode}`} className="mb-6 rounded-lg border border-dashed border-border bg-surface px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-[rgb(var(--text-secondary))] inline-flex items-start gap-2">
                     <Bed className="w-4 h-4 mt-0.5 shrink-0 text-crimson-700" aria-hidden />
                     <span>No hotel in <span className="font-bold text-ink">{d.cityName}</span> yet ({d.nights} night{d.nights !== 1 ? 's' : ''}).{d.removedStay ? ` ${d.removedStay.hotel.name} was removed from this trip.` : ' None could be priced for these dates.'}</span>
                   </p>
                   <div className="flex items-center gap-3">
-                    {d.removedStay && <button type="button" onClick={() => restoreHotel(itinerary.id, d.cityCode)} className="min-h-11 text-sm font-bold text-crimson-700 hover:underline">Put it back</button>}
-                    <Button size="sm" variant="secondary" onClick={() => setAddHotelFor(d.cityCode)} disabled={locked}>Choose hotel</Button>
+                    {d.removedStay && <button type="button" onClick={() => restoreHotel(itinerary.id, stop)} className="min-h-11 text-sm font-bold text-crimson-700 hover:underline">Put it back</button>}
+                    <Button size="sm" variant="secondary" onClick={() => setAddHotelFor(stop)} disabled={locked}>Choose hotel</Button>
                   </div>
                 </div>
               )
@@ -328,7 +361,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
             <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3">Day by day</h2>
             <div className="space-y-4">
               {itinerary.days.map((d) => {
-                const hotel = itinerary.destinations.find((x) => x.cityCode === d.cityCode)?.stay?.hotel;
+                const hotel = hotelOfDay(itinerary, d);
                 const overnight = d.overnightAtHotelId && hotel ? hotel.name : undefined;
                 return (
                   <DayCard
@@ -348,7 +381,10 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                       setActivity(itinerary.id, d.dayNo, slot, a);
                       if (a) toast.success(`Added "${a.name}" to Day ${d.dayNo} ${slot}`);
                     }}
-                    onRemoveTransfer={(tid) => removeWithUndo('Transfer removed', () => removeInclusion(itinerary.id, d.dayNo, tid))}
+                    onRemoveTransfer={(tid) => {
+                      const inc = d.inclusions.find((i) => i.kind === 'transfer' && i.transfer.id === tid);
+                      removeWithUndo('Transfer removed', () => removeInclusion(itinerary.id, d.dayNo, tid), () => { if (inc?.kind === 'transfer') addTransfer(itinerary.id, d.dayNo, inc.transfer); });
+                    }}
                     onSetArrivalDetails={(details) => setArrivalDetails(itinerary.id, d.dayNo, details)}
                     onSetDepartureDetails={(details) => setDepartureDetails(itinerary.id, d.dayNo, details)}
                     arrivalPrefill={(() => {
@@ -393,8 +429,9 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
           <PriceRail itinerary={itinerary} onSave={() => setSaveOpen(true)}
             canViewCost={settings.canViewCost} sellPaise={sellPaise} flightsOn={settings.flightsOn} sampleCount={sampleCount} visaPriced={visaFee > 0}
             saveLabel={saved ? `Save changes to ${saved.code}` : undefined}
-            lockedNote={locked ? (saved!.status === 'BOOKED' ? 'This trip is booked. To quote a new one from it, use Copy on the Proposals page.' : 'This proposal is closed. Use Copy on the Proposals page to start a new one from it.') : undefined} />
-          <TripSummaryRail itinerary={itinerary} />
+            lockedNote={lockedNote} />
+          {/* On phones the main column already lists the same flights, stays and days. */}
+          <div className="hidden lg:block"><TripSummaryRail itinerary={itinerary} /></div>
         </aside>
       </div>
 
@@ -405,9 +442,10 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
           cityCode={addHotelDest.cityCode}
           cityName={addHotelDest.cityName}
           rooms={itinerary.intake.rooms}
+          nationality={itinerary.intake.nationality}
           checkIn={addHotelDates.checkIn}
           checkOut={addHotelDates.checkOut}
-          onPick={(h) => { onHotelPicked(addHotelDest.cityCode, addHotelDest.cityName, h, 'hotel'); setAddHotelFor(null); }}
+          onPick={(h) => { onHotelPicked(addHotelFor!, addHotelDest.cityName, h, 'hotel'); setAddHotelFor(null); }}
         />
       )}
     </div>

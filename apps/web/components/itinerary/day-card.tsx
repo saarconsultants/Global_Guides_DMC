@@ -12,7 +12,7 @@ import { AddTransferModal } from './add-transfer-modal';
 import { AddRentalModal } from './add-rental-modal';
 import type { Transfer } from '@/lib/itinerary/types';
 import { formatWeekdayDate } from '@/lib/utils';
-import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeTransfer } from '@/lib/itinerary/display';
+import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeTransfer, pickupBeforeFlight } from '@/lib/itinerary/display';
 
 interface Props {
   day: Day;
@@ -72,8 +72,8 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode,
   const points = missing ? 1 : 0;
 
   // The pickup time the flight needs, to catch a transfer that was priced for another time.
-  const expectedPickup = day.type === 'arrival' ? (day.arrivalDetails?.arrivalTime ?? arrivalPrefill?.time)
-    : day.type === 'departure' ? pickupBeforeFlight(day.departureDetails?.departureTime ?? departurePrefill?.time) : undefined;
+  const depPickup = day.type === 'departure' ? pickupBeforeFlight(day.departureDetails?.departureTime ?? departurePrefill?.time, day.date) : undefined;
+  const expectedPickup = day.type === 'arrival' ? (day.arrivalDetails?.arrivalTime ?? arrivalPrefill?.time) : depPickup?.time;
 
 
   return (
@@ -161,20 +161,23 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode,
                 const pickupOff = (t.kind === 'arrival' || t.kind === 'departure') && t.leamigo && expectedPickup && t.leamigo.pickupTime.slice(0, 5) !== expectedPickup;
                 return (
                   <li key={t.id + i} className="py-2.5 text-sm">
-                   <div className="flex items-center gap-3">
-                    <span className="w-5 inline-flex justify-center shrink-0 text-[rgb(var(--text-tertiary))]"><Car className="w-4 h-4" /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-bold text-ink text-[13.5px] truncate">{t.kind === 'rental' ? `Car with driver · ${t.leamigoRental?.hours ?? ''}h from ${t.fromName}` : <>{t.kind === 'arrival' ? 'Airport pickup' : t.kind === 'departure' ? 'Airport drop-off' : 'Inter-city transfer'} · {t.fromName} → {t.toName}</>}</span>
+                   {/* Phone: route on its own line (up to two lines), price and controls under it. */}
+                   <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5">
+                    <span className="w-5 inline-flex justify-center shrink-0 text-[rgb(var(--text-tertiary))]"><Car className="w-4 h-4" aria-hidden /></span>
+                    <span className="min-w-0 flex-1 basis-[calc(100%-2rem)] sm:basis-auto">
+                      <span className="block font-bold text-ink text-[13.5px] line-clamp-2">{t.kind === 'rental' ? `Car with driver · ${t.leamigoRental?.hours ?? ''}h from ${t.fromName}` : <>{t.kind === 'arrival' ? 'Airport pickup' : t.kind === 'departure' ? 'Airport drop-off' : 'Inter-city transfer'} · {t.fromName} → {t.toName}</>}</span>
                       <span className="block text-[12px] text-[rgb(var(--text-secondary))] tnum">{t.kind === 'rental' ? `${t.leamigoRental?.vehicleName ?? 'Car'} · starts ${t.leamigoRental?.pickupTime ?? ''}` : `${vehicleLabel(t.vehicle)} · ${t.bagsAllowed} bags${t.leamigo?.extras?.length ? ` · With ${t.leamigo.extras.map((x) => x.name).join(', ')}` : ''}`}</span>
                     </span>
-                    <span className="text-right">
+                    <span className="ml-8 sm:ml-0 flex flex-1 sm:flex-none items-center justify-end gap-3">
+                    <span className="text-right mr-auto sm:mr-0">
                       <span className="money block text-[13.5px] text-ink">{money(t.pricePaise)}</span>
                       {isIndicativeTransfer(t) && <Pill variant="warning" className="mt-0.5">{INDICATIVE_LABEL}</Pill>}
                     </span>
                     {t.kind !== 'rental' && onReplaceTransfer && (
-                      <button type="button" onClick={() => { setChanging(t); setTransferOpen(true); }} className="min-h-7 hit-area px-1.5 text-[12.5px] font-bold text-crimson-700 hover:underline">Change</button>
+                      <button type="button" onClick={() => { setChanging(t); setTransferOpen(true); }} aria-label={`Change transfer ${t.fromName} to ${t.toName}`} className="min-h-7 hit-area px-1.5 text-[12.5px] font-bold text-crimson-700 hover:underline">Change</button>
                     )}
-                    <button onClick={() => onRemoveTransfer(t.id)} className="w-7 h-7 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-tertiary))] hover:text-danger-500 hover:bg-danger-100" aria-label="Remove transfer"><X className="w-4 h-4" /></button>
+                    <button type="button" onClick={() => onRemoveTransfer(t.id)} className="hit-area w-7 h-7 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-tertiary))] hover:text-danger-500 hover:bg-danger-100" aria-label={t.kind === 'rental' ? `Remove car with driver from ${t.fromName}` : `Remove transfer ${t.fromName} to ${t.toName}`}><X className="w-4 h-4" aria-hidden /></button>
+                    </span>
                    </div>
                    {pickupOff && (
                      <p role="status" className="mt-2 ml-8 rounded-md bg-amber-50 border border-amber-100 text-amber-900 px-3 py-2 text-[12.5px] flex flex-wrap items-center justify-between gap-2">
@@ -244,10 +247,8 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode,
           hotelAtlasCode={hotelAtlasCode}
           hotelName={hotelName}
           hotel={hotelCoords}
-          pickupTime={day.type === 'arrival'
-            ? (day.arrivalDetails?.arrivalTime ?? arrivalPrefill?.time)
-            : day.type === 'departure' ? pickupBeforeFlight(day.departureDetails?.departureTime ?? departurePrefill?.time) : undefined}
-          pickupDate={day.date}
+          pickupTime={expectedPickup}
+          pickupDate={depPickup?.date ?? day.date}
           adults={paxAdults ?? 2}
           children={paxChildren ?? 0}
           current={changing}
@@ -308,12 +309,4 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode,
 
 function vehicleLabel(v: string) {
   return v === 'PRIVATE_PREMIUM' ? 'Private Premium' : v === 'PRIVATE' ? 'Private' : 'Shared';
-}
-
-// Departure pickup: 3h before the flight, clamped to the same day.
-function pickupBeforeFlight(flightHHMM?: string): string | undefined {
-  const m = flightHHMM?.match(/^(\d{1,2}):(\d{2})/);
-  if (!m) return undefined;
-  const mins = Math.max(0, parseInt(m[1]!, 10) * 60 + parseInt(m[2]!, 10) - 180);
-  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 }

@@ -8,7 +8,7 @@ import { Check, Bed, ShieldCheck, FileText, Plane, Star } from 'lucide-react';
 import { ResponseButtons } from './response-buttons';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { AcceptButton, StickyAcceptBar } from './accept-cta';
-import { allocate, insuranceDetail, visaDetail, visaTitle, INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer } from '@/lib/itinerary/display';
+import { allocate, insuranceDetail, visaDetail, visaTitle, INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer, hotelOfDay } from '@/lib/itinerary/display';
 import type { Day } from '@/lib/itinerary/types';
 
 export const dynamic = 'force-dynamic';
@@ -137,8 +137,8 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
         <section>
           <h2 className="text-[22px] font-extrabold tracking-[-0.01em] text-ink mb-4">At a glance</h2>
           <div className="grid gap-3 sm:grid-cols-3">
-            {it.destinations.map((d) => d.stay && (
-              <div key={d.cityCode} className="rounded-lg bg-surface border border-border-subtle p-4 overflow-hidden">
+            {it.destinations.map((d, si) => d.stay && (
+              <div key={`${si}-${d.cityCode}`} className="rounded-lg bg-surface border border-border-subtle p-4 overflow-hidden">
                 {d.stay.hotel.thumb && /^https?:\/\//i.test(d.stay.hotel.thumb) && (
                   <div className="h-20 -mx-4 -mt-4 mb-3 overflow-hidden">
                     <ImageWithFallback src={d.stay.hotel.thumb} alt={d.stay.hotel.name} className="w-full h-full object-cover" />
@@ -159,7 +159,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
             {dayGroups.map((g) => {
               if (g.length > 1) {
                 const first = g[0]!; const last = g[g.length - 1]!;
-                const hotel = it.destinations.find((x) => x.cityCode === first.cityCode)?.stay?.hotel;
+                const hotel = hotelOfDay(it, first);
                 return (
                   <li key={first.dayNo} className="relative">
                     <span className="absolute -left-[33px] top-1 w-6 h-6 rounded-full text-white text-[10px] font-bold inline-flex items-center justify-center shadow-sm tnum" style={{ background: primary }}>{first.dayNo}</span>
@@ -175,7 +175,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                 );
               }
               const day = g[0]!;
-              const hotel = it.destinations.find((x) => x.cityCode === day.cityCode)?.stay?.hotel;
+              const hotel = hotelOfDay(it, day);
               return (
                 <li key={day.dayNo} className="relative">
                   <span className="absolute -left-[33px] top-1 w-6 h-6 rounded-full text-white text-xs font-bold inline-flex items-center justify-center shadow-sm tnum" style={{ background: primary }}>{day.dayNo}</span>
@@ -232,7 +232,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
           <h2 className="text-[22px] font-extrabold tracking-[-0.01em] text-ink mb-4 flex items-center gap-2"><Bed className="w-5 h-5" style={{ color: primary }} />Where you'll stay</h2>
           <div className="space-y-3">
             {it.destinations.map((d, di) => d.stay && (
-              <div key={d.cityCode} className="rounded-lg bg-surface border border-border-subtle p-4">
+              <div key={`${di}-${d.cityCode}`} className="rounded-lg bg-surface border border-border-subtle p-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2">

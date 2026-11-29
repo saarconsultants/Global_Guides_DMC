@@ -173,8 +173,8 @@ function VoucherPdf({ agency, code, bookedAt, customerName, currency = 'INR', ra
           {it.destinations.some((d) => d.stay && !hb.some((x) => x.hotelId === d.stay!.hotel.id) && !d.stay.hotel.id.startsWith('US-')) && (
             <View style={s.section}>
               <Text style={s.sectionLabel}>Accommodation</Text>
-              {it.destinations.map((d) => d.stay && !hb.some((x) => x.hotelId === d.stay!.hotel.id) && !d.stay.hotel.id.startsWith('US-') && (
-                <View key={d.cityCode} style={s.card}>
+              {it.destinations.map((d, di) => d.stay && !hb.some((x) => x.hotelId === d.stay!.hotel.id) && !d.stay.hotel.id.startsWith('US-') && (
+                <View key={`${di}-${d.cityCode}`} style={s.card}>
                   <View style={s.row}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
                       {d.stay.hotel.stars > 0 ? (

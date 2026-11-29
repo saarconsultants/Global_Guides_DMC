@@ -252,7 +252,7 @@ Omit m/a/e keys for empty slots. Omit out/ret if no flight menus. Indices must e
     const hotel = hotelMenus[i]?.[0];
     const w = windows[i];
     if (!hotel || !w) { warnings.push(`No hotel could be priced in ${dest.cityName} for these dates. Add one in the builder.`); return; }
-    dest.stay = { hotel, checkIn: new Date(`${w.checkIn}T14:00:00`).toISOString(), checkOut: new Date(`${w.checkOut}T12:00:00`).toISOString() };
+    dest.stay = { hotel, checkIn: new Date(`${w.checkIn}T14:00:00Z`).toISOString(), checkOut: new Date(`${w.checkOut}T12:00:00Z`).toISOString() };
     for (const day of itinerary.days) if (day.cityCode === dest.cityCode && day.type !== 'departure') day.overnightAtHotelId = hotel.id;
   });
   if (!itinerary.destinations.some((d) => d.stay)) {

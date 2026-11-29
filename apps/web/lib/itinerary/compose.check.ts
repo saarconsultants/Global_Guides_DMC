@@ -1,6 +1,8 @@
 // Self-check for the trip skeleton. Run: cd apps/web && ../../node_modules/.bin/tsx lib/itinerary/compose.check.ts
 import assert from 'node:assert';
-import { composeItinerary, drivableBetween } from './compose';
+import { composeItinerary, drivableBetween, applyTemplateNarratives } from './compose';
+import { stopIndexOfDay, hotelOfDay, splitNights, pickupBeforeFlight } from './display';
+import { useItineraryStore, transfersTiedToHotel } from './store';
 import type { IntakeForm } from './types';
 
 const intake = (dests: Array<[string, string, number]>, over: Partial<IntakeForm> = {}): IntakeForm => ({
@@ -43,5 +45,46 @@ assert.equal(drivableBetween('DEL', 'JAI'), true);
 it = composeItinerary(intake([['DEL', 'Delhi', 2], ['DXB', 'Dubai', 2]]));
 assert.deepEqual(it.visa.map((v) => v.countryCode), ['AE']);
 assert.equal(it.insurance.included, false); assert.equal(it.insurance.pricePaise, 0);
+
+// Hotel times are UTC wall-clock, so a UTC server and an India browser both read 14:00 / 12:00.
+it = composeItinerary(intake([['PAR', 'Paris', 3]]));
+assert.equal(it.destinations[0]!.stay!.checkIn, '2026-12-10T14:00:00.000Z');
+assert.equal(it.destinations[0]!.stay!.checkOut, '2026-12-13T12:00:00.000Z');
+
+// The same city twice (Paris, Amsterdam, Paris): each stop keeps its own days and hotel.
+it = composeItinerary(intake([['PAR', 'Paris', 2], ['AMS', 'Amsterdam', 2], ['PAR', 'Paris', 1]]));
+assert.deepEqual(it.days.map((d) => stopIndexOfDay(it, d)), [0, 0, 1, 1, 2, 2], 'departure day belongs to the last stop');
+const store = useItineraryStore.getState();
+store.upsert(it);
+const other = { ...it.destinations[0]!.stay!.hotel, id: 'sample-other', name: 'Other Paris hotel' };
+useItineraryStore.getState().changeHotel(it.id, 2, other);
+let after = useItineraryStore.getState().byId[it.id]!;
+assert.notEqual(after.destinations[0]!.stay!.hotel.name, 'Other Paris hotel', 'first Paris stop untouched');
+assert.equal(after.destinations[2]!.stay!.hotel.name, 'Other Paris hotel');
+assert.equal(after.destinations[2]!.stay!.checkIn, '2026-12-14T14:00:00.000Z');
+assert.equal(hotelOfDay(after, after.days[5]!)?.name, 'Other Paris hotel');
+assert.equal(after.days[1]!.overnightAtHotelId, it.destinations[0]!.stay!.hotel.id);
+useItineraryStore.getState().removeHotel(it.id, 0);
+after = useItineraryStore.getState().byId[it.id]!;
+assert.equal(after.destinations[0]!.stay, undefined); assert.ok(after.destinations[2]!.stay);
+assert.ok(after.pricePaise < it.pricePaise, 'removing a hotel lowers the net');
+assert.deepEqual(transfersTiedToHotel(after, 1), [], 'sample transfers are not tied to a hotel');
+
+// A package's own day text replaces the generic one (same day and city only); prices unchanged.
+it = composeItinerary(intake([['PAR', 'Paris', 3]]));
+const before = it.pricePaise;
+assert.equal(applyTemplateNarratives(it, JSON.stringify([{ dayNo: 2, cityCode: 'PAR', narrative: ' Louvre morning. ' }, { dayNo: 3, cityCode: 'ROM', narrative: 'x' }, { dayNo: 1, narrative: '' }])), 1);
+assert.equal(it.days[1]!.narrative, 'Louvre morning.');
+assert.equal(applyTemplateNarratives(it, 'not json'), 0);
+assert.equal(it.pricePaise, before);
+
+// Total nights shared across cities; a late-night flight is picked up the evening before.
+assert.deepEqual(splitNights(7, 3), [3, 2, 2]);
+assert.deepEqual(splitNights(2, 3), [1, 1, 1]);
+assert.deepEqual(splitNights(5, 1), [5]);
+assert.deepEqual(pickupBeforeFlight('14:30', '2026-12-10'), { date: '2026-12-10', time: '11:30' });
+assert.deepEqual(pickupBeforeFlight('01:30', '2026-12-10'), { date: '2026-12-09', time: '22:30' });
+assert.deepEqual(pickupBeforeFlight('00:30', '2026-01-01'), { date: '2025-12-31', time: '21:30' });
+assert.equal(pickupBeforeFlight(undefined, '2026-12-10'), undefined);
 
 console.log('compose.check: all good');

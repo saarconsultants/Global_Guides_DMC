@@ -358,7 +358,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
               const hThumb = images ? pdfImg(d.stay.hotel.thumb) : null;
               const isFirstStay = it.destinations.findIndex((x) => x.stay) === i;
               return (
-                <View key={d.cityCode} wrap={false}>
+                <View key={`${i}-${d.cityCode}`} wrap={false}>
                   {isFirstStay && <Text style={s.h1}>Hotels</Text>}
                   <View style={s.hotelRow}>
                     <View style={s.hotelInfo}>

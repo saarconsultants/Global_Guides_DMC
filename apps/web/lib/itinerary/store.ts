@@ -5,14 +5,16 @@ import { create } from 'zustand';
 import type { Itinerary, Hotel, Activity, FlightSelection, FlightLeg, Transfer, Day } from './types';
 // Shared with the server, which re-adds the total itself (never trusts this one).
 import { itineraryNetPaise as recalcPrice } from './price';
+import { stopIndexOfDay } from './display';
 
 interface ItineraryStoreState {
   byId: Record<string, Itinerary>;
   upsert: (it: Itinerary) => void;
   get: (id: string) => Itinerary | undefined;
-  changeHotel: (id: string, cityCode: string, hotel: Hotel) => void;
-  removeHotel: (id: string, cityCode: string) => void;
-  restoreHotel: (id: string, cityCode: string) => void;
+  /** stop: index into `destinations` (a trip can visit the same city twice). */
+  changeHotel: (id: string, stop: number, hotel: Hotel) => void;
+  removeHotel: (id: string, stop: number) => void;
+  restoreHotel: (id: string, stop: number) => void;
   setFlight: (id: string, flight: FlightSelection | undefined) => void;
   setReturnFlight: (id: string, leg: FlightLeg | undefined) => void;
   addTransfer: (id: string, dayNo: number, transfer: Transfer) => void;
@@ -68,34 +70,35 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       return { byId: { ...s.byId, [id]: next } };
     }),
 
-  changeHotel: (id, cityCode, hotel) =>
+  changeHotel: (id, stop, hotel) =>
     set((s) => {
       const cur = s.byId[id]; if (!cur) return s;
       const next: Itinerary = { ...cur };
-      next.destinations = cur.destinations.map((d) => {
-        if (d.cityCode !== cityCode) return d;
+      next.destinations = cur.destinations.map((d, i) => {
+        if (i !== stop) return d;
         const was = d.stay ?? d.removedStay;
         if (was) return { ...d, stay: { hotel, checkIn: was.checkIn, checkOut: was.checkOut }, removedStay: undefined };
         // No hotel yet in this city: the stay runs from its first day for its nights.
-        const first = cur.days.find((x) => x.cityCode === cityCode);
+        const first = cur.days.find((x) => stopIndexOfDay(cur, x) === stop);
         if (!first) return d;
-        const ci = new Date(`${first.date}T14:00:00`);
-        const co = new Date(ci); co.setDate(co.getDate() + d.nights); co.setHours(12, 0, 0, 0);
+        const ci = new Date(`${first.date}T14:00:00Z`);   // hotel times are kept as UTC wall-clock (compose.ts)
+        const co = new Date(ci); co.setUTCDate(co.getUTCDate() + d.nights); co.setUTCHours(12, 0, 0, 0);
         return { ...d, stay: { hotel, checkIn: ci.toISOString(), checkOut: co.toISOString() }, removedStay: undefined };
       });
       // Live transfers were searched and priced to the old hotel's address: drop them (the agent re-adds
       // them from the day card). Sample placeholders only carry a name, so they are renamed.
-      const stale = new Set(transfersTiedToHotel(cur, cityCode).map((x) => x.id));
+      const stale = new Set(transfersTiedToHotel(cur, stop).map((x) => x.id));
       next.days = cur.days.map((day) => {
-        if (!touchesCity(day, cityCode)) return day;
+        if (!touchesStop(cur, day, stop)) return day;
+        const here = stopIndexOfDay(cur, day) === stop;
         const inclusions = day.inclusions
           .filter((i) => i.kind !== 'transfer' || !stale.has(i.transfer.id))
-          .map((i) => i.kind !== 'transfer' || day.cityCode !== cityCode ? i
+          .map((i) => i.kind !== 'transfer' || !here ? i
             : i.transfer.kind === 'arrival' ? { kind: 'transfer' as const, transfer: { ...i.transfer, toName: hotel.name } }
             : i.transfer.kind === 'departure' ? { kind: 'transfer' as const, transfer: { ...i.transfer, fromName: hotel.name } }
             : i);
         // No overnight on the day they fly home.
-        const overnight = day.cityCode === cityCode && day.type !== 'departure' ? { overnightAtHotelId: hotel.id } : {};
+        const overnight = here && day.type !== 'departure' ? { overnightAtHotelId: hotel.id } : {};
         return { ...day, ...overnight, inclusions };
       });
       next.pricePaise = recalcPrice(next);
@@ -103,24 +106,24 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       return { byId: { ...s.byId, [id]: next } };
     }),
 
-  removeHotel: (id, cityCode) =>
+  removeHotel: (id, stop) =>
     set((s) => {
       const cur = s.byId[id]; if (!cur) return s;
       const next: Itinerary = {
         ...cur,
-        destinations: cur.destinations.map((d) => (d.cityCode === cityCode && d.stay ? { ...d, stay: undefined, removedStay: d.stay } : d)),
+        destinations: cur.destinations.map((d, i) => (i === stop && d.stay ? { ...d, stay: undefined, removedStay: d.stay } : d)),
       };
       next.pricePaise = recalcPrice(next);
       next.pricePerAdultPaise = recalcPerAdult(next);
       return { byId: { ...s.byId, [id]: next } };
     }),
 
-  restoreHotel: (id, cityCode) =>
+  restoreHotel: (id, stop) =>
     set((s) => {
       const cur = s.byId[id]; if (!cur) return s;
       const next: Itinerary = {
         ...cur,
-        destinations: cur.destinations.map((d) => (d.cityCode === cityCode && d.removedStay ? { ...d, stay: d.removedStay, removedStay: undefined } : d)),
+        destinations: cur.destinations.map((d, i) => (i === stop && d.removedStay ? { ...d, stay: d.removedStay, removedStay: undefined } : d)),
       };
       next.pricePaise = recalcPrice(next);
       next.pricePerAdultPaise = recalcPerAdult(next);
@@ -178,16 +181,17 @@ function recalcPerAdult(it: Itinerary): number {
   return Math.round(it.pricePaise / adults);
 }
 
-// A day whose transfers start or end at this city's hotel: the city's own days and the next city's travel day.
-function touchesCity(day: Day, cityCode: string): boolean {
-  return day.cityCode === cityCode || (day.type === 'transit' && day.fromCityCode === cityCode);
+// A day whose transfers start or end at this stop's hotel: the stop's own days and the next stop's travel day.
+function touchesStop(it: Itinerary, day: Day, stop: number): boolean {
+  const at = stopIndexOfDay(it, day);
+  return at === stop || (day.type === 'transit' && at === stop + 1);
 }
 
-/** Live transfers and car hires that use this city's hotel as a pickup or drop-off point. */
-export function transfersTiedToHotel(it: Itinerary, cityCode: string): Array<{ dayNo: number; id: string }> {
+/** Live transfers and car hires that use this stop's hotel as a pickup or drop-off point. */
+export function transfersTiedToHotel(it: Itinerary, stop: number): Array<{ dayNo: number; id: string }> {
   const out: Array<{ dayNo: number; id: string }> = [];
   for (const day of it.days) {
-    if (!touchesCity(day, cityCode)) continue;
+    if (!touchesStop(it, day, stop)) continue;
     for (const i of day.inclusions) {
       if (i.kind === 'transfer' && (i.transfer.leamigo || i.transfer.leamigoRental || !i.transfer.id.startsWith('tx_'))) out.push({ dayNo: day.dayNo, id: i.transfer.id });
     }

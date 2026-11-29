@@ -10,7 +10,7 @@ import { redirect } from 'next/navigation';
  */
 export async function cloneAndRedirectAction(templateId: string) {
   await requirePermission('trip.build');
-  const tpl = await db.itineraryTemplate.findFirst({ where: { id: templateId, published: true }, select: { destinations: true, category: true } });
+  const tpl = await db.itineraryTemplate.findFirst({ where: { id: templateId, published: true }, select: { id: true, destinations: true, category: true } });
   if (!tpl) redirect('/suggested');
   let dests: Array<{ cityCode?: string; nights?: number }> = [];
   try { dests = JSON.parse(tpl.destinations); } catch { /* unreadable package: open an empty form */ }
@@ -19,6 +19,7 @@ export async function cloneAndRedirectAction(templateId: string) {
     dest: rows.map((d) => d.cityCode).join(','),
     nights: rows.map((d) => (Number.isInteger(d.nights) && d.nights! > 0 ? d.nights : 2)).join(','),
   });
+  q.set('tpl', tpl.id);   // its day-by-day text is used when the trip is built
   if (tpl.category === 'LUXURY') q.set('stars', '5');
   else if (tpl.category === 'FAMILY') q.set('stars', '4');
   redirect(`/itinerary/new?${q}`);

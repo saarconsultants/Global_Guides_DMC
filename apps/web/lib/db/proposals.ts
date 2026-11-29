@@ -1,6 +1,6 @@
 // CRUD helpers for proposals + leads. Multi-tenant aware via requireAgency().
 
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { db } from './client';
 import { requireAgency } from '@/lib/auth/ctx';
 import { can, requirePermission } from '@/lib/auth/permissions';
@@ -15,9 +15,20 @@ import type { Itinerary } from '@/lib/itinerary/types';
 
 const PROPOSAL_PREFIX = 'GG';
 
-function genCode() {
-  const n = Math.floor(10000 + Math.random() * 89999);
-  return `${PROPOSAL_PREFIX}-${n}`;
+/** GG- plus 7 random digits (9 million codes shared by every agency; Proposal.code is unique). */
+export function genProposalCode() {
+  return `${PROPOSAL_PREFIX}-${randomInt(1_000_000, 10_000_000)}`;
+}
+
+/** Run a create with a fresh code, trying again (up to 5 times) if the code is already taken. */
+export async function withUniqueCode<T>(create: (code: string) => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await create(genProposalCode()); }
+    catch (e) {
+      const taken = (e as { code?: string; meta?: { target?: unknown } })?.code === 'P2002' && String((e as { meta?: { target?: unknown } }).meta?.target ?? 'code').includes('code');
+      if (!taken || i >= 4) throw e;
+    }
+  }
 }
 
 function genShareToken() {
@@ -112,6 +123,18 @@ export async function updateProposal(args: SaveProposalArgs & { proposalId: stri
       },
     });
     await db.leadNote.create({ data: { leadId: p.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Updated ${p.code}${changedPrice ? ' with a new price' : ''}${p.status === 'ACCEPTED' ? '. The customer needs to accept it again.' : ''}` } });
+  } else if (args.customerName?.trim() && args.customerName.trim() !== 'Unknown customer') {
+    // An older proposal made without a customer (e.g. from a package): the details typed now start its lead.
+    const lead = await db.lead.create({
+      data: {
+        agencyId: actor.agencyId, customerName: args.customerName.trim(),
+        customerEmail: args.customerEmail || null, customerPhone: args.customerPhone || null,
+        destinations: it.destinations.map((d) => d.cityCode).join(','), originCity: it.intake.leavingFromName || null,
+        travelDate: new Date(it.intake.departureDate), nights: it.destinations.reduce((s, d) => s + d.nights, 0),
+        source: 'builder', status: 'QUOTED', createdById: actor.userId,
+      },
+    });
+    await db.proposal.update({ where: { id: p.id }, data: { leadId: lead.id } });
   }
   await computeAndRecordCommissions(p.id);
   return { id: p.id, code: p.code, shareToken: p.shareToken };
@@ -146,9 +169,10 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
     },
   });
 
-  const proposal = await db.proposal.create({
+  const fx = await lockedFx(price.currency);
+  const proposal = await withUniqueCode((code) => db.proposal.create({
     data: {
-      code: genCode(),
+      code,
       agencyId: actor.agencyId,
       ownerUserId: actor.userId,
       leadId: lead.id,
@@ -157,11 +181,11 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
       markupPaise: price.markup,
       pricePaise: price.total,
       pricePerAdultPaise: price.perAdult,
-      ...(await lockedFx(price.currency)),
+      ...fx,
       shareToken: genShareToken(),
       status: 'DRAFT',
     },
-  });
+  }));
 
   // Record commission ledger entries (platform revenue)
   await computeAndRecordCommissions(proposal.id);
@@ -223,9 +247,9 @@ export async function duplicateProposal(sourceId: string): Promise<{ id: string;
   const src = await db.proposal.findFirst({ where: { id: sourceId, agencyId: actor.agencyId } });
   if (!src) return null;
 
-  const copy = await db.proposal.create({
+  const copy = await withUniqueCode((code) => db.proposal.create({
     data: {
-      code: genCode(),
+      code,
       agencyId: actor.agencyId,
       ownerUserId: actor.userId,
       leadId: src.leadId,
@@ -246,7 +270,7 @@ export async function duplicateProposal(sourceId: string): Promise<{ id: string;
       shareToken: genShareToken(),
       status: 'DRAFT',
     },
-  });
+  }));
   // Log a note on the source's lead if there is one
   if (src.leadId) {
     await db.leadNote.create({ data: { leadId: src.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Duplicated ${src.code} → ${copy.code}` } });
@@ -261,9 +285,9 @@ export async function reviseProposal(sourceId: string): Promise<{ id: string; co
   const src = await db.proposal.findFirst({ where: { id: sourceId, agencyId: actor.agencyId } });
   if (!src) return null;
 
-  const next = await db.proposal.create({
+  const next = await withUniqueCode((code) => db.proposal.create({
     data: {
-      code: genCode(),
+      code,
       agencyId: actor.agencyId,
       ownerUserId: actor.userId,
       leadId: src.leadId,
@@ -286,7 +310,7 @@ export async function reviseProposal(sourceId: string): Promise<{ id: string; co
       version: ((src as any).version ?? 1) + 1,
       revisedFromId: src.id,
     },
-  });
+  }));
   // Retire the old version so its share link no longer collects responses.
   await db.proposal.update({ where: { id: src.id }, data: { status: 'SUPERSEDED', supersededById: next.id } });
   if (src.leadId) {

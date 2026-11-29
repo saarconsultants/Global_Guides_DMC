@@ -5,6 +5,8 @@ import { CityCombobox } from '@/components/ui/city-combobox';
 import { GripVertical, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+const NIGHT_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1);
+
 interface Props {
   id: string;
   index: number;
@@ -40,7 +42,7 @@ export function SortableDestinationRow({ id, index, cityCode, nights, disabledCo
         type="button"
         {...attributes}
         {...listeners}
-        aria-label="Drag to reorder"
+        aria-label={`Drag to reorder destination ${index + 1}`}
         className="col-start-1 row-start-1 text-[rgb(var(--text-tertiary))] cursor-grab active:cursor-grabbing touch-none w-11 h-11 sm:w-7 sm:h-7 inline-flex items-center justify-center rounded hover:bg-navy-50"
       >
         <GripVertical className="w-4 h-4" />
@@ -48,13 +50,13 @@ export function SortableDestinationRow({ id, index, cityCode, nights, disabledCo
       <span className="col-start-2 row-start-1 w-7 h-7 inline-flex items-center justify-center rounded-[6px] bg-ink text-white font-mono text-[12px] font-bold tnum">{index + 1}</span>
       <div className="col-start-3 row-start-1 min-w-0"><CityCombobox value={cityCode} onChange={onChangeCity} disabledCodes={disabledCodes} placeholder="Pick destination" /></div>
       <select aria-label={`Nights in destination ${index + 1}`} value={nights} onChange={(e) => onChangeNights(parseInt(e.target.value, 10))} className="control col-start-3 row-start-2 sm:col-start-4 sm:row-start-1 px-3 sm:px-3.5">
-        {[1,2,3,4,5,6,7,10,14].map((n) => <option key={n} value={n}>{n} night{n !== 1 ? 's' : ''}</option>)}
+        {NIGHT_OPTIONS.map((n) => <option key={n} value={n}>{n} night{n !== 1 ? 's' : ''}</option>)}
       </select>
       <button
         type="button"
         onClick={onRemove}
         disabled={!canRemove}
-        aria-label="Remove destination"
+        aria-label={`Remove destination ${index + 1}`}
         className="col-start-4 row-start-1 sm:col-start-5 text-[rgb(var(--text-tertiary))] hover:text-danger-500 disabled:opacity-30 disabled:cursor-not-allowed w-11 h-11 sm:w-7 sm:h-7 inline-flex cursor-pointer items-center justify-center rounded hover:bg-danger-100"
       >
         <X className="w-4 h-4" />

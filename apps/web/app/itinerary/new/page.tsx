@@ -14,6 +14,8 @@ import type { IntakeForm, Itinerary, StarRating, Room } from '@/lib/itinerary/ty
 import { SortableDestinationRow } from '@/components/itinerary/sortable-destination-row';
 import { AirportCombobox } from '@/components/flights/airport-combobox';
 import { airportByIata } from '@/lib/airports';
+import { COUNTRIES } from '@/lib/countries';
+import { splitNights } from '@/lib/itinerary/display';
 import { Sparkles, Plus, X, Calendar, Users, Star, Car } from 'lucide-react';
 import { RouteCode } from '@/components/ui/pass';
 import { Stepper } from '@/components/itinerary/stepper';
@@ -100,12 +102,17 @@ function NewItineraryForm() {
       // Arriving from a hotel or flight result (?dest=PAR or ?dest=Paris):
       // start the trip with that city instead of the sample route.
       const ns = paramDefaults.nightsList;
-      const rows: DestRow[] = [];
+      const picked: Array<{ code: string; n?: number }> = [];
       paramDefaults.destinationsText.split(',').forEach((t, k) => {
         const c = findCity(t.trim())?.code ?? findCityCodeByName(t.trim());
-        if (!c || rows.some((r) => r.cityCode === c)) return;
-        const n = ns.length > 1 ? ns[k] : rows.length === 0 ? ns[0] : undefined;
-        rows.push({ id: newId(), cityCode: c, nights: n && n > 0 ? Math.min(n, 30) : rows.length === 0 ? 3 : 2 });
+        if (!c || picked.at(-1)?.code === c) return;   // the same city twice in a row is one stay
+        picked.push({ code: c, n: ns.length > 1 ? ns[k] : undefined });
+      });
+      // One number for several cities is the trip's total: share it out, at least 1 night each.
+      const split = ns.length === 1 && ns[0]! > 0 ? splitNights(ns[0]!, picked.length) : [];
+      const rows: DestRow[] = picked.map((p, i) => {
+        const n = p.n ?? split[i];
+        return { id: newId(), cityCode: p.code, nights: n && n > 0 ? Math.min(n, 30) : i === 0 ? 3 : 2 };
       });
       if (rows.length) setDestinations(rows);
     }
@@ -148,6 +155,7 @@ function NewItineraryForm() {
     e.preventDefault();
     setError(null);
     if (destinations.length === 0) { setError('Please add at least one destination.'); return; }
+    if (destinations.some((d, i) => i > 0 && d.cityCode === destinations[i - 1]!.cityCode)) { setError('The same city is listed twice in a row. Add the nights to one of them instead.'); return; }
     if (!departureDate) { setError('Please pick a departure date.'); return; }
     const totalAdults = rooms.reduce((s, r) => s + r.adults, 0);
     if (totalAdults < 1) { setError('At least 1 adult required.'); return; }
@@ -163,7 +171,7 @@ function NewItineraryForm() {
     };
     setComposing(true);
     try {
-      const r = await buildTripAction(intake);
+      const r = await buildTripAction(intake, { templateId: !editId ? params.get('tpl') ?? undefined : undefined });
       if (!r.ok) { setError(r.error); setComposing(false); return; }
       let itin = r.itinerary;
       if (editing) {
@@ -189,7 +197,6 @@ function NewItineraryForm() {
   }
 
   const totalNights = destinations.reduce((s, d) => s + d.nights, 0);
-  const usedCodes = destinations.map((d) => d.cityCode);
 
   const totalAdults = rooms.reduce((s, r) => s + r.adults, 0);
   const totalChildren = rooms.reduce((s, r) => s + (r.children ?? 0), 0);
@@ -220,7 +227,7 @@ function NewItineraryForm() {
           <section className="p-4 sm:p-5 lg:p-6">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="text-[16px] font-extrabold text-ink">Destinations</h2>
-              <p className="text-[12.5px] text-[rgb(var(--text-secondary))]">Drag to reorder · <span className="text-success-600 font-bold">Live</span> = full hotel inventory</p>
+              <p className="text-[12.5px] text-[rgb(var(--text-secondary))]">Drag to reorder</p>
             </div>
             <div className="mt-3">
               <DndContext id="trip-destinations" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -232,7 +239,7 @@ function NewItineraryForm() {
                       index={i}
                       cityCode={d.cityCode}
                       nights={d.nights}
-                      disabledCodes={usedCodes}
+                      disabledCodes={[destinations[i - 1]?.cityCode, destinations[i + 1]?.cityCode].filter((c): c is string => !!c)}
                       onChangeCity={(c) => updateDest(d.id, { cityCode: c })}
                       onChangeNights={(n) => updateDest(d.id, { nights: n })}
                       onRemove={() => removeDest(d.id)}
@@ -259,9 +266,9 @@ function NewItineraryForm() {
                 <AirportCombobox value={leavingFromCode} onChange={setLeavingFromCode} label="Leaving from" placeholder="City or airport" />
               </div>
               <div>
-                <Label required>Nationality</Label>
-                <select value={nationality} onChange={(e) => setNationality(e.target.value)} className="control">
-                  <option value="IN">India</option><option value="US">United States</option><option value="GB">United Kingdom</option><option value="AE">United Arab Emirates</option>
+                <Label required htmlFor="trip-nationality">Nationality</Label>
+                <select id="trip-nationality" value={nationality} onChange={(e) => setNationality(e.target.value)} className="control">
+                  {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
                 </select>
               </div>
               <div>
@@ -286,11 +293,11 @@ function NewItineraryForm() {
                       <span className="label w-full sm:w-auto sm:mr-auto">Room {i + 1}</span>
                       <div className="flex items-center gap-2 text-sm">
                         <span className="text-[12px] font-semibold text-[rgb(var(--text-secondary))]">Adults</span>
-                        <Stepper2 value={r.adults} min={1} onChange={(v) => updateRoom(i, { adults: v })} />
+                        <Stepper2 label={`adults, room ${i + 1}`} value={r.adults} min={1} onChange={(v) => updateRoom(i, { adults: v })} />
                       </div>
                       <div className="flex items-center gap-2 text-sm">
                         <span className="text-[12px] font-semibold text-[rgb(var(--text-secondary))]">Children</span>
-                        <Stepper2 value={r.children} min={0} max={4} onChange={(v) => updateRoom(i, { children: v, childAges: Array.from({ length: v }, (_, k) => r.childAges?.[k] ?? 8) })} />
+                        <Stepper2 label={`children, room ${i + 1}`} value={r.children} min={0} max={4} onChange={(v) => updateRoom(i, { children: v, childAges: Array.from({ length: v }, (_, k) => r.childAges?.[k] ?? 8) })} />
                       </div>
                       {r.children > 0 && (
                         <div className="w-full flex flex-wrap items-center gap-2">
@@ -308,7 +315,7 @@ function NewItineraryForm() {
                           ))}
                         </div>
                       )}
-                      <button type="button" onClick={() => removeRoom(i)} disabled={rooms.length <= 1} className="hit-area text-[rgb(var(--text-tertiary))] hover:text-danger-500 disabled:opacity-30 w-7 h-7 inline-flex items-center justify-center rounded-md ml-auto sm:ml-0" aria-label="Remove room">
+                      <button type="button" onClick={() => removeRoom(i)} disabled={rooms.length <= 1} className="hit-area text-[rgb(var(--text-tertiary))] hover:text-danger-500 disabled:opacity-30 w-7 h-7 inline-flex items-center justify-center rounded-md ml-auto sm:ml-0" aria-label={`Remove room ${i + 1}`}>
                         <X className="w-4 h-4" />
                       </button>
                     </div>
@@ -368,12 +375,12 @@ function NewItineraryForm() {
   );
 }
 
-function Stepper2({ value, onChange, min = 0, max = 9 }: { value: number; onChange: (v: number) => void; min?: number; max?: number }) {
+function Stepper2({ label, value, onChange, min = 0, max = 9 }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number }) {
   return (
     <div className="inline-flex items-center bg-surface rounded-md border border-border overflow-hidden">
-      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} className="w-11 h-11 sm:w-8 sm:h-8 inline-flex items-center justify-center hover:bg-navy-50 cursor-pointer disabled:opacity-30 font-bold" disabled={value <= min} aria-label="Decrease">−</button>
-      <span className="w-7 text-center font-mono text-[13px] font-bold tnum">{value}</span>
-      <button type="button" onClick={() => onChange(Math.min(max, value + 1))} className="w-11 h-11 sm:w-8 sm:h-8 inline-flex items-center justify-center hover:bg-navy-50 cursor-pointer disabled:opacity-30 font-bold" disabled={value >= max} aria-label="Increase">+</button>
+      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} className="w-11 h-11 sm:w-8 sm:h-8 inline-flex items-center justify-center hover:bg-navy-50 cursor-pointer disabled:opacity-30 font-bold" disabled={value <= min} aria-label={`Fewer ${label}`}>−</button>
+      <span className="w-7 text-center font-mono text-[13px] font-bold tnum" aria-live="polite" aria-label={`${value} ${label}`}>{value}</span>
+      <button type="button" onClick={() => onChange(Math.min(max, value + 1))} className="w-11 h-11 sm:w-8 sm:h-8 inline-flex items-center justify-center hover:bg-navy-50 cursor-pointer disabled:opacity-30 font-bold" disabled={value >= max} aria-label={`More ${label}`}>+</button>
     </div>
   );
 }

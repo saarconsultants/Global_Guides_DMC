@@ -3,7 +3,7 @@
 //
 // Hotels: by default this falls back to mock inventory (synchronous, fast).
 // Callers that want live Hotelbeds inventory should pre-fetch hotels via a
-// server action and pass them as `hotelOverrides` keyed by cityCode — this
+// server action and pass them as `hotelOverrides` keyed by stop index ("0", "1", …) — this
 // keeps compose() pure and decouples it from the adapter package.
 
 import type { IntakeForm, Itinerary, Day, Stay, DayInclusion, VisaItem, InsuranceItem, Hotel } from './types';
@@ -46,10 +46,10 @@ export function composeItinerary(intake: IntakeForm, hotelOverrides?: Record<str
   // Resolve stays for each destination — prefer live overrides, fall back to sample inventory.
   // A city with no hotel at all still gets its days (the agent adds a hotel in the builder),
   // so later cities keep their dates and the trip keeps its departure day.
-  const destinations = intake.destinations.map((d) => ({
+  const destinations = intake.destinations.map((d, i) => ({
     ...d,
     stay: undefined as Stay | undefined,
-    _hotel: hotelOverrides?.[d.cityCode] ?? pickHotelForStars(d.cityCode, intake.starRating) as Hotel | undefined,
+    _hotel: hotelOverrides?.[String(i)] ?? pickHotelForStars(d.cityCode, intake.starRating) as Hotel | undefined,
   }));
 
   let dayOffset = 0;
@@ -59,9 +59,9 @@ export function composeItinerary(intake: IntakeForm, hotelOverrides?: Record<str
 
     if (hotel) {
       const ci = addDays(startDate, dayOffset);
-      ci.setHours(HOTEL_CHECKIN_HOUR, 0, 0, 0);
+      ci.setUTCHours(HOTEL_CHECKIN_HOUR, 0, 0, 0);   // UTC, so the time reads the same on any server
       const co = addDays(ci, dest.nights);
-      co.setHours(HOTEL_CHECKOUT_HOUR, 0, 0, 0);
+      co.setUTCHours(HOTEL_CHECKOUT_HOUR, 0, 0, 0);
       dest.stay = { hotel, checkIn: ci.toISOString(), checkOut: co.toISOString() };
     }
 
@@ -171,6 +171,26 @@ export function composeItinerary(intake: IntakeForm, hotelOverrides?: Record<str
     currency: 'INR',
     status: 'draft',
   };
+}
+
+/**
+ * A package's own day-by-day text (ItineraryTemplate.daysJson, an array of days) replaces the generic
+ * text, matched by day number and only where the city is the same. Dates, hotels, transfers, activities
+ * and prices stay as composed, so the trip total is unchanged.
+ */
+export function applyTemplateNarratives(it: Pick<Itinerary, 'days'>, daysJson: string | null | undefined): number {
+  let tpl: unknown;
+  try { tpl = JSON.parse(daysJson || '[]'); } catch { return 0; }
+  if (!Array.isArray(tpl)) return 0;
+  let n = 0;
+  for (const t of tpl as Array<{ dayNo?: unknown; cityCode?: unknown; narrative?: unknown }>) {
+    if (typeof t?.dayNo !== 'number' || typeof t.narrative !== 'string' || !t.narrative.trim()) continue;
+    const day = it.days.find((d) => d.dayNo === t.dayNo);
+    if (!day || (typeof t.cityCode === 'string' && t.cityCode !== day.cityCode)) continue;
+    day.narrative = t.narrative.trim().slice(0, 2000);
+    n++;
+  }
+  return n;
 }
 
 // ───────────────── helpers ─────────────────

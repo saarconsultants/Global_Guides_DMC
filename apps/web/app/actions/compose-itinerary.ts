@@ -12,8 +12,10 @@
 
 import { searchTransfers, isLive } from '@gg/hotelbeds';
 import { searchLiveHotels, anyHotelSupplierLive } from '@/lib/hotels/live';
-import { composeItinerary } from '@/lib/itinerary/compose';
+import { composeItinerary, applyTemplateNarratives } from '@/lib/itinerary/compose';
+import { db } from '@/lib/db/client';
 import { itineraryNetPaise } from '@/lib/itinerary/price';
+import { stopIndexOfDay } from '@/lib/itinerary/display';
 import { cityInfo } from '@/lib/itinerary/mock-inventory';
 import { airportPlace } from '@/lib/airport-coords';
 import { quoteLeamigoLeg, hotelPoint, pickDefault, leamigoIsLive, type PlacePoint } from '@/lib/transfers/leamigo';
@@ -34,6 +36,8 @@ function intakeProblem(intake: IntakeForm): string | null {
   const ds = intake?.destinations;
   if (!Array.isArray(ds) || ds.length < 1 || ds.length > 8) return 'Pick between 1 and 8 cities.';
   if (ds.some((d) => typeof d?.cityCode !== 'string' || !d.cityCode || d.cityCode.length > 8 || !Number.isInteger(d.nights) || d.nights < 1 || d.nights > 30)) return 'Each city needs between 1 and 30 nights.';
+  // A city may come back later in the trip (Bangkok, Pattaya, Bangkok), but not twice in a row.
+  if (ds.some((d, i) => i > 0 && d.cityCode === ds[i - 1]!.cityCode)) return 'The same city is listed twice in a row. Add the nights to one of them instead.';
   const rooms = intake.rooms;
   if (!Array.isArray(rooms) || rooms.length < 1 || rooms.length > 5) return 'Pick between 1 and 5 rooms.';
   if (rooms.some((r) => !Number.isInteger(r?.adults) || r.adults < 1 || r.adults > 9 || !Number.isInteger(r.children ?? 0) || (r.children ?? 0) < 0 || (r.children ?? 0) > 6)) return 'Each room needs 1 to 9 adults and up to 6 children.';
@@ -50,14 +54,20 @@ export async function composeItineraryAction(intake: IntakeForm): Promise<Itiner
   return composeWithLive(intake);
 }
 
-/** For the New trip form: a plain-English error instead of a thrown one. */
-export async function buildTripAction(intake: IntakeForm): Promise<{ ok: true; itinerary: Itinerary } | { ok: false; error: string }> {
+/** For the New trip form: a plain-English error instead of a thrown one. `templateId`: started from a package. */
+export async function buildTripAction(intake: IntakeForm, opts?: { templateId?: string }): Promise<{ ok: true; itinerary: Itinerary } | { ok: false; error: string }> {
   const perm = await checkPermission('trip.build');
   if (!perm.ok) return { ok: false, error: perm.error };
   const bad = intakeProblem(intake);
   if (bad) return { ok: false, error: bad };
   try {
-    return { ok: true, itinerary: await composeWithLive(intake) };
+    const itinerary = await composeWithLive(intake);
+    if (typeof opts?.templateId === 'string' && opts.templateId) {
+      // The package's own day-by-day text (published packages only).
+      const tpl = await db.itineraryTemplate.findFirst({ where: { id: opts.templateId, published: true }, select: { daysJson: true } });
+      applyTemplateNarratives(itinerary, tpl?.daysJson);
+    }
+    return { ok: true, itinerary };
   } catch (e) {
     console.error('[compose] build failed', e);
     return { ok: false, error: 'We couldn\u2019t build this trip just now. Please try again in a minute.' };
@@ -79,9 +89,9 @@ async function composeWithLive(intake: IntakeForm): Promise<Itinerary> {
 
     const fetches = intake.destinations.map((d) => {
       const ci = addDays(startDate, dayOffset);
-      ci.setHours(HOTEL_CHECKIN_HOUR, 0, 0, 0);
+      ci.setUTCHours(HOTEL_CHECKIN_HOUR, 0, 0, 0);
       const co = addDays(ci, d.nights);
-      co.setHours(HOTEL_CHECKOUT_HOUR, 0, 0, 0);
+      co.setUTCHours(HOTEL_CHECKOUT_HOUR, 0, 0, 0);
       dayOffset += d.nights;
       return {
         cityCode: d.cityCode,
@@ -100,6 +110,7 @@ async function composeWithLive(intake: IntakeForm): Promise<Itinerary> {
           checkOut: f.checkOut,
           rooms: intake.rooms.map((r) => ({ adults: r.adults, children: r.children, childAges: r.childAges })),
           minStars: intake.starRating,
+          nationality: intake.nationality,
           fast: true,
         }).then((r) => { found[i] = r.hotels; }),
       ),
@@ -117,7 +128,7 @@ async function composeWithLive(intake: IntakeForm): Promise<Itinerary> {
         hotels.some((h) => h.stars >= 4) ? hotels.filter((h) => h.stars >= 4) :
         hotels;
       const sorted = [...filtered].sort((a, b) => a.pricePerNightPaise - b.pricePerNightPaise);
-      overrides[fetches[i]!.cityCode] = sorted[Math.floor(sorted.length / 2)]!;
+      overrides[String(i)] = sorted[Math.floor(sorted.length / 2)]!;   // per stop: a city can be visited twice
     }
   }
 
@@ -141,7 +152,7 @@ async function composeWithLive(intake: IntakeForm): Promise<Itinerary> {
         try {
           // Only days that still carry a placeholder are re-quoted.
           if (!day.inclusions.some((inc) => inc.kind === 'transfer')) return;
-          const destIdx = itinerary.destinations.findIndex((x) => x.cityCode === day.cityCode);
+          const destIdx = stopIndexOfDay(itinerary, day);
           const hotel = itinerary.destinations[destIdx]?.stay?.hotel;
           if (!hotel) return;
           const city = cityInfo(day.cityCode);

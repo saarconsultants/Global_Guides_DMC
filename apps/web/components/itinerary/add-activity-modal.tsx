@@ -142,10 +142,10 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
             <div
               key={a.id}
               onClick={() => setDetail(a)}
-              className={`p-4 rounded-md border flex items-start gap-4 cursor-pointer transition-colors hover:border-crimson-300 hover:bg-surface-2/40 ${a.id === currentId ? 'border-crimson-500 bg-crimson-50/40' : 'border-border-subtle bg-surface'}`}
+              className={`p-4 rounded-md border flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4 cursor-pointer transition-colors hover:border-crimson-300 hover:bg-surface-2/40 ${a.id === currentId ? 'border-crimson-500 bg-crimson-50/40' : 'border-border-subtle bg-surface'}`}
             >
               {a.thumb && (
-                <img src={a.thumb} alt="" loading="lazy" className="w-24 h-24 rounded-md object-cover bg-navy-900 flex-shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                <img src={a.thumb} alt="" loading="lazy" className="w-full h-32 sm:w-24 sm:h-24 rounded-md object-cover bg-navy-900 flex-shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
               )}
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-ink text-sm inline-flex items-center gap-2">
@@ -160,9 +160,9 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
                 {a.description && (
                   <p className="mt-1.5 text-xs text-[rgb(var(--text-secondary))] line-clamp-2">{a.description}</p>
                 )}
-                <span className="mt-1.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-crimson-700">View details <ChevronRight className="w-3 h-3" /></span>
+                <button type="button" onClick={(e) => { e.stopPropagation(); setDetail(a); }} aria-label={`View details: ${a.name}`} className="hit-area mt-1.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-crimson-700 hover:underline">View details <ChevronRight className="w-3 h-3" aria-hidden /></button>
               </div>
-              <div className="text-right flex-shrink-0">
+              <div className="flex items-center justify-between gap-3 sm:block sm:text-right sm:flex-shrink-0">
                 {a.listOnly ? (
                   <>
                     <p className="font-mono font-semibold text-ink">{a.pricePaise > 0 ? money(a.pricePaise) : 'Price on request'}</p>
@@ -172,7 +172,7 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
                   <>
                     <p className="font-mono font-semibold text-ink">{money(a.pricePaise)}</p>
                     <p className="text-[11px] text-[rgb(var(--text-secondary))]">for {party} traveller{party !== 1 ? 's' : ''}</p>
-                    <Button size="sm" className="mt-2" onClick={(e) => { e.stopPropagation(); choose(a); }} disabled={a.id === currentId}>
+                    <Button size="sm" className="sm:mt-2" onClick={(e) => { e.stopPropagation(); choose(a); }} disabled={a.id === currentId}>
                       {a.id === currentId ? 'Added' : 'Add'}
                     </Button>
                   </>
