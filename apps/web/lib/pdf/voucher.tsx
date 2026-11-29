@@ -111,7 +111,9 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, testLabel, custome
   const adults = it.intake.rooms.reduce((sum, r) => sum + r.adults, 0);
   const children = it.intake.rooms.reduce((sum, r) => sum + (r.children ?? 0), 0);
   const childAges = it.intake.rooms.flatMap((r) => r.childAges ?? []);
-  const name = printableName(contact ? `${contact.firstName} ${contact.lastName}` : customerName) || printableName(customerName);
+  // guestsJson/contactJson are written by the booking flow: read them defensively.
+  const contactName = contact ? [contact.firstName, contact.lastName].filter((x) => typeof x === 'string' && x.trim()).join(' ') : '';
+  const name = printableName(contactName) || printableName(customerName);
   const emergency = agency.emergencyPhone || agency.supportPhone;
 
   // Services with a supplier row are shown only through that row (confirmed card or status list).
@@ -139,8 +141,9 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, testLabel, custome
     ? (x.product === 'activity' ? x.fromName : x.product === 'rental' ? `Car with driver · ${x.toName}` : `${x.fromName} to ${x.toName}`)
     : `${x.hotelName} · ${fmtDate(x.checkIn)} to ${fmtDate(x.checkOut)}`;
 
-  const travellerLines = (guests?.rooms ?? []).map((r, i) => {
-    const names = [...r.adults.map((g) => `${g.name} ${g.surname}`.trim()), ...r.children.map((g) => `${g.name} ${g.surname}`.trim() + ' (child)')].filter((n) => n.trim());
+  const full = (g?: { name?: string; surname?: string }) => [g?.name, g?.surname].filter((x) => typeof x === 'string' && x.trim()).join(' ');
+  const travellerLines = (Array.isArray(guests?.rooms) ? guests.rooms : []).map((r, i) => {
+    const names = [...(r?.adults ?? []).map((g) => full(g)), ...(r?.children ?? []).map((g) => (full(g) ? `${full(g)} (child)` : ''))].filter(Boolean);
     return names.length ? `Room ${i + 1}: ${names.join(', ')}` : '';
   }).filter(Boolean);
 
@@ -174,12 +177,12 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, testLabel, custome
             <View style={[s.refBox, s.refLast]}><Text style={s.refLabel}>Trip</Text><Text style={s.refValue}>{nights ? `${nights}N · ` : ''}{adults} adult{adults !== 1 ? 's' : ''}{children ? ` + ${children} child${children !== 1 ? 'ren' : ''}` : ''}</Text></View>
           </View>
 
-          {!cancelled && (travellerLines.length > 0 || childAges.length > 0 || contact) && (
+          {!cancelled && (travellerLines.length > 0 || childAges.length > 0 || contactName) && (
             <View style={s.section} wrap={false}>
               <Text style={s.sectionLabel}>Travellers</Text>
               {travellerLines.map((l, i) => <Text key={i} style={s.muted}>{pdfText(l)}</Text>)}
               {childAges.length > 0 && <Text style={s.muted}>Children&apos;s ages: {childAges.join(', ')}</Text>}
-              {contact && <Text style={s.muted}>Lead traveller contact: {pdfText(`${contact.firstName} ${contact.lastName}`)}{contact.phone ? ` · ${contact.phone}` : ''}</Text>}
+              {contactName && <Text style={s.muted}>Lead traveller contact: {pdfText(contactName)}{typeof contact?.phone === 'string' && contact.phone ? ` · ${contact.phone}` : ''}</Text>}
             </View>
           )}
 

@@ -41,7 +41,7 @@ export function VoucherLinks({ proposalId, code, status, isTest, customerEmail, 
         <FileCheck className="w-3.5 h-3.5" aria-hidden />Voucher
       </a>
       {customerEmail && !isTest && (
-        <button type="button" onClick={() => { setError(null); setOpen(true); }} className={LINK} aria-label={`Email the voucher for ${code} to the customer`}>
+        <button type="button" onClick={() => { setError(null); setOpen(true); }} className={LINK} aria-label={`Email voucher for ${code} to the customer`}>
           <Mail className="w-3.5 h-3.5" aria-hidden />Email voucher
         </button>
       )}
