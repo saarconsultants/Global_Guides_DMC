@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
-import { emitNotification } from '@/lib/db/notifications';
+import { emitNotification, later } from '@/lib/db/notifications';
+import { notifyStaff } from '@/lib/email/notify';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -94,6 +95,11 @@ export async function POST(req: Request) {
     body: `${destinations}${nights ? ` · ${nights} nights` : ''} (via widget)`,
     href: `/leads/${lead.id}`,
   });
+  // Email the owners after the customer's form has its answer, so Resend never slows the widget.
+  later(() => notifyStaff({
+    agencyId: agency.id, template: 'lead_new',
+    data: { customerName, destination: destinations, travelDate: lead.travelDate?.toISOString().slice(0, 10), phone: customerPhone ?? undefined, email: customerEmail ?? undefined, href: `/leads/${lead.id}` },
+  }));
 
   return NextResponse.json({ ok: true, id: lead.id }, { headers: CORS_HEADERS });
 }

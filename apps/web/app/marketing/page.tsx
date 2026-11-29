@@ -92,7 +92,7 @@ export default async function MarketingPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-[18px] font-extrabold text-ink mb-1 tracking-[-0.01em]">Lead-capture widget</h2>
-                <p className="text-sm text-[rgb(var(--text-secondary))]">An embeddable form for your own website. Drops captured enquiries straight into your <Link href="/leads" className="text-crimson-700 hover:underline font-medium">My Leads</Link> with the bell ringing in real-time.</p>
+                <p className="text-sm text-[rgb(var(--text-secondary))]">An embeddable form for your own website. Drops captured enquiries straight into your <Link href="/leads" className="text-crimson-700 hover:underline font-medium">My Leads</Link> and shows them in your notification bell.</p>
               </div>
               <Pill variant="live">Live</Pill>
             </div>

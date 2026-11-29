@@ -2,13 +2,12 @@
 // Lead actions. Every action checks the role matrix (lead.manage) and the lead scope: counsellors only
 // touch leads they created, are assigned to, or own a proposal of. Each returns { ok, error } so the
 // screen can show the real reason (thrown messages are hidden in production).
-import { after } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db/client';
 import { can, checkPermission, leadScope } from '@/lib/auth/permissions';
 import { isLeadStatus, statusLabel } from '@/lib/labels';
 import { calendarDate, leadSource, parseLeadFields } from '@/lib/leads/form';
-import { emitNotification } from '@/lib/db/notifications';
+import { emitNotification, later } from '@/lib/db/notifications';
 import { notifyStaff } from '@/lib/email/notify';
 import { formatTripDate } from '@/lib/format';
 
@@ -40,7 +39,7 @@ async function tellAssignee(actor: Actor, lead: { id: string; customerName: stri
   if (!assigneeId || assigneeId === actor.userId) return;
   const by = actor.name ?? actor.email;
   await emitNotification({ agencyId: actor.agencyId, userId: assigneeId, kind: 'LEAD_ASSIGNED', title: `Lead assigned to you: ${lead.customerName}`, body: `Assigned by ${by}`, href: `/leads/${lead.id}` });
-  after(() => notifyStaff({ agencyId: actor.agencyId, userId: assigneeId, template: 'lead_assigned', data: { customerName: lead.customerName, assignedBy: by, href: `/leads/${lead.id}` } }));
+  later(() => notifyStaff({ agencyId: actor.agencyId, userId: assigneeId, template: 'lead_assigned', data: { customerName: lead.customerName, assignedBy: by, href: `/leads/${lead.id}` } }));
 }
 
 /** Quick "New lead" dialog: a phone, walk-in or WhatsApp enquiry noted without building a trip. */

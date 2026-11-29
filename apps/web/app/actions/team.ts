@@ -6,6 +6,7 @@ import { requireAgency } from '@/lib/auth/ctx';
 import { getSession as readSession } from '@/lib/auth/session';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { emitNotification } from '@/lib/db/notifications';
 
 const VALID_ROLES = ['COUNSELLOR', 'OPS', 'AGENCY_OWNER'] as const;
 
@@ -88,6 +89,7 @@ export async function acceptInviteAction(token: string, formData: FormData): Pro
     data: { email: invite.email, name: name || invite.email.split('@')[0], passwordHash, role: invite.role, agencyId: invite.agencyId },
   });
   await db.invite.update({ where: { id: invite.id }, data: { acceptedAt: new Date() } });
+  if (user.agencyId) await emitNotification({ agencyId: user.agencyId, kind: 'TEAM_JOINED', title: `${user.name ?? user.email} joined the team`, href: '/settings/team' });
 
   // Sign them in immediately
   const session = await readSession();

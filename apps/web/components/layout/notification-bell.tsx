@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
-import { Bell, Check, Sparkles, Send, Eye, PartyPopper, Undo2, Clock, CheckCircle2, Users } from 'lucide-react';
+import { Bell, Check, Sparkles, Send, Eye, PartyPopper, Undo2, Clock, CheckCircle2, Users, UserCheck } from 'lucide-react';
+import { formatDateTimeIST } from '@/lib/format';
 import { markAllReadAction } from '@/app/actions/notifications';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
@@ -28,6 +29,7 @@ const kindIcon: Record<string, React.ComponentType<{ className?: string }>> = {
   PROPOSAL_CHANGES_REQUESTED: Undo2,
   LEAD_NEW: Sparkles,
   LEAD_FOLLOWUP: Clock,
+  LEAD_ASSIGNED: UserCheck,
   BOOKING_CONFIRMED: CheckCircle2,
   TEAM_JOINED: Users,
 };
@@ -106,7 +108,7 @@ export function NotificationBell({ initialUnread, initialItems }: Props) {
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-navy-900 leading-snug">{n.title}</p>
                         {n.body && <p className="text-xs text-[rgb(var(--text-secondary))] mt-0.5 leading-snug line-clamp-2">{n.body}</p>}
-                        <p className="text-[10px] text-[rgb(var(--text-tertiary))] mt-1">{new Date(n.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                        <p className="text-[10px] text-[rgb(var(--text-tertiary))] mt-1">{formatDateTimeIST(n.createdAt)}</p>
                       </div>
                       {!n.readAt && <><span className="w-2 h-2 rounded-full bg-amber-500 mt-2 flex-shrink-0" aria-hidden /><span className="sr-only">Unread</span></>}
                     </div>
