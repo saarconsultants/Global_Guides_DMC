@@ -86,6 +86,9 @@ function addDaysIso(iso: string, n: number): string {
   const d = new Date(iso); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10);
 }
 
+/** "Paris", "Paris and Zurich", "Paris, Zurich and Rome". */
+const listNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');
+
 const cheapest = (arr: FlightOffer[] | null | undefined): FlightOffer | undefined =>
   arr?.length ? [...arr].sort((a, b) => a.fare.totalPaise - b.fare.totalPaise)[0] : undefined;
 
@@ -129,7 +132,7 @@ export async function architectTrip(input: ArchitectInput, onProgress?: (p: Arch
   }
   signal?.throwIfAborted();
   const leftOut = requestedCityCodes(input.destinationsText).filter((c) => !route.cities.some((r) => r.cityCode === c));
-  if (leftOut.length) warnings.push(`${leftOut.map((c) => findCity(c)?.name ?? c).join(', ')} could not fit in the nights given, so ${leftOut.length > 1 ? 'they were' : 'it was'} left out. Add more nights or build it in the builder.`);
+  if (leftOut.length) warnings.push(`${listNames(leftOut.map((c) => findCity(c)?.name ?? c))} could not fit in the nights given, so ${leftOut.length > 1 ? 'they were' : 'it was'} left out. Add more nights or build it in the builder.`);
   progress('route', route.cities.map((c) => `${c.cityName} ${c.nights}N`).join(' · '));
   progress('inventory');
 
@@ -192,6 +195,7 @@ export async function architectTrip(input: ArchitectInput, onProgress?: (p: Arch
       return hotelsForCity(w.cityCode).slice(0, CAND_HOTELS);
     })),
     Promise.all(windows.map(async (w) => {
+      if (aiDown) return [] as Activity[];   // only the AI places activities: skip the supplier calls
       try {
         const res = await withTimeout(searchAllActivities({ cityCode: w.cityCode, fromDate: w.checkIn, toDate: w.checkOut, adults, children, optionsBudgetMs: 12_000 }), 20_000);
         if (res.source === 'live') {
@@ -389,7 +393,7 @@ Omit m/a/e keys for empty slots. Omit out/ret if no flight menus. Indices must e
 
   // Say plainly what is only a sample (estimated) price.
   const sampleHotelCities = itinerary.destinations.filter((d) => d.stay && isSampleHotel(d.stay.hotel)).map((d) => d.cityName);
-  if (sampleHotelCities.length) warnings.push(`Live hotel rates were not available for ${sampleHotelCities.join(', ')}, so a sample price is shown. Replace it in the builder before quoting.`);
+  if (sampleHotelCities.length) warnings.push(`Live hotel rates were not available for ${listNames(sampleHotelCities)}, so a sample price is shown. Replace it in the builder before quoting.`);
   const anySampleActivity = itinerary.days.some((d) => SLOTS.some((s) => d[s] && !isLiveActivity(d[s]!)));
   if (anySampleActivity) warnings.push('Some activities have sample prices (marked below). Replace them with live ones in the builder before quoting.');
   const anySampleTransfer = itinerary.days.some((d) => d.inclusions.some((i) => i.kind === 'transfer' && i.transfer.id.startsWith('tx_')));
