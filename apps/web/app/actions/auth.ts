@@ -12,8 +12,8 @@ function slugify(s: string) {
 }
 
 async function nextAgencyCode(): Promise<string> {
-  const count = await db.agency.count();
-  return `GGN${String(count + 1).padStart(6, '0')}`;
+  // Shared with admin onboarding: highest existing code + 1, not count() + 1 (lib/db/agency-code.ts).
+  return (await import('@/lib/db/agency-code')).nextAgencyCode();
 }
 
 export async function loginAction(args: { email: string; password: string }): Promise<{ ok: true; redirectTo: string } | { ok: false; error: string }> {

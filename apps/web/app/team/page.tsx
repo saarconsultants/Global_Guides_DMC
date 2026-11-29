@@ -37,6 +37,8 @@ export default async function TeamPerformancePage({ searchParams }: PageProps) {
         title="Team performance"
         description="How your counsellors are converting enquiries into bookings. Compare proposals sent, win rate, and revenue."
         actions={
+          <div className="flex flex-wrap items-center gap-3">
+          <Link href="/team/sales" className="inline-flex items-center min-h-9 text-[13px] font-bold text-crimson-700 hover:underline">Monthly sales</Link>
           <div className="inline-flex rounded-md border border-border-subtle overflow-hidden">
             {WINDOWS.map((w) => (
               <Link
@@ -47,6 +49,7 @@ export default async function TeamPerformancePage({ searchParams }: PageProps) {
                 {w.label}
               </Link>
             ))}
+          </div>
           </div>
         }
       />
