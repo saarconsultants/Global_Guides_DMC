@@ -48,7 +48,7 @@ export function InventoryProbe({ apiKey, live }: { apiKey: string; live: boolean
 
   return (
     <div className="mt-3 pt-3 border-t border-border-subtle/70 flex items-center justify-between gap-3">
-      <div className="text-xs min-w-0">
+      <div className="text-xs min-w-0" role="status" aria-live="polite">
         {error ? (
           <span className="text-danger-500">{error}</span>
         ) : result ? (

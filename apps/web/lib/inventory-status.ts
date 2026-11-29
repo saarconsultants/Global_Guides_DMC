@@ -3,8 +3,8 @@
 // /api/health and the admin Inventory Status page. Server-only (reads env).
 
 import { isLive as hotelbedsIsLive, isEnabled as hotelbedsEnabled } from '@gg/hotelbeds';
-import { isLive as leamigoIsLive, baseUrl as leamigoBaseUrl } from '@gg/leamigo';
-import { isLive as unifyIsLive, baseUrl as unifyBaseUrl } from '@gg/unifystays';
+import { isLive as leamigoIsLive } from '@gg/leamigo';
+import { isLive as unifyIsLive } from '@gg/unifystays';
 
 export interface ApiStatus {
   key: string;
@@ -25,7 +25,7 @@ export function inventoryStatus(): ApiStatus[] {
       provider: 'Tripjack',
       live: flightsLive,
       note: flightsLive
-        ? (process.env.TRIPJACK_PROXY_TOKEN ? 'Live via Railway fixed-IP proxy' : 'Live (direct)')
+        ? (process.env.TRIPJACK_PROXY_TOKEN ? 'Keys set · via fixed-IP proxy' : 'Keys set · direct')
         : 'Mock — set TRIPJACK_PROXY_TOKEN (or TRIPJACK_API_KEY)',
     },
     {
@@ -33,21 +33,21 @@ export function inventoryStatus(): ApiStatus[] {
       label: 'Hotels',
       provider: 'Hotelbeds (HBX Group)',
       live: hotelbedsIsLive('hotels'),
-      note: hotelbedsIsLive('hotels') ? 'Live · 250k+ properties' : (hotelbedsEnabled() ? 'Mock — set HOTELBEDS_HOTELS_API_KEY' : 'Turned off — set HOTELBEDS_ENABLED=true to restore'),
+      note: hotelbedsIsLive('hotels') ? 'Keys set · hotel search' : (hotelbedsEnabled() ? 'Mock — set HOTELBEDS_HOTELS_API_KEY' : 'Turned off — set HOTELBEDS_ENABLED=true to restore'),
     },
     {
       key: 'unifystays',
       label: 'Hotels',
       provider: 'Unifystays',
       live: unifyIsLive(),
-      note: unifyIsLive() ? `Live · multi-supplier hotels${unifyBaseUrl().includes('sandbox') ? ' · SANDBOX' : ''}` : 'Not connected — set UNIFYSTAYS_API_KEY',
+      note: unifyIsLive() ? 'Keys set · multi-supplier hotels' : 'Not connected — set UNIFYSTAYS_API_KEY',
     },
     {
       key: 'transfers',
       label: 'Transfers',
       provider: 'Hotelbeds (HBX Group)',
       live: hotelbedsIsLive('transfers'),
-      note: hotelbedsIsLive('transfers') ? 'Live · airport ↔ hotel' : (hotelbedsEnabled() ? 'Mock — set HOTELBEDS_TRANSFERS_API_KEY' : 'Turned off — set HOTELBEDS_ENABLED=true to restore'),
+      note: hotelbedsIsLive('transfers') ? 'Keys set · airport ↔ hotel' : (hotelbedsEnabled() ? 'Mock — set HOTELBEDS_TRANSFERS_API_KEY' : 'Turned off — set HOTELBEDS_ENABLED=true to restore'),
     },
     {
       key: 'leamigo',
@@ -55,7 +55,7 @@ export function inventoryStatus(): ApiStatus[] {
       provider: 'Leamigo',
       live: leamigoIsLive(),
       note: leamigoIsLive()
-        ? `Live · point-to-point by coordinates${leamigoBaseUrl().includes('staging') ? ' · STAGING' : ''}`
+        ? 'Keys set · point-to-point by coordinates'
         : 'Mock — set LEAMIGO_API_KEY',
     },
     {
@@ -63,7 +63,7 @@ export function inventoryStatus(): ApiStatus[] {
       label: 'Activities',
       provider: 'Hotelbeds (HBX Group)',
       live: hotelbedsIsLive('activities'),
-      note: hotelbedsIsLive('activities') ? 'Live · tours & excursions' : 'Mock — set HOTELBEDS_ACTIVITIES_API_KEY',
+      note: hotelbedsIsLive('activities') ? 'Keys set · tours & excursions' : 'Mock — set HOTELBEDS_ACTIVITIES_API_KEY',
     },
   ];
 }

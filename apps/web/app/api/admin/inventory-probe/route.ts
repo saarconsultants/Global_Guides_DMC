@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   const key = body?.key;
   if (typeof key !== 'string') return NextResponse.json({ error: 'Missing key' }, { status: 400 });
   try {
-    return NextResponse.json(await probeApi(key, true));
+    return NextResponse.json(await probeApi(key));
   } catch (e: any) {
     return NextResponse.json({ error: String(e?.message ?? e) }, { status: 400 });
   }

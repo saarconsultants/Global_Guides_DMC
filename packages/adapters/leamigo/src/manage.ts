@@ -19,10 +19,10 @@ export interface LeamigoBookingRow {
   travelDate?: string; travelTime?: string; from?: string; to?: string;
 }
 
-/** Every booking made on this API key, across all three products. */
-export async function listLeamigoBookings(): Promise<LeamigoBookingRow[]> {
+/** Bookings made on this API key, across all three products: up to maxPages pages of 100 (all pages when omitted). */
+export async function listLeamigoBookings(opts: { maxPages?: number } = {}): Promise<LeamigoBookingRow[]> {
   const rows: LeamigoBookingRow[] = [];
-  for (let page = 1; ; page++) {
+  for (let page = 1; page <= (opts.maxPages ?? Infinity); page++) {
     const res = await lmCall<any>('/v1/transfers/bookings', { query: { page: String(page), limit: '100' }, timeoutMs: 15_000 });
     for (const b of res?.data ?? []) {
       const leg = b.transfer ?? b.rental ?? b.activity ?? {};
