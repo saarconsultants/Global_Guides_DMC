@@ -13,7 +13,7 @@ import { FilterBar } from '@/components/ui/filter-bar';
 import Link from 'next/link';
 import { duplicateProposalAction } from '@/app/actions/duplicate-proposal';
 import { reviseProposalAction } from '@/app/actions/revise-proposal';
-import { BookTripModal } from '@/components/bookings/book-trip-modal';
+import { BookTripModal } from '@/components/bookings/book-trip';
 import { RowSubmitButton } from '@/components/common/row-submit-button';
 
 const BOOKABLE = ['SENT', 'VIEWED', 'ACCEPTED'];
