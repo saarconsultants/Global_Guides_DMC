@@ -234,6 +234,7 @@ async function announce(a: {
   const test = a.isTest ? `${TEST_BOOKING_LABEL}. ` : '';
   const customer = proposal.lead?.customerName ?? 'Customer';
   const offline = notChargedLines(a.it);
+  const flights = offline.filter((l) => /flight/i.test(l));
 
   if (failed.length) {
     await emitNotification({
@@ -262,11 +263,12 @@ async function announce(a: {
   const lines = [
     ...failed.map((h) => `NOT BOOKED (refunded): ${itemLabel(h)} · ${h.error ?? ''}`),
     ...pending.map((h) => `PENDING: ${h.supplier} ${itemLabel(h)}${h.reference ? ` · ref ${h.reference}` : ''} · ${h.error ?? 'waiting for the supplier'}`),
-    ...(offline.length ? [`To be ticketed/arranged by the agency (not charged): ${offline.join(', ')}`] : []),
+    // Flights are ticketed by the agency (DECISIONS.md): Global Guides is told; visa notes are information only.
+    ...(flights.length ? [`To be ticketed by the agency (not charged): ${flights.join(', ')}`] : []),
   ];
   if (lines.length) {
     await notifyPlatform(
-      `${a.isTest ? '[TEST] ' : ''}Booking ${failed.length || pending.length ? 'needs attention' : 'with flights or visa'} · ${proposal.code}`,
+      `${a.isTest ? '[TEST] ' : ''}Booking ${failed.length || pending.length ? 'needs attention' : 'with flights to ticket'} · ${proposal.code}`,
       [`Booking ${proposal.code} · ${proposal.name} · agency ${agencyId}`, `Charged: ${formatInr(a.debit)}${a.refunded ? ` · refunded ${formatInr(a.refunded)}` : ''}`, '', ...lines, '', 'Pending items can be settled in Admin › Bookings.'].join('\n'),
     );
   }
