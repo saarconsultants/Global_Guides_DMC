@@ -128,7 +128,7 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
       customerEmail: args.customerEmail,
       customerPhone: args.customerPhone,
       destinations: it.destinations.map((d) => d.cityCode).join(','),
-      originCity: it.intake.leavingFromName,
+      originCity: it.intake.leavingFromName || null,
       travelDate: new Date(it.intake.departureDate),
       nights: it.destinations.reduce((s, d) => s + d.nights, 0),
       source: 'builder',

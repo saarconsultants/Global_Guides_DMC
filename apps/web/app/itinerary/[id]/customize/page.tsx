@@ -186,7 +186,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                   if (!itinerary.flights) {
                     return (
                       <>
-                        <p className="font-semibold text-ink text-sm mb-1">Add flights to my trip — {itinerary.intake.leavingFromName} to {firstDest?.cityName}</p>
+                        <p className="font-semibold text-ink text-sm mb-1">Add flights to my trip{itinerary.intake.leavingFromName ? ` — ${itinerary.intake.leavingFromName} to ${firstDest?.cityName ?? ''}` : ''}</p>
                         <p className="text-crimson-700 text-sm mb-3">No flight included yet{!fromIATA && <span className="ml-1 text-[rgb(var(--text-secondary))]">(we'll let you type the origin airport on the next page)</span>}</p>
                         <ButtonLink href={outboundSearchHref as any} variant="secondary" className="gap-1.5"><Plane className="w-4 h-4" />Add outbound flight</ButtonLink>
                       </>

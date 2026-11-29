@@ -52,11 +52,18 @@ function NewItineraryForm() {
     departureDate: params.get('date') || undefined,
     originIATA: params.get('from') || undefined,
     adults: params.get('adults') ? parseInt(params.get('adults')!, 10) : undefined,
+    children: params.get('children') ? parseInt(params.get('children')!, 10) : undefined,
+    budget: params.get('budget') || undefined,
   }), [params]);
   useEffect(() => {
     if (paramDefaults.departureDate) setDepartureDate(paramDefaults.departureDate);
     if (paramDefaults.originIATA) setLeavingFromCode(paramDefaults.originIATA);
-    if (paramDefaults.adults) setRooms([{ adults: paramDefaults.adults, children: 0 }]);
+    if (paramDefaults.adults) {
+      const kids = Math.min(4, Math.max(0, paramDefaults.children || 0));
+      setRooms([{ adults: paramDefaults.adults, children: kids, childAges: Array.from({ length: kids }, () => 8) }]);
+    }
+    // The AI planner's hotel standard: standard = any star rating here.
+    if (paramDefaults.budget) setStarRating(paramDefaults.budget === 'luxury' ? 5 : paramDefaults.budget === 'premium' ? 4 : undefined);
     // Old links (?ai=1) go to the full-page AI planner.
     if (params.get('ai') === '1') { const q = new URLSearchParams(params); q.delete('ai'); router.replace(`/itinerary/ai?${q}`); return; }
     if (paramDefaults.destinationsText) {
@@ -68,8 +75,11 @@ function NewItineraryForm() {
         .filter((c): c is string => !!c);
       const unique = [...new Set(codes)];
       if (unique.length) {
-        const n = paramDefaults.totalNights && paramDefaults.totalNights > 0 ? paramDefaults.totalNights : 3;
-        setDestinations(unique.map((c, i) => ({ id: newId(), cityCode: c, nights: i === 0 ? n : 2 })));
+        const total = paramDefaults.totalNights && paramDefaults.totalNights > 0 ? paramDefaults.totalNights : 0;
+        const n = total || 3;
+        // A trip total for several cities is split evenly (same as the AI planner's typed-order fallback).
+        const base = Math.floor(total / unique.length), extra = total % unique.length;
+        setDestinations(unique.map((c, i) => ({ id: newId(), cityCode: c, nights: unique.length > 1 && total ? Math.max(1, base + (i < extra ? 1 : 0)) : i === 0 ? n : 2 })));
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
