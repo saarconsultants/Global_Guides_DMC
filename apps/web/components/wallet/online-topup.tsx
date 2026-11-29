@@ -58,7 +58,7 @@ export function OnlineTopup() {
       <p className="text-sm font-bold text-ink">Pay online: UPI, card or net banking</p>
       <div className="flex flex-wrap gap-1.5">
         {QUICK.map((q) => (
-          <button key={q} type="button" onClick={() => setRupees(String(q))} className={`min-h-9 px-2.5 rounded-md border text-[12.5px] font-semibold tnum ${amount === q ? 'border-crimson-700 bg-crimson-50 text-crimson-700' : 'border-border bg-surface text-ink-soft hover:border-border-strong'}`}>₹{q.toLocaleString('en-IN')}</button>
+          <button key={q} type="button" aria-pressed={amount === q} onClick={() => setRupees(String(q))} className={`min-h-9 px-2.5 rounded-md border text-[12.5px] font-semibold tnum ${amount === q ? 'border-crimson-700 bg-crimson-50 text-crimson-700' : 'border-border bg-surface text-ink-soft hover:border-border-strong'}`}>₹{q.toLocaleString('en-IN')}</button>
         ))}
       </div>
       <div className="flex items-center gap-2">

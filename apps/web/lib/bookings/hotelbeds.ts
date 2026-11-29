@@ -236,6 +236,7 @@ export interface SupplierHotelBooking {
   hotelPhone?: string;         // voucher, certification 4.2
   rateComments?: string[];     // voucher, certification 4.4 (from the quote when the confirmation omits them)
   booking?: HotelbedsBooking;  // full confirmation (voucher source)
+  cancellationPolicies?: QuotedPolicy[];   // the terms the agent accepted at booking (booking detail)
   error?: string;
   cancellation?: { at: string; feePaise: number; refundPaise: number; reference?: string };
 }
@@ -299,7 +300,7 @@ export const INTERRUPTED = 'The booking was interrupted before the supplier answ
 
 /** The saved row for one Hotelbeds stay, before its outcome is known. */
 export function hotelbedsRow(hq: HotelQuote): Omit<SupplierHotelBooking, 'status'> {
-  return { supplier: 'HOTELBEDS', cityName: hq.cityName, hotelId: hq.hotelId, hotelName: hq.hotelName, address: hq.address, checkIn: hq.checkIn, checkOut: hq.checkOut, netPaise: hq.netPaise };
+  return { supplier: 'HOTELBEDS', cityName: hq.cityName, hotelId: hq.hotelId, hotelName: hq.hotelName, address: hq.address, checkIn: hq.checkIn, checkOut: hq.checkOut, netPaise: hq.netPaise, cancellationPolicies: hq.rates.flatMap((r) => r.cancellationPolicies ?? []) };
 }
 
 export { buildOccupancies };

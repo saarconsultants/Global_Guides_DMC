@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { Dialog } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { Plus, MessageCircle } from 'lucide-react';
 import { WalletTopupDetails, WALLET_WHATSAPP_LINK } from '@/components/wallet/wallet-topup-details';
 import type { WalletTopupInfo } from '@/app/actions/wallet';
@@ -18,9 +18,9 @@ export function RechargeButton({ info }: { info?: WalletTopupInfo }) {
         <div className="space-y-4">
           <WalletTopupDetails info={info} />
           <div className="flex justify-end gap-2 pt-2 border-t border-border-subtle">
-            <a href={WALLET_WHATSAPP_LINK} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 h-10 px-4 rounded-md border border-border bg-surface text-sm font-semibold text-ink hover:border-border-strong">
+            <ButtonLink href={WALLET_WHATSAPP_LINK} external target="_blank" rel="noreferrer" variant="secondary" className="gap-1.5">
               <MessageCircle className="w-4 h-4" />Send transfer proof on WhatsApp
-            </a>
+            </ButtonLink>
             <Button variant="ghost" onClick={() => setOpen(false)}>Close</Button>
           </div>
         </div>

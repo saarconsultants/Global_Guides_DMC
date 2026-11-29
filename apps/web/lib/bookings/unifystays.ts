@@ -103,6 +103,7 @@ export interface SupplierUnifyBooking {
   guests: string[];
   leadGuest: string;
   conditions?: string;
+  cancellationPolicies?: QuotedPolicy[];   // the terms the agent accepted at booking (booking detail)
   error?: string;
   /** Fee quoted when a cancellation was sent, so one the supplier finishes later can still be refunded. */
   cancelFeePaise?: number;
@@ -178,6 +179,7 @@ export function unifyRow(hq: HotelQuote, guests: GuestsInput, clientReference: s
     // Names only: passport details go to the supplier and are not kept.
     guests: people.flat().map((p) => `${p.title ? `${p.title} ` : ''}${p.first} ${p.last}`), leadGuest: `${people[0]?.[0]?.first ?? ''} ${people[0]?.[0]?.last ?? ''}`.trim(),
     conditions: hq.rates[0]?.rateComments,
+    cancellationPolicies: hq.rates.flatMap((r) => r.cancellationPolicies ?? []),
   };
 }
 
