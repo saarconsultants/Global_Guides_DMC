@@ -37,6 +37,7 @@ function NewItineraryForm() {
   const changeHotel = useItineraryStore((s) => s.changeHotel);
   // A hotel picked on /hotels, read once on arrival; it becomes the stay in its city once the trip is built.
   const [pendingHotel, setPendingHotel] = useState<{ cityCode: string; hotel: Hotel } | null>(null);
+  const [pendingFlight, setPendingFlight] = useState<{ itineraryId: string; leg: string; selection: { segments: Array<{ fromIATA: string }> } } | null>(null);
 
   // Fixed ids for the first render — a module counter differs between the
   // server and the browser, which broke hydration of the drag-and-drop rows.
@@ -72,7 +73,15 @@ function NewItineraryForm() {
       sessionStorage.removeItem(HOTEL_HANDOFF_KEY);
       const p = raw ? JSON.parse(raw) : null;
       if (p?.hotel?.id && p.cityCode && p.cityCode === params.get('dest')) setPendingHotel(p);
-    } catch { /* unreadable: the builder picks a hotel */ }
+      // A fare picked on /flights: kept only when this page was opened from it (same departure
+      // airport), so an abandoned pick never lands in a later, unrelated trip.
+      const rawF = sessionStorage.getItem(FLIGHT_HANDOFF_KEY);
+      const f = rawF ? JSON.parse(rawF) : null;
+      if (f?.itineraryId === 'new') {
+        sessionStorage.removeItem(FLIGHT_HANDOFF_KEY);
+        if (f.selection?.segments?.[0]?.fromIATA && f.selection.segments[0].fromIATA === params.get('from')) setPendingFlight(f);
+      }
+    } catch { /* unreadable: the builder picks a hotel; the flight is added from the trip */ }
     // Old links (?ai=1) go to the full-page AI planner.
     if (params.get('ai') === '1') { const q = new URLSearchParams(params); q.delete('ai'); router.replace(`/itinerary/ai?${q}`); return; }
     if (paramDefaults.destinationsText) {
@@ -149,10 +158,8 @@ function NewItineraryForm() {
       upsert(itin);
       if (pendingHotel && itin.destinations.some((d) => d.cityCode === pendingHotel.cityCode)) changeHotel(itin.id, pendingHotel.cityCode, pendingHotel.hotel);
       try {
-        // A fare picked on /flights waits for the new trip's id; the builder then attaches it.
-        const raw = sessionStorage.getItem(FLIGHT_HANDOFF_KEY);
-        const f = raw ? JSON.parse(raw) : null;
-        if (f?.itineraryId === 'new') sessionStorage.setItem(FLIGHT_HANDOFF_KEY, JSON.stringify({ ...f, itineraryId: itin.id }));
+        // The fare picked on /flights now gets the new trip's id; the builder then attaches it.
+        if (pendingFlight) sessionStorage.setItem(FLIGHT_HANDOFF_KEY, JSON.stringify({ ...pendingFlight, itineraryId: itin.id }));
       } catch { /* storage blocked: add the flight from the trip's Flights section */ }
       router.push(`/itinerary/${itin.id}/customize`);
     } catch (err: any) {
