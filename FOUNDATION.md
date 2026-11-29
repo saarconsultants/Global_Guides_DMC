@@ -7,10 +7,10 @@ every column below already exists. Imports use the `@/` alias (= `apps/web/`). S
 
 ## Auth: `@/lib/auth/ctx` (changed) and `@/lib/auth/permissions` (new)
 
-- `getActor()` now reads as signed out (null) when the user row is gone, the user's agency is `SUSPENDED`
-  (SUPER_ADMIN exempt), or `session.sv !== User.sessionVersion`. `actor.agency.status` is available.
+- `getActor()` now reads as signed out (null) when the user row is gone, the user has no agency or its agency
+  is `SUSPENDED` (SUPER_ADMIN exempt), or `session.sv !== User.sessionVersion`. `actor.agency.status` is available.
 - Session length is 14 days (`session-options.ts`). Where a session starts, set `s.sv = user.sessionVersion`
-  (done in `startSession` in `app/actions/auth.ts`; new users have 0, and a missing `sv` reads as 0).
+  (done in `startSession` and `signupAgencyAction` in `app/actions/auth.ts`; a missing `sv` reads as 0).
   To sign out other devices: `update({ data: { sessionVersion: { increment: 1 } } })`, then set the
   current session's `s.sv` to the new value and `await s.save()`.
 
@@ -69,7 +69,7 @@ resetHits(key: string): Promise<void>
 clientIp(reqOrHeaders): string            // first x-forwarded-for, else x-real-ip, else 'unknown'
 ```
 Example: `if (!(await hit(\`login:ip:${clientIp(await headers())}\`, 20, 900)).ok) return { ok: false, error: 'Too many tries. Wait 15 minutes.' };`
-Keys: `<what>:<by>:<value>`, e.g. `login:email:x`, `login:ip:x`, `lead:ip:x`, `respond:token:x`, `ai:agency:x`.
+`windowSec` at most 86400 (rows older than 2 days are cleaned up). Keys: `<what>:<by>:<value>`, e.g. `login:email:x`, `login:ip:x`, `lead:ip:x`, `respond:token:x`, `ai:agency:x`.
 
 ## Email: `@/lib/email/notify` (and `sendEmail` in `@/lib/email/resend` now takes `fromName`, `replyTo`, `attachments`, `to: string | string[]`)
 

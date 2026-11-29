@@ -161,7 +161,7 @@ export async function sendNotification<T extends Template>(args: {
   let subject: string = args.template;
   try {
     const r = (TEMPLATES[args.template] as (d: TemplateData<T>) => Rendered)(args.data);
-    subject = r.subject;
+    subject = r.subject.replace(/[\r\n]+/g, ' ').slice(0, 200);   // names come from public forms
     const toText = to.join(', ');
     if (!to.length) { await log({ agencyId: args.agency?.id, to: '-', template: args.template, subject, status: 'SKIPPED', error: 'no recipient' }); return { status: 'SKIPPED' }; }
     if (!emailIsLive()) { await log({ agencyId: args.agency?.id, to: toText, template: args.template, subject, status: 'SKIPPED', error: 'email off (no RESEND_API_KEY)' }); return { status: 'SKIPPED' }; }

@@ -3,6 +3,7 @@
 //   const r = await hit(`login:email:${email}`, 10, 15 * 60);
 //   if (!r.ok) return { ok: false, error: `Too many tries. Try again in ${Math.ceil(r.retryAfterSec / 60)} minutes.` };
 //
+// windowSec must be at most 1 day: housekeeping drops rows whose window started over 2 days ago.
 // Key convention: "<what>:<by>:<value>", e.g. "login:ip:1.2.3.4", "lead:agency:<id>", "ai:agency:<id>".
 
 import { db } from '@/lib/db/client';

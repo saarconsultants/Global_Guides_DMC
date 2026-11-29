@@ -40,7 +40,8 @@ export const getActor = cache(async function getActor(): Promise<ActorContext | 
   });
   if (!user) return null;
   if ((s.sv ?? 0) !== user.sessionVersion) return null;
-  if (user.role !== 'SUPER_ADMIN' && user.agency?.status === 'SUSPENDED') return null;
+  // Agency staff without an agency would bounce between /admin and /dashboard: treat as signed out.
+  if (user.role !== 'SUPER_ADMIN' && (!user.agency || user.agency.status === 'SUSPENDED')) return null;
 
   let agencyId = user.agencyId;
   let agency = user.agency;

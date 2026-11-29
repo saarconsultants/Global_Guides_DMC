@@ -8,6 +8,7 @@
 //   SUPER_ADMIN   everything; while "viewing as agency" it is look-only (write actions refused)
 
 import { NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { getActor, requireAgency, type ActorContext, type Role } from './ctx';
 
 type AgencyRole = Exclude<Role, 'SUPER_ADMIN'>;
@@ -90,14 +91,14 @@ export function assertCanWrite(actor: Pick<ActorContext, 'impersonating'>): void
 }
 
 /** Prisma `where` fragment limiting leads to the ones this actor may see (merge into the lead query). */
-export function leadScope(actor: Pick<ActorContext, 'role' | 'userId'>) {
+export function leadScope(actor: Pick<ActorContext, 'role' | 'userId'>): Prisma.LeadWhereInput {
   if (can(actor.role, 'lead.viewAll')) return {};
   // Old leads have no createdById: they still count as yours when you own one of their proposals.
   return { OR: [{ createdById: actor.userId }, { assigneeId: actor.userId }, { proposals: { some: { ownerUserId: actor.userId } } }] };
 }
 
 /** Prisma `where` fragment limiting proposals to the ones this actor may see. */
-export function proposalScope(actor: Pick<ActorContext, 'role' | 'userId'>) {
+export function proposalScope(actor: Pick<ActorContext, 'role' | 'userId'>): Prisma.ProposalWhereInput {
   if (can(actor.role, 'proposal.viewAll')) return {};
   return { OR: [{ ownerUserId: actor.userId }, { lead: { assigneeId: actor.userId } }] };
 }

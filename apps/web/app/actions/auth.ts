@@ -143,7 +143,7 @@ export async function signupAgencyAction(args: { agencyName: string; contact?: s
   });
 
   const s = await getSession();
-  s.userId = user.id; s.agencyId = agency.id; s.role = 'AGENCY_OWNER'; s.email = user.email; s.name = user.name ?? undefined;
+  s.userId = user.id; s.sv = user.sessionVersion; s.agencyId = agency.id; s.role = 'AGENCY_OWNER'; s.email = user.email; s.name = user.name ?? undefined;
   await s.save();
 
   return { ok: true };
