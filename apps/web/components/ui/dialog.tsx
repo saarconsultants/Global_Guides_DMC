@@ -67,6 +67,22 @@ export function Dialog({ open, onClose, title, ariaLabel, children, size = 'md',
     };
   }, [open, mounted]);
 
+  // Multi-step dialogs unmount the button that had focus, which drops focus to <body>, outside the
+  // panel's own key handler. Catch Escape and Tab at the document then, for the topmost dialog only.
+  useEffect(() => {
+    if (!open || !mounted) return;
+    function onDocKey(e: KeyboardEvent) {
+      const panel = panelRef.current;
+      if (!panel || panel.contains(document.activeElement)) return;
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogs[dialogs.length - 1] !== panel) return;
+      if (e.key === 'Escape') { e.preventDefault(); onCloseRef.current(); }
+      else if (e.key === 'Tab') { e.preventDefault(); (focusables(panel)[0] ?? panel).focus(); }
+    }
+    document.addEventListener('keydown', onDocKey);
+    return () => document.removeEventListener('keydown', onDocKey);
+  }, [open, mounted]);
+
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     // React synthetic events bubble through portals to ancestor dialogs, so
     // stop propagation: only the innermost (topmost) dialog reacts.
@@ -125,7 +141,7 @@ export function Dialog({ open, onClose, title, ariaLabel, children, size = 'md',
           <button
             type="button"
             onClick={onClose}
-            className="ml-auto -mr-2 h-9 w-9 inline-flex items-center justify-center rounded-md hover:bg-navy-50 transition-colors cursor-pointer"
+            className="ml-auto -mr-2 h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-md hover:bg-navy-50 transition-colors cursor-pointer"
             aria-label="Close dialog"
           >
             <X className="w-4 h-4 text-navy-700" aria-hidden />

@@ -5,7 +5,8 @@ import { revalidatePath } from 'next/cache';
 import { isValidRule, type MarkupRule } from '@/lib/markup';
 import { isSupportedCurrency } from '@/lib/money';
 
-export async function saveAgencyBrandingAction(formData: FormData): Promise<void> {
+// Returns { ok, error } instead of throwing: thrown messages are hidden from the browser in production.
+export async function saveAgencyBrandingAction(formData: FormData): Promise<{ ok: boolean; error?: string }> {
   const actor = await requireAgency();
   const name         = String(formData.get('name')         ?? '').trim();
   const tagline      = String(formData.get('tagline')      ?? '').trim();
@@ -18,9 +19,9 @@ export async function saveAgencyBrandingAction(formData: FormData): Promise<void
   const markupPctStr = String(formData.get('markupPct')    ?? '');
   const markupPct    = markupPctStr ? parseFloat(markupPctStr) : undefined;
 
-  if (!name) { console.error('[branding] name required'); return; }
-  if (primaryColor && !/^#[0-9a-fA-F]{6}$/.test(primaryColor)) { console.error('[branding] bad primary'); return; }
-  if (accentColor  && !/^#[0-9a-fA-F]{6}$/.test(accentColor))  { console.error('[branding] bad accent');  return; }
+  if (!name) return { ok: false, error: 'Agency name is required.' };
+  if (primaryColor && !/^#[0-9a-fA-F]{6}$/.test(primaryColor)) return { ok: false, error: 'Primary colour must be a hex colour like #0369A1.' };
+  if (accentColor  && !/^#[0-9a-fA-F]{6}$/.test(accentColor))  return { ok: false, error: 'Accent colour must be a hex colour like #F5B324.' };
 
   await db.agency.update({
     where: { id: actor.agencyId },
@@ -33,6 +34,7 @@ export async function saveAgencyBrandingAction(formData: FormData): Promise<void
   });
   revalidatePath('/settings');
   revalidatePath('/');
+  return { ok: true };
 }
 
 export async function saveSalesSettingsAction(formData: FormData): Promise<void> {

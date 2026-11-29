@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 export async function setAgencyStatusAction(agencyId: string, formData: FormData) {
   await requireSuperAdmin();
   const status = String(formData.get('status') ?? 'ACTIVE');
-  if (!['ACTIVE', 'PENDING', 'SUSPENDED'].includes(status)) return;
+  if (!['ACTIVE', 'PENDING', 'SUSPENDED'].includes(status)) return { ok: false, error: 'Pick a valid status.' };
   await db.agency.update({ where: { id: agencyId }, data: { status } });
   revalidatePath('/admin/agencies');
   revalidatePath(`/admin/agencies/${agencyId}`);
@@ -41,7 +41,7 @@ export async function createAgencyManualAction(formData: FormData) {
 export async function updateAgencyMarkupAction(agencyId: string, formData: FormData) {
   await requireSuperAdmin();
   const markupPct = parseFloat(String(formData.get('markupPct') ?? '15'));
-  if (isNaN(markupPct) || markupPct < 0 || markupPct > 100) return;
+  if (isNaN(markupPct) || markupPct < 0 || markupPct > 100) return { ok: false, error: 'Markup must be between 0 and 100.' };
   await db.agency.update({ where: { id: agencyId }, data: { markupPct } });
   revalidatePath(`/admin/agencies/${agencyId}`);
 }
@@ -49,7 +49,7 @@ export async function updateAgencyMarkupAction(agencyId: string, formData: FormD
 export async function setAgencyCreditLimitAction(agencyId: string, formData: FormData) {
   await requireSuperAdmin();
   const rupees = Number(String(formData.get('rupees') ?? ''));
-  if (!Number.isFinite(rupees) || rupees < 0 || rupees > 1_00_00_00_000) return;
+  if (!Number.isFinite(rupees) || rupees < 0 || rupees > 1_00_00_00_000) return { ok: false, error: 'Credit limit must be 0 or more.' };
   await db.agency.update({ where: { id: agencyId }, data: { creditLimitPaise: BigInt(Math.round(rupees)) * 100n } });
   revalidatePath(`/admin/agencies/${agencyId}`);
 }
@@ -57,7 +57,7 @@ export async function setAgencyCreditLimitAction(agencyId: string, formData: For
 export async function creditAgencyWalletAction(agencyId: string, formData: FormData) {
   await requireSuperAdmin();
   const rupees = parseInt(String(formData.get('rupees') ?? '0'), 10);
-  if (!rupees || rupees < 0) return;
+  if (!rupees || rupees < 0) return { ok: false, error: 'Enter an amount of at least ₹1.' };
   const note = (formData.get('note') as string) || 'Admin manual credit';
   const paise = BigInt(rupees * 100);
   await db.$transaction(async (tx) => {

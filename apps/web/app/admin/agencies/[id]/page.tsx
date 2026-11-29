@@ -105,14 +105,14 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
         <Card>
           <CardContent className="pt-5">
             <h3 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><Wallet className="w-4 h-4 text-crimson-700" />Wallet credit</h3>
-            <ActionForm action={creditAgencyWalletAction.bind(null, agency.id)} confirm="Credit this agency's wallet?" success="Wallet credited" className="space-y-2">
-              <Input type="number" name="rupees" aria-label="Credit amount in rupees" placeholder="₹ amount" min={1} step={500} />
+            <ActionForm action={creditAgencyWalletAction.bind(null, agency.id)} confirm="Credit this agency's wallet?" confirmLabel="Credit wallet" destructive={false} success="Wallet credited" className="space-y-2">
+              <Input type="number" name="rupees" aria-label="Credit amount in rupees" placeholder="₹ amount" required min={1} step={1} />
               <Input type="text" name="note" aria-label="Credit note" placeholder="Note (optional)" />
               <Button size="sm" className="w-full">Credit wallet</Button>
             </ActionForm>
             <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">Recorded as a credit in the agency&apos;s wallet history.</p>
             <h3 className="text-sm font-semibold text-ink mt-5 mb-3">Credit limit</h3>
-            <ActionForm action={setAgencyCreditLimitAction.bind(null, agency.id)} confirm="Change this agency's credit limit?" success="Credit limit saved" className="space-y-2">
+            <ActionForm action={setAgencyCreditLimitAction.bind(null, agency.id)} confirm="Change this agency's credit limit?" confirmLabel="Save credit limit" destructive={false} success="Credit limit saved" className="space-y-2">
               <Input type="number" name="rupees" aria-label="Credit limit in rupees" defaultValue={Number(agency.creditLimitPaise / 100n)} min={0} step={1000} className="money" />
               <Button size="sm" variant="secondary" className="w-full">Save credit limit</Button>
             </ActionForm>

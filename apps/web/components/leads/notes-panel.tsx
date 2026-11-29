@@ -54,7 +54,7 @@ export function LeadNotesPanel({ leadId, notes, currentUserId, isOwner }: Props)
         toast.success('Note added');
         ref.current?.focus();
       } catch (err: any) {
-        toast.error('Could not save', err?.message);
+        toast.error('Could not save', 'Please try again.');
       }
     });
   }
@@ -67,7 +67,7 @@ export function LeadNotesPanel({ leadId, notes, currentUserId, isOwner }: Props)
         <form onSubmit={submit} className="space-y-2">
           <div className="flex flex-wrap gap-1.5">
             {(['NOTE','CALL','EMAIL','WHATSAPP'] as const).map((k) => (
-              <button key={k} type="button" onClick={() => setKind(k)} className={`px-3 h-8 inline-flex items-center gap-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${kind === k ? 'bg-navy-900 text-white border-navy-900' : 'bg-surface text-navy-700 border-border hover:bg-navy-50'}`}>
+              <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k} className={`px-3 h-11 sm:h-8 inline-flex items-center gap-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${kind === k ? 'bg-navy-900 text-white border-navy-900' : 'bg-surface text-navy-700 border-border hover:bg-navy-50'}`}>
                 {kindMeta[k].icon}{kindMeta[k].label}
               </button>
             ))}

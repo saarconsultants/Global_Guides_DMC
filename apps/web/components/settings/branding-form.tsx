@@ -61,10 +61,11 @@ export function BrandingForm({ initial }: Props) {
     fd.set('markupPct', markupPct);
     start(async () => {
       try {
-        await saveAgencyBrandingAction(fd);
+        const r = await saveAgencyBrandingAction(fd);
+        if (!r.ok) { toast.error('Not saved', r.error ?? 'Please try again.'); return; }
         toast.success('Settings saved', 'Your branding will appear on every new proposal share link.');
-      } catch (e: any) {
-        toast.error('Save failed', e?.message ?? 'Try again');
+      } catch {
+        toast.error('Save failed', 'Please try again.');
       }
     });
   }
@@ -81,7 +82,7 @@ export function BrandingForm({ initial }: Props) {
               <div><Label>Tagline</Label><Input value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="Smarter outbound trips, faster." /></div>
               <div><Label>Support email</Label><Input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} /></div>
               <div><Label>Support phone</Label><Input value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} /></div>
-              <div className="sm:col-span-2"><Label>Footer text (shown on customer proposal)</Label><Input value={footerText} onChange={(e) => setFooterText(e.target.value)} placeholder="Powered by Global Guides · GST 27XXXXXX" /></div>
+              <div className="sm:col-span-2"><Label>Footer text (shown on customer proposal)</Label><Input value={footerText} onChange={(e) => setFooterText(e.target.value)} placeholder="e.g. Licensed travel agent · Mumbai" /></div>
             </div>
           </CardContent>
         </Card>
@@ -100,9 +101,9 @@ export function BrandingForm({ initial }: Props) {
                       : <span className="text-[10px] text-[rgb(var(--text-tertiary))] text-center px-1">No logo</span>}
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label className="inline-flex items-center gap-1.5 text-sm font-medium text-crimson-700 hover:underline cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-0 text-sm font-medium text-crimson-700 hover:underline cursor-pointer rounded focus-within:ring-2 focus-within:ring-crimson-500">
                       <Upload className="w-3.5 h-3.5" /> Upload logo
-                      <input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={onLogoFile} className="hidden" />
+                      <input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={onLogoFile} className="sr-only" />
                     </label>
                     {logoUrl && (
                       <button type="button" onClick={() => { setLogoUrl(''); setLogoLink(''); }} className="hit-area inline-flex items-center gap-1 text-xs text-[rgb(var(--text-secondary))] hover:text-danger-500">
