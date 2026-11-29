@@ -4,6 +4,8 @@ import { db } from '@/lib/db/client';
 import { getActor } from '@/lib/auth/ctx';
 import { can, proposalScope } from '@/lib/auth/permissions';
 import { itineraryNetPaise } from '@/lib/itinerary/price';
+import { scaleItinerary } from '@/lib/itinerary/sell-view';
+import { counsellorSellPcts } from '@/lib/search/sell-markups';
 import type { Itinerary } from '@/lib/itinerary/types';
 
 export async function loadItineraryByIdAction(id: string): Promise<{ ok: true; itinerary: Itinerary } | { ok: false; error: string }> {
@@ -21,10 +23,13 @@ export async function loadItineraryByIdAction(id: string): Promise<{ ok: true; i
   // (the same sum the builder shows), so a row saved with a wrong net is corrected on the next save.
   const net = itineraryNetPaise(itin) || Number(p.netCostPaise) || Number(p.pricePaise);
   const adults = itin.intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;
+  // A counsellor gets every line at the customer level instead (net cost never leaves the server for them).
+  const pcts = await counsellorSellPcts(actor);
+  const view = pcts ? scaleItinerary(itin, pcts, 'up') : { ...itin, pricePaise: net, pricePerAdultPaise: Math.round(net / adults) };
   return {
     ok: true,
     itinerary: {
-      ...itin, pricePaise: net, pricePerAdultPaise: Math.round(net / adults),
+      ...view,
       proposal: {
         id: p.id, code: p.code, status: p.status,
         customerName: p.lead?.customerName ?? undefined, customerEmail: p.lead?.customerEmail ?? undefined, customerPhone: p.lead?.customerPhone ?? undefined,

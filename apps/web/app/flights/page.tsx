@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { FlightSearchForm } from '@/components/flights/search-form';
 import { FlightResults } from '@/components/flights/results';
-import { searchFlights } from '@gg/tripjack';
+import { searchFlights, type FlightSearchResult } from '@gg/tripjack';
 import { Pill } from '@/components/ui/pill';
 import Link from 'next/link';
 import { ArrowLeft, RefreshCw, ArrowRight, Plane } from 'lucide-react';
@@ -12,7 +12,8 @@ import { promoSrc } from '@/lib/promos';
 import { formatDateShort, addDaysIso } from '@/lib/utils';
 import { todayIST } from '@/lib/format';
 import { flightsEnabled } from '@/lib/flags';
-import { searchPriceView } from '@/lib/search/sell-markups';
+import { counsellorSellPcts, searchPriceView } from '@/lib/search/sell-markups';
+import { upBy } from '@/lib/itinerary/sell-view';
 import { PriceViewProvider } from '@/components/search/price-view';
 import type { CabinClass } from '@/lib/itinerary/types';
 
@@ -125,9 +126,15 @@ async function FlightSearchResults({ sp, multiLegs, isMulti, searchKey }: { sp: 
     directOnly: sp.directOnly === '1',
   };
   const failed = (scope: string) => (e: any) => { console.error(`[flights-search] ${scope}`, e?.message ?? e); return { error: true as const }; };
+  // Counsellors get customer-level fares only (lib/itinerary/sell-view).
+  const pcts = await counsellorSellPcts();
+  const f = pcts ? upBy(pcts.FLIGHT) : null;
+  const priced = (r: FlightSearchResult): FlightSearchResult => !f ? r : {
+    ...r, offers: r.offers.map((o) => ({ ...o, fare: { ...o.fare, baseFarePaise: f(o.fare.baseFarePaise), taxesPaise: f(o.fare.taxesPaise), totalPaise: f(o.fare.totalPaise), perAdultPaise: o.fare.perAdultPaise === undefined ? undefined : f(o.fare.perAdultPaise) } })),
+  };
 
   if (isMulti) {
-    const multiResults = await Promise.all(multiLegs.map((l) => searchFlights({ legs: [{ fromIATA: l.from, toIATA: l.to, date: l.date }], ...common }).catch(failed('multi-city leg'))));
+    const multiResults = await Promise.all(multiLegs.map((l) => searchFlights({ legs: [{ fromIATA: l.from, toIATA: l.to, date: l.date }], ...common }).then(priced).catch(failed('multi-city leg'))));
     const anySample = multiResults.some((r) => !('error' in r) && r.source !== 'live');
     return (
       <>
@@ -149,9 +156,9 @@ async function FlightSearchResults({ sp, multiLegs, isMulti, searchKey }: { sp: 
   }
 
   const [results, returnResults] = await Promise.all([
-    searchFlights({ legs: [{ fromIATA: sp.from!.toUpperCase(), toIATA: sp.to!.toUpperCase(), date: sp.date! }], ...common }).catch(failed('supplier error')),
+    searchFlights({ legs: [{ fromIATA: sp.from!.toUpperCase(), toIATA: sp.to!.toUpperCase(), date: sp.date! }], ...common }).then(priced).catch(failed('supplier error')),
     isRoundTrip
-      ? searchFlights({ legs: [{ fromIATA: sp.to!.toUpperCase(), toIATA: sp.from!.toUpperCase(), date: sp.rdate! }], ...common }).catch(failed('return leg supplier error'))
+      ? searchFlights({ legs: [{ fromIATA: sp.to!.toUpperCase(), toIATA: sp.from!.toUpperCase(), date: sp.rdate! }], ...common }).then(priced).catch(failed('return leg supplier error'))
       : Promise.resolve(null),
   ]);
 

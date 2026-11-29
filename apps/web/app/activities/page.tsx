@@ -15,7 +15,8 @@ import Link from 'next/link';
 import { formatDateShort, addDaysIso } from '@/lib/utils';
 import { todayIST } from '@/lib/format';
 import { oneRoomOcc } from '@/lib/hotels/occupancy';
-import { searchPriceView } from '@/lib/search/sell-markups';
+import { counsellorSellPcts, searchPriceView } from '@/lib/search/sell-markups';
+import { scaleActivity, upBy } from '@/lib/itinerary/sell-view';
 import { PriceViewProvider } from '@/components/search/price-view';
 
 export const dynamic = 'force-dynamic';
@@ -97,7 +98,10 @@ export default async function ActivitiesPage({ searchParams }: PageProps) {
 async function ActivityResults({ city, from, adults, children, name }: { city: string; from: string; adults: string; children: string; name?: string }) {
   const nAdults = parseInt(adults, 10) || 2, nChildren = parseInt(children, 10) || 0;
   const res = await searchAllActivities({ cityCode: city, fromDate: from, toDate: from, adults: nAdults, children: nChildren, includeListOnly: true });
-  const { activities, source, warning, counts } = res;
+  const { source, warning, counts } = res;
+  // Counsellors get customer-level prices only (lib/itinerary/sell-view).
+  const pcts = await counsellorSellPcts();
+  const activities = pcts ? res.activities.map((a) => scaleActivity(a, upBy(pcts.ACTIVITY))) : res.activities;
   const cityName = name ?? res.cityName;
   const partial = !!res.partial;
   const liveCount = counts.hotelbeds + counts.leamigo;

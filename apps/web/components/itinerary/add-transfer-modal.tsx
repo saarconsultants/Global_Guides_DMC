@@ -11,6 +11,7 @@ import { vehicleLabel } from '@/lib/itinerary/display';
 import { Car } from 'lucide-react';
 import { TransferSupplierDetails, TransferSupplierPhoto } from './transfer-supplier-info';
 import { formatTripDate } from '@/lib/format';
+import { useBuilderSettings } from './builder-context';
 
 interface Props {
   open: boolean;
@@ -52,6 +53,9 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
   const [warning, setWarning] = useState<string | undefined>();
   const [vehicleClass, setVehicleClass] = useState<VehicleClass>('ALL');
   const [extrasByRide, setExtrasByRide] = useState<Record<string, string[]>>({});
+  // Sample rides priced by the server for this user; a counsellor never uses the browser's net sample list.
+  const [sample, setSample] = useState<Transfer[] | undefined>();
+  const { canViewCost } = useBuilderSettings();
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -60,6 +64,7 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
     setSource('loading');
     setWarning(undefined);
     setVehicleClass('ALL');
+    setSample(undefined);
 
     fetch('/api/search-transfers', {
       method: 'POST',
@@ -83,6 +88,7 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
         if (r.warning) console.error("[supplier-search]", r.warning);
         setWarning(r.source === 'live' ? undefined : r.warning);
         setAlternatives(r.alternatives);
+        setSample(r.sample);
       })
       .catch((e) => {
         if (myReq !== requestId.current) return;
@@ -100,7 +106,7 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
 
   // No live ride on this route: offer every class at a sample price, clearly marked.
   const live = alternatives.length > 0;
-  const options = live ? alternatives : sampleTransferOptions(kind, fromName, toName);
+  const options = live ? alternatives : sample ?? (canViewCost ? sampleTransferOptions(kind, fromName, toName) : []);
   const shown = vehicleClass === 'ALL' ? options : options.filter((t) => t.vehicle === vehicleClass);
   const toggleExtra = (rideId: string, name: string) => setExtrasByRide((prev) => {
     const now = prev[rideId] ?? [];

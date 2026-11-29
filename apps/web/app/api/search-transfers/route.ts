@@ -12,7 +12,9 @@ import { searchTransfers, isLive as hotelbedsIsLive, type HotelbedsTransfer } fr
 import type { Transfer, TransferVehicle } from '@/lib/itinerary/types';
 import { airportPlace } from '@/lib/airport-coords';
 import { quoteLeamigoLeg, hotelPoint, cityPoint, pickDefault, leamigoIsLive } from '@/lib/transfers/leamigo';
-import { cityInfo } from '@/lib/itinerary/mock-inventory';
+import { cityInfo, sampleTransferOptions } from '@/lib/itinerary/mock-inventory';
+import { scaleTransfer, upBy } from '@/lib/itinerary/sell-view';
+import { counsellorSellPcts } from '@/lib/search/sell-markups';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,10 +42,12 @@ interface Body {
 
 // `failed`: nothing came back because a supplier errored or none is connected, so the screen says
 // "couldn't load" instead of "no rides on this route".
-const respond = (all: Transfer[], live: boolean, warnings: Array<string | undefined>, failed = false) => NextResponse.json({
+// `sample`: with no ride, the sample classes to plan with. `view` prices them all for this user.
+const respond = (view: (t: Transfer) => Transfer, sample: Transfer[], all: Transfer[], live: boolean, warnings: Array<string | undefined>, failed = false) => NextResponse.json({
   ok: true,
-  transfer: pickDefault(all),
-  alternatives: all,
+  transfer: pickDefault(all.map(view)),
+  alternatives: all.map(view),
+  sample: all.length ? undefined : sample.map(view),
   source: live ? 'live' : 'mock',
   failed: all.length === 0 && (failed || (!hotelbedsIsLive('transfers') && !leamigoIsLive())),
   warning: warnings.filter(Boolean).join(' ') || (!hotelbedsIsLive('transfers') && !leamigoIsLive() ? 'Live transfer prices aren\u2019t connected.' : undefined),
@@ -51,7 +55,8 @@ const respond = (all: Transfer[], live: boolean, warnings: Array<string | undefi
 
 export async function POST(req: Request) {
   // The proxy only checks that a cookie exists; this re-checks the user (removed staff, suspended agency).
-  if (!(await getActor())) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
+  const actor = await getActor();
+  if (!actor) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
   let input: Body;
   try { input = await req.json(); } catch { return NextResponse.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 }); }
   const interCity = input?.kind === 'inter-city';
@@ -63,15 +68,20 @@ export async function POST(req: Request) {
   const pax = (input.adults || 1) + (input.children ?? 0);
   const ret = /^\d{4}-\d{2}-\d{2}$/.test(input.returnDate ?? '') && /^\d{2}:\d{2}$/.test(input.returnTime ?? '')
     ? { returnDate: input.returnDate, returnTime: input.returnTime } : {};
+  // Counsellors get customer-level prices only (lib/itinerary/sell-view).
+  const pcts = await counsellorSellPcts(actor);
+  const view = pcts ? (t: Transfer) => scaleTransfer(t, upBy(pcts.TRANSFER)) : (t: Transfer) => t;
 
   if (interCity) {
+    const fromName = `${cityInfo(input.fromCityCode!).name} (City)`, toName = `${cityInfo(input.cityCode!).name} (City)`;
+    const sample = sampleTransferOptions('inter-city', fromName, toName);
     const [from, to] = await Promise.all([cityPoint(input.fromCityCode), cityPoint(input.cityCode)]);
-    if (!from || !to) return respond([], false, []);
+    if (!from || !to) return respond(view, sample, [], false, []);
     const res = await quoteLeamigoLeg({
-      kind: 'inter-city', from, to, fromName: `${cityInfo(input.fromCityCode!).name} (City)`, toName: `${cityInfo(input.cityCode!).name} (City)`,
+      kind: 'inter-city', from, to, fromName, toName,
       pickupDate: input.pickupDate, pickupTime: input.pickupTime, passengers: pax, timeoutMs: LEAMIGO_TIMEOUT_MS, ...ret,
     });
-    return respond([...res.transfers].sort((a, b) => a.pricePaise - b.pricePaise), res.live, [res.warning], !!res.failed);
+    return respond(view, sample, [...res.transfers].sort((a, b) => a.pricePaise - b.pricePaise), res.live, [res.warning], !!res.failed);
   }
 
   const hotelName = input.hotel?.name || `${input.cityCode ? cityInfo(input.cityCode).name : 'City'} centre`;
@@ -109,7 +119,7 @@ export async function POST(req: Request) {
   const all = parts.flatMap((p) => p.transfers).sort((a, b) => a.pricePaise - b.pricePaise);
   // Failed when every search that ran errored. A search that answered "no rides" is not a failure.
   const ran = parts.filter((p) => p.live || 'failed' in p && p.failed);
-  return respond(all, parts.some((p) => p.live), parts.map((p) => p.warning), ran.length > 0 && ran.every((p) => 'failed' in p && p.failed));
+  return respond(view, sampleTransferOptions(input.kind, fromName, toName), all, parts.some((p) => p.live), parts.map((p) => p.warning), ran.length > 0 && ran.every((p) => 'failed' in p && p.failed));
 }
 
 function hbToApp(t: HotelbedsTransfer, kind: Transfer['kind'], fromName: string, toName: string): Transfer {

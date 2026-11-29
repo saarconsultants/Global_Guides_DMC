@@ -5,19 +5,24 @@
 import { NextResponse } from 'next/server';
 import { getActor } from '@/lib/auth/ctx';
 import { activityAvailability, inrRatesFor, isLive } from '@gg/leamigo';
+import { upBy } from '@/lib/itinerary/sell-view';
+import { counsellorSellPcts } from '@/lib/search/sell-markups';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   // The proxy only checks that a cookie exists; this re-checks the user (removed staff, suspended agency).
-  if (!(await getActor())) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
+  const actor = await getActor();
+  if (!actor) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
   const b = await req.json().catch(() => null);
   const activityId = Number(b?.activityId), optionId = Number(b?.optionId), quantity = Math.max(1, Number(b?.quantity) || 1);
   if (!activityId || !optionId || !/^\d{4}-\d{2}-\d{2}$/.test(b?.date ?? '')) return NextResponse.json({ ok: false, error: 'Missing activity or date.' }, { status: 400 });
   if (!isLive()) return NextResponse.json({ ok: false, error: 'Live activities are not connected.' });
   try {
-    const [av, fx] = await Promise.all([activityAvailability(activityId, optionId, b.date), inrRatesFor()]);
+    const [av, rates, pcts] = await Promise.all([activityAvailability(activityId, optionId, b.date), inrRatesFor(), counsellorSellPcts(actor)]);
+    // Counsellors get customer-level prices only (lib/itinerary/sell-view): applied per ticket line, like the trip's own prices.
+    const fx = pcts ? (minor: number, cur: string) => { const p = rates(minor, cur); return p === null ? null : upBy(pcts.ACTIVITY)(p); } : rates;
     if (!av.available) return NextResponse.json({ ok: true, available: false, times: [], anyTime: false });
     const times = av.timeslots.map((t) => {
       const tk = t.tickets.find((k) => k.id === String(b.ticketId)) ?? (t.tickets.length === 1 ? t.tickets[0] : undefined);

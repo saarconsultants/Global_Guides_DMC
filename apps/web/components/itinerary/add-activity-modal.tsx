@@ -11,6 +11,7 @@ import { ActivityInfo, ActivityOptions, ListingCheck } from '@/components/activi
 import { ActivityFilterBar, useActivityFilters, LoadMore, useLoadMore } from '@/components/activities/activity-filters';
 import { ExpandableText } from '@/components/common/expandable-text';
 import type { Activity } from '@/lib/itinerary/types';
+import { useBuilderSettings } from './builder-context';
 import { Clock, Search, ArrowLeft, Tag, ChevronRight } from 'lucide-react';
 
 interface Props {
@@ -37,6 +38,7 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
   const [liveActivities, setLiveActivities] = useState<Activity[]>([]);
   const [source, setSource] = useState<Source>('mock');
   const [warning, setWarning] = useState<string | undefined>();
+  const { canViewCost } = useBuilderSettings();
   const [detail, setDetail] = useState<Activity | null>(null);
   const [timing, setTiming] = useState<Activity | null>(null);   // timed Leamigo activity awaiting a start time
   // requestId guards against a stale response from an earlier fetch overwriting
@@ -90,7 +92,8 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
   // The search returns live activities from every supplier, or sample ones
   // when nothing live is available — never a mix. Without a date we can't
   // search, so sample inventory is shown.
-  const merged = date && liveActivities.length ? liveActivities : activitiesForCity(cityCode);
+  // The server's list (sample ones included) is priced for this user; a counsellor never gets the browser's net samples.
+  const merged = date && liveActivities.length ? liveActivities : canViewCost ? activitiesForCity(cityCode) : [];
   const party = paxAdults + paxChildren;
 
   const filters = useActivityFilters(merged);

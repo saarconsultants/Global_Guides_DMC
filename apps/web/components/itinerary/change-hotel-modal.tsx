@@ -10,6 +10,7 @@ import type { Hotel, StarRating, Room } from '@/lib/itinerary/types';
 import { Star, Building2, Search } from 'lucide-react';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 import { CheckPriceButton } from '@/components/hotels/check-price';
+import { useBuilderSettings } from './builder-context';
 
 interface Props {
   open: boolean;
@@ -35,6 +36,9 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
   const [source, setSource] = useState<Source>('mock');
   const [warning, setWarning] = useState<string | undefined>();
   const [checked, setChecked] = useState<Record<string, Hotel>>({});
+  // Sample hotels priced by the server for this user; a counsellor never uses the browser's net sample list.
+  const [sample, setSample] = useState<Hotel[] | undefined>();
+  const { canViewCost } = useBuilderSettings();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'price' | 'stars'>('price');
 
@@ -49,6 +53,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
     const myReq = ++requestId.current;
     setSource('loading');
     setWarning(undefined);
+    setSample(undefined);
     fetch('/api/search-hotels', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -73,6 +78,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
         setSource(r.source);
         if (r.warning) console.error("[supplier-search]", r.warning); setWarning(r.warning);
         setLiveHotels(r.hotels);
+        setSample(r.sample);
       })
       .catch((e) => {
         if (myReq !== requestId.current) return;
@@ -82,7 +88,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
       });
   }, [open, cityCode, checkIn, checkOut, rooms, nationality]);
 
-  const mock = hotelsForCity(cityCode);
+  const mock = sample ?? (canViewCost ? hotelsForCity(cityCode) : []);
   // Live or sample, never both.
   const merged = source === 'live' ? liveHotels.map((h) => checked[h.id] ?? h) : mock;
   const q = query.trim().toLowerCase();

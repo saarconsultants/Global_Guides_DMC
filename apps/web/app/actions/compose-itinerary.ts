@@ -16,6 +16,8 @@ import { enrichTransfers } from '@/lib/itinerary/enrich-transfers';
 import { requireAgency } from '@/lib/auth/ctx';
 import { checkPermission } from '@/lib/auth/permissions';
 import { todayIST } from '@/lib/format';
+import { scaleItinerary } from '@/lib/itinerary/sell-view';
+import { counsellorSellPcts } from '@/lib/search/sell-markups';
 import type { Hotel, IntakeForm, Itinerary } from '@/lib/itinerary/types';
 
 const HOTEL_CHECKIN_HOUR = 14;
@@ -63,7 +65,9 @@ export async function buildTripAction(intake: IntakeForm, opts?: { templateId?: 
       const tpl = await db.itineraryTemplate.findFirst({ where: { id: opts.templateId, published: true }, select: { daysJson: true } });
       applyTemplateNarratives(itinerary, tpl?.daysJson);
     }
-    return { ok: true, itinerary };
+    // Counsellors get customer-level prices only (lib/itinerary/sell-view).
+    const pcts = await counsellorSellPcts(perm.actor);
+    return { ok: true, itinerary: pcts ? scaleItinerary(itinerary, pcts, 'up') : itinerary };
   } catch (e) {
     console.error('[compose] build failed', e);
     return { ok: false, error: 'We couldn\u2019t build this trip just now. Please try again in a minute.' };

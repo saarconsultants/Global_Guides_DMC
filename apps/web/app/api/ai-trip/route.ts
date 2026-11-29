@@ -10,6 +10,8 @@ import { aiEnabled, aiKeyError } from '@/lib/ai/openrouter';
 import { architectTrip, type ArchitectInput } from '@/lib/ai/trip-architect';
 import { requestedCityCodes } from '@/lib/ai/suggest-itinerary';
 import { todayIST } from '@/lib/format';
+import { scaleItinerary } from '@/lib/itinerary/sell-view';
+import { counsellorSellPcts } from '@/lib/search/sell-markups';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -80,6 +82,9 @@ export async function POST(req: Request) {
         const result = await architectTrip(input, (p) => send({ type: 'stage', ...p }), cancel.signal);
         console.info('[ai-trip] built agency=%s user=%s cities=%d ms=%d ai=%s', actor.agencyId, actor.userId, result.itinerary.destinations.length, Date.now() - t0, result.aiUsed);
         const { aiUsed: _ai, ...out } = result;
+        // Counsellors get customer-level prices only (lib/itinerary/sell-view).
+        const pcts = await counsellorSellPcts(actor);
+        if (pcts) out.itinerary = scaleItinerary(out.itinerary, pcts, 'up');
         send({ type: 'done', ...out });
       } catch (e: any) {
         if (cancel.signal.aborted) { console.info('[ai-trip] cancelled agency=%s user=%s ms=%d', actor.agencyId, actor.userId, Date.now() - t0); return; }

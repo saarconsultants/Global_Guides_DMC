@@ -142,8 +142,8 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   }) : null;
   const net = itinerary?.pricePaise ?? 0;
   const sellPaise = net + Number(quote?.markupPaise ?? 0n);
-  // Counsellors never see net cost: every price on this page is shown at the trip's selling level.
-  const sellFactor = !settings.canViewCost ? (net > 0 ? sellPaise / net : 1 + settings.markup.defaultPct / 100) : 1;
+  // Counsellors' lines already arrive at the customer level; only a destination/season rule still moves them.
+  const sellFactor = !settings.canViewCost && net > 0 ? sellPaise / net : 1;
   const money = (paise: number | bigint) => (sellFactor === 1 ? plainMoney(paise) : formatMoney(Math.round(Number(paise) * sellFactor), currency, rate));
 
   // Removing a flight or transfer is instant; offer a short-lived Undo that puts back only that

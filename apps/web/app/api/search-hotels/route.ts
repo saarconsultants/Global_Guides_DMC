@@ -3,8 +3,12 @@
 import { errSummary } from '@/lib/observability';
 import { NextResponse } from 'next/server';
 import { getActor } from '@/lib/auth/ctx';
+import type { Hotel } from '@/lib/itinerary/types';
 import { searchLiveHotels } from '@/lib/hotels/live';
 import { MAX_ROOMS } from '@/lib/hotels/occupancy';
+import { hotelsForCity } from '@/lib/itinerary/mock-inventory';
+import { scaleHotel, upBy } from '@/lib/itinerary/sell-view';
+import { counsellorSellPcts } from '@/lib/search/sell-markups';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,7 +27,8 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function POST(req: Request) {
   // The proxy only checks that a cookie exists; this re-checks the user (removed staff, suspended agency).
-  if (!(await getActor())) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
+  const actor = await getActor();
+  if (!actor) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
   let input: Body;
   try { input = await req.json(); } catch { return NextResponse.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 }); }
   if (typeof input?.cityCode !== 'string' || !ISO.test(input.checkIn ?? '') || !ISO.test(input.checkOut ?? '')
@@ -46,9 +51,14 @@ export async function POST(req: Request) {
       nationality: typeof input.nationality === 'string' ? input.nationality : undefined,
       includeUnpriced: input.includeUnpriced === true,
     });
+    // Counsellors get customer-level prices only (lib/itinerary/sell-view), sample hotels included.
+    const pcts = await counsellorSellPcts(actor);
+    const view = pcts ? (h: Hotel) => scaleHotel(h, upBy(pcts.HOTEL)) : (h: Hotel) => h;
     return NextResponse.json({
       ok: true,
-      hotels: res.hotels,
+      hotels: res.hotels.map(view),
+      // No live rates: the sample hotels to plan with, priced for this user like everything else.
+      sample: res.source === 'live' ? undefined : hotelsForCity(input.cityCode).map(view),
       source: res.source,
       warning: res.warning,
     });

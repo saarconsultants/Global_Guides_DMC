@@ -10,6 +10,8 @@ import { sellMarkups, withMarkup } from '@/lib/search/price-math';
 import type { Hotel } from '@/lib/itinerary/types';
 import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
 import { searchCities } from '@/lib/cities';
+import { downBy } from '@/lib/itinerary/sell-view';
+import { counsellorSellPcts } from '@/lib/search/sell-markups';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -38,8 +40,11 @@ export async function createHotelShareAction(args: {
     travelDate: args.checkIn,
   }).pct;
 
+  // A counsellor's search screen shows customer-level prices (lib/itinerary/sell-view): back to net first.
+  const pcts = await counsellorSellPcts(actor);
+  const net = (paise: number) => (pcts ? downBy(pcts.HOTEL)(paise) : paise);
   const hotels: SharedHotel[] = picked.map((h) => {
-    const perNight = withMarkup(Math.max(0, Number(h.pricePerNightPaise) || 0), markupPct);
+    const perNight = withMarkup(net(Math.max(0, Number(h.pricePerNightPaise) || 0)), markupPct);
     return {
       name: String(h.name).slice(0, 160), stars: Math.min(5, Math.max(0, Number(h.stars) || 0)), address: String(h.address ?? '').slice(0, 240),
       thumb: typeof h.thumb === 'string' && /^https:\/\//.test(h.thumb) ? h.thumb : undefined,
@@ -59,5 +64,6 @@ export async function createHotelShareAction(args: {
   await db.hotelShare.create({
     data: { token, agencyId: actor.agencyId, createdById: actor.userId, cityName: String(args.cityName).slice(0, 80), checkIn: args.checkIn, checkOut: args.checkOut, guests, hotels: JSON.stringify(hotels) },
   });
-  return { ok: true, token, markupPct };
+  // The margin never reaches a counsellor's browser.
+  return { ok: true, token, markupPct: pcts ? 0 : markupPct };
 }

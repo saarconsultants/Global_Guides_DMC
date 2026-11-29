@@ -13,7 +13,8 @@ import { promoSrc } from '@/lib/promos';
 import Link from 'next/link';
 import { RouteCode } from '@/components/ui/pass';
 import { formatDateRange, addDaysIso } from '@/lib/utils';
-import { searchPriceView } from '@/lib/search/sell-markups';
+import { counsellorSellPcts, searchPriceView } from '@/lib/search/sell-markups';
+import { scaleHotel, upBy } from '@/lib/itinerary/sell-view';
 import { PriceViewProvider } from '@/components/search/price-view';
 import { todayIST } from '@/lib/format';
 import type { StarRating } from '@/lib/itinerary/types';
@@ -127,6 +128,9 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
   }
 
   const priceView = await searchPriceView();
+  // Counsellors get customer-level prices only (lib/itinerary/sell-view).
+  const pcts = await counsellorSellPcts();
+  if (pcts) hotels = hotels.map((h) => scaleHotel(h, upBy(pcts.HOTEL)));
   const totalBeforeFilter = hotels.length;
   if (sp.star) {
     if (sp.star === '4plus') hotels = hotels.filter((h) => h.stars >= 4);
