@@ -4,7 +4,7 @@
 // define override rules that apply when a trip's destination and/or travel date
 // match — e.g. "Maldives in Dec–Jan → 22%", "all Europe → 18%".
 //
-// Precedence (most specific wins):
+// Rule precedence (most specific wins; the whole-trip order is at resolveTripMarkup below):
 //   1. A rule constraining BOTH destination and date that matches  (score 3)
 //   2. A rule constraining destination only that matches           (score 2)
 //   3. A rule constraining date only that matches                  (score 1)
@@ -106,4 +106,71 @@ export function resolveTripMarkupPct(defaultPct: number, input: MatchInput): Res
   }
 
   return { pct: defaultPct, reason: 'agency default' };
+}
+
+// ── Whole-trip markup (what saveProposal adds on top of the supplier net) ──────────────────────
+//
+// Precedence (DECISIONS.md "Markup precedence"):
+//   1. A markup % the agent typed for this proposal       -> whole invoice
+//   2. A matching destination/season rule (above)          -> whole invoice (replaces per-product)
+//   3. Per-product overrides (Settings -> Sales)           -> each line at its product's %
+//   4. Agency default markupPct                            -> lines with no product override
+// Pure, integer basis-point math on paise (bigint), so browser preview and server agree exactly.
+
+export type MarkupProduct = 'HOTEL' | 'TRANSFER' | 'ACTIVITY' | 'FLIGHT' | 'VISA';
+const PRODUCTS: MarkupProduct[] = ['HOTEL', 'TRANSFER', 'ACTIVITY', 'FLIGHT', 'VISA'];
+
+/** Agency.markupConfigJson -> per-product %. Unknown keys (e.g. the old INSURANCE) and bad values are dropped. */
+export function parseProductMarkup(json: string | null | undefined): Partial<Record<MarkupProduct, number>> {
+  if (!json) return {};
+  try {
+    const raw = JSON.parse(json);
+    const out: Partial<Record<MarkupProduct, number>> = {};
+    for (const k of PRODUCTS) {
+      const v = raw?.[k];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Supplier-net paise per product line (lib/itinerary/price itineraryPriceBreakdown has these fields). */
+export interface MarkupLines { stays: number; transfers: number; activities: number; flights: number; visa: number }
+
+export interface MarkupConfig {
+  defaultPct: number;
+  productPct: Partial<Record<MarkupProduct, number>>;
+  rules: MarkupRule[];
+}
+
+export interface TripMarkup {
+  markupPaise: bigint;
+  /** Effective % of the whole net, one decimal (what to prefill and store as "this proposal's markup"). */
+  pct: number;
+  basis: 'proposal' | 'rule' | 'product' | 'default';
+  reason: string;
+}
+
+const pctOf = (paise: number | bigint, pct: number) => (BigInt(paise) * BigInt(Math.round(pct * 100))) / 10000n;
+
+export function resolveTripMarkup(cfg: MarkupConfig, trip: { lines: MarkupLines; destinationCodes: string[]; travelDate?: string | Date; overridePct?: number }): TripMarkup {
+  const { lines } = trip;
+  const net = lines.stays + lines.transfers + lines.activities + lines.flights + lines.visa;
+  const whole = (pct: number, basis: TripMarkup['basis'], reason: string): TripMarkup => ({ markupPaise: pctOf(net, pct), pct, basis, reason });
+
+  const o = trip.overridePct;
+  if (typeof o === 'number' && Number.isFinite(o) && o >= 0 && o <= 100) return whole(o, 'proposal', 'set on this proposal');
+
+  const r = resolveTripMarkupPct(cfg.defaultPct, { rules: cfg.rules, destinationCodes: trip.destinationCodes, travelDate: trip.travelDate });
+  if (r.rule) return whole(r.pct, 'rule', r.reason);
+
+  const p = cfg.productPct;
+  if (!PRODUCTS.some((k) => p[k] !== undefined)) return whole(cfg.defaultPct, 'default', 'agency default');
+  const at = (k: MarkupProduct) => p[k] ?? cfg.defaultPct;
+  const markupPaise = pctOf(lines.stays, at('HOTEL')) + pctOf(lines.transfers, at('TRANSFER')) + pctOf(lines.activities, at('ACTIVITY'))
+    + pctOf(lines.flights, at('FLIGHT')) + pctOf(lines.visa, at('VISA'));
+  const pct = net > 0 ? Math.round((Number(markupPaise) / net) * 1000) / 10 : cfg.defaultPct;
+  return { markupPaise, pct, basis: 'product', reason: 'per-product markup' };
 }

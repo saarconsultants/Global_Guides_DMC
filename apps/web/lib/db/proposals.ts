@@ -3,11 +3,14 @@
 import { randomBytes } from 'node:crypto';
 import { db } from './client';
 import { requireAgency } from '@/lib/auth/ctx';
-import { requirePermission } from '@/lib/auth/permissions';
-import { itineraryNetPaise, validateItineraryPrices } from '@/lib/itinerary/price';
+import { can, requirePermission } from '@/lib/auth/permissions';
+import { itineraryPriceBreakdown, validateItineraryPrices } from '@/lib/itinerary/price';
 import { computeAndRecordCommissions } from './commissions';
 import { emitNotification } from './notifications';
-import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
+import { parseMarkupRules, parseProductMarkup, resolveTripMarkup } from '@/lib/markup';
+import { flightsEnabled } from '@/lib/flags';
+import { getDisplayRate } from '@/lib/fx-display';
+import { findCityCodeByName } from '@/lib/cities';
 import type { Itinerary } from '@/lib/itinerary/types';
 
 const PROPOSAL_PREFIX = 'GG';
@@ -31,29 +34,32 @@ export interface SaveProposalArgs {
 
 /**
  * Net (added up here from the trip's lines, never the browser's total), the agent's markup on top,
- * and the customer total. Throws ItineraryPriceError (friendly message) on a negative, fractional or
- * non-numeric line price.
+ * and the customer total. Markup precedence lives in lib/markup.ts resolveTripMarkup. Throws
+ * ItineraryPriceError (friendly message) on a negative, fractional or non-numeric line price.
  */
-async function priceProposal(agencyId: string, it: Itinerary, override?: number) {
+export async function priceProposal(agencyId: string, it: Itinerary, override?: number) {
   validateItineraryPrices(it);
-  const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupRulesJson: true, visaFeePaise: true } });
-  const net = BigInt(itineraryNetPaise(it, { visaFeePaise: agency?.visaFeePaise ?? 0n }));
-  if (Number(net) !== it.pricePaise) console.warn('[priceProposal] browser total differs from the server total', it.id, it.pricePaise, String(net));
-  let markupPct: number;
-  if (typeof override === 'number' && override >= 0 && override <= 100) {
-    markupPct = override;
-  } else {
-    // No per-proposal override: the agency's destination/season rules, then its default.
-    markupPct = resolveTripMarkupPct(agency?.markupPct ?? 15, {
-      rules: parseMarkupRules(agency?.markupRulesJson),
-      destinationCodes: it.destinations.map((d) => d.cityCode),
-      travelDate: it.intake.departureDate,
-    }).pct;
-  }
-  // Integer basis-point math (handles fractional % like 12.5): exact, no float round-trip on money.
-  const total = net + (net * BigInt(Math.round(markupPct * 100))) / 10000n;
+  const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupConfigJson: true, markupRulesJson: true, visaFeePaise: true, currency: true } });
+  const lines = itineraryPriceBreakdown(it, { visaFeePaise: agency?.visaFeePaise ?? 0n });
+  const net = BigInt(lines.total);
+  if (lines.total !== it.pricePaise) console.warn('[priceProposal] browser total differs from the server total', it.id, it.pricePaise, String(net));
+  const m = resolveTripMarkup(
+    { defaultPct: agency?.markupPct ?? 15, productPct: parseProductMarkup(agency?.markupConfigJson), rules: parseMarkupRules(agency?.markupRulesJson) },
+    { lines, destinationCodes: it.destinations.map((d) => d.cityCode), travelDate: it.intake.departureDate, overridePct: override },
+  );
+  const total = net + m.markupPaise;
   const adults = it.intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;
-  return { net, markup: total - net, total, perAdult: BigInt(Math.round(Number(total) / adults)) };
+  return { net, markup: m.markupPaise, total, perAdult: BigInt(Math.round(Number(total) / adults)), currency: agency?.currency || 'INR' };
+}
+
+/** The display currency and INR->currency rate a quote is locked to (DECISIONS.md). */
+async function lockedFx(currency: string): Promise<{ currency: string; fxRate: number | null }> {
+  return { currency, fxRate: currency === 'INR' ? null : await getDisplayRate(currency) };
+}
+
+// Travel insurance is never sold and flights can't be on a trip while Flights is off (DECISIONS.md).
+function tripForSave(it: Itinerary): Itinerary {
+  return { ...it, flights: flightsEnabled() ? it.flights : undefined, insurance: { description: it.insurance?.description ?? '', included: false, pricePaise: 0 } };
 }
 
 const contentOf = (it: Itinerary) => ({
@@ -74,18 +80,21 @@ const contentOf = (it: Itinerary) => ({
  */
 export async function updateProposal(args: SaveProposalArgs & { proposalId: string }): Promise<{ id: string; code: string; shareToken: string }> {
   const actor = await requirePermission('trip.build');
-  const it = args.itinerary;
+  const it = tripForSave(args.itinerary);
   const p = await db.proposal.findFirst({ where: { id: args.proposalId, agencyId: actor.agencyId } });
   if (!p) throw new Error('Proposal not found.');
   if (p.status === 'BOOKED') throw new Error('This trip is already booked, so it can\u2019t be changed here. Use Copy on the Proposals page to quote a new one.');
   if (p.status === 'SUPERSEDED' || p.status === 'DECLINED') throw new Error('This proposal is closed. Use Copy on the Proposals page to start a new one from it.');
-  const price = await priceProposal(actor.agencyId, it, args.markupPct);
+  // Counsellors can't see margin, so they can't set it: the agency's markup rules apply.
+  const price = await priceProposal(actor.agencyId, it, can(actor.role, 'cost.view') ? args.markupPct : undefined);
   const changedPrice = price.total !== p.pricePaise;
   await db.proposal.update({
     where: { id: p.id },
     data: {
       ...contentOf(it),
       netCostPaise: price.net, markupPaise: price.markup, pricePaise: price.total, pricePerAdultPaise: price.perAdult,
+      // Keep the currency and rate locked at first save; older rows get locked now.
+      ...(p.fxRate == null && p.currency === 'INR' ? await lockedFx(price.currency) : {}),
       ...(p.status === 'ACCEPTED' ? { status: 'SENT', acceptedAt: null } : {}),
     },
   });
@@ -116,10 +125,10 @@ function tripName(it: Itinerary): string {
 
 export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string; code: string; shareToken: string }> {
   const actor = await requirePermission('trip.build');
-  const it = args.itinerary;
+  const it = tripForSave(args.itinerary);
 
   // The builder's price is the supplier-net total; the agent's markup goes on top at save.
-  const price = await priceProposal(actor.agencyId, it, args.markupPct);
+  const price = await priceProposal(actor.agencyId, it, can(actor.role, 'cost.view') ? args.markupPct : undefined);
 
   const lead = await db.lead.create({
     data: {
@@ -148,7 +157,7 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
       markupPaise: price.markup,
       pricePaise: price.total,
       pricePerAdultPaise: price.perAdult,
-      currency: it.currency,
+      ...(await lockedFx(price.currency)),
       shareToken: genShareToken(),
       status: 'DRAFT',
     },
@@ -313,13 +322,15 @@ export async function listLeads(filter: LeadListFilter = {}) {
 export function proposalToItinerary(p: Awaited<ReturnType<typeof getProposal>>): Itinerary | null {
   if (!p) return null;
   const travelers = JSON.parse(p.travelers);
+  // The home city is kept on the lead (saveProposal writes Lead.originCity).
+  const origin = (p as { lead?: { originCity?: string | null } | null }).lead?.originCity ?? '';
   return {
     id: p.id,
     createdAt: p.createdAt.toISOString(),
     intake: {
       destinations: (JSON.parse(p.destinations) as any[]).map((d) => ({ cityCode: d.cityCode, cityName: d.cityName, countryCode: d.countryCode ?? '', nights: d.nights })),
-      leavingFromCode: '',
-      leavingFromName: '',
+      leavingFromCode: findCityCodeByName(origin) ?? '',
+      leavingFromName: origin,
       nationality: p.nationality,
       departureDate: p.travelDate.toISOString().slice(0, 10),
       rooms: travelers.rooms,
@@ -328,7 +339,8 @@ export function proposalToItinerary(p: Awaited<ReturnType<typeof getProposal>>):
     destinations: JSON.parse(p.destinations),
     days: JSON.parse(p.days),
     visa: JSON.parse(p.visa),
-    insurance: JSON.parse(p.insurance),
+    // Insurance is not sold: an old trip's insurance line is ignored everywhere (never shown, never charged).
+    insurance: { ...JSON.parse(p.insurance || '{}'), included: false, pricePaise: 0 },
     flights: p.flights ? JSON.parse(p.flights) : undefined,
     pricePaise: Number(p.pricePaise),
     pricePerAdultPaise: Number(p.pricePerAdultPaise),
