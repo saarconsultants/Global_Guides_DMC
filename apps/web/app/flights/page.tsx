@@ -34,6 +34,7 @@ export default async function FlightsPage({ searchParams }: PageProps) {
     cabin: (sp.cabin as any) ?? 'ECONOMY',
     directOnly: sp.directOnly === '1',
   };
+  const travellers = common.adults + common.children + common.infants;
 
   const [results, returnResults] = hasQuery
     ? await Promise.all([
@@ -115,7 +116,7 @@ export default async function FlightsPage({ searchParams }: PageProps) {
               <p className="text-[13px] text-[rgb(var(--text-secondary))] mt-0.5">Live prices couldn&apos;t load. Try again in a minute, or adjust the route or date. Nothing was charged.</p>
             </div>
             <Link
-              href={`/flights?${new URLSearchParams({ from: sp.from ?? '', to: sp.to ?? '', date: sp.date ?? '', adults: sp.adults ?? '1', cabin: sp.cabin ?? 'ECONOMY', ...(sp.directOnly ? { directOnly: sp.directOnly } : {}), ...(sp.rdate ? { rdate: sp.rdate } : {}), ...(sp.returnTo ? { returnTo: sp.returnTo } : {}), ...(sp.leg ? { leg: sp.leg } : {}) }).toString()}` as any}
+              href={`/flights?${new URLSearchParams({ from: sp.from ?? '', to: sp.to ?? '', date: sp.date ?? '', adults: sp.adults ?? '1', ...(sp.children ? { children: sp.children } : {}), ...(sp.infants ? { infants: sp.infants } : {}), cabin: sp.cabin ?? 'ECONOMY', ...(sp.directOnly ? { directOnly: sp.directOnly } : {}), ...(sp.rdate ? { rdate: sp.rdate } : {}), ...(sp.returnTo ? { returnTo: sp.returnTo } : {}), ...(sp.leg ? { leg: sp.leg } : {}) }).toString()}` as any}
               className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-surface text-ink px-4 h-10 text-sm font-bold hover:border-border-strong hover:bg-surface-2 transition-colors shrink-0"
             >
               <RefreshCw className="w-4 h-4" />Try again
@@ -126,7 +127,7 @@ export default async function FlightsPage({ searchParams }: PageProps) {
       {results && !('error' in results) && (
         <div className="space-y-3">
           {isRoundTrip && <h2 className="text-[18px] font-extrabold text-ink inline-flex items-center gap-3">Outbound <RouteCode codes={[sp.from!.toUpperCase(), sp.to!.toUpperCase()]} /><span className="font-mono text-sm font-bold text-[rgb(var(--text-secondary))] tnum">{formatDateShort(sp.date!)}</span></h2>}
-          <FlightResults result={results} returnTo={sp.returnTo} cabin={(sp.cabin as any) ?? 'ECONOMY'} leg={sp.leg} />
+          <FlightResults result={results} returnTo={sp.returnTo} cabin={(sp.cabin as any) ?? 'ECONOMY'} leg={sp.leg} travellers={travellers} />
         </div>
       )}
 
@@ -137,7 +138,7 @@ export default async function FlightsPage({ searchParams }: PageProps) {
         {isRoundTrip && returnResults && !('error' in returnResults) && (
           <div className="space-y-3 pt-2">
             <h2 className="text-[18px] font-extrabold text-ink inline-flex items-center gap-3">Return <RouteCode codes={[sp.to!.toUpperCase(), sp.from!.toUpperCase()]} /><span className="font-mono text-sm font-bold text-[rgb(var(--text-secondary))] tnum">{formatDateShort(sp.rdate!)}</span></h2>
-            <FlightResults result={returnResults} cabin={(sp.cabin as any) ?? 'ECONOMY'} />
+            <FlightResults result={returnResults} cabin={(sp.cabin as any) ?? 'ECONOMY'} travellers={travellers} />
           </div>
         )}
         {multiLegs.length > 1 && multiLegs.map((l, i) => {
@@ -147,7 +148,7 @@ export default async function FlightsPage({ searchParams }: PageProps) {
               <h2 className="text-[18px] font-extrabold text-ink inline-flex items-center gap-3 flex-wrap">Flight {i + 1} <RouteCode codes={[l.from, l.to]} /> <span className="font-mono text-[13px] font-bold text-[rgb(var(--text-secondary))]">{formatDateShort(l.date)}</span></h2>
               {'error' in r
                 ? <div className="rounded-lg bg-surface border border-border-subtle shadow-sm p-4 text-sm text-ink" role="alert"><span className="font-bold">Fares unavailable for this flight.</span> Try again in a minute.</div>
-                : <FlightResults result={r} cabin={(sp.cabin as any) ?? 'ECONOMY'} />}
+                : <FlightResults result={r} cabin={(sp.cabin as any) ?? 'ECONOMY'} travellers={travellers} />}
             </div>
           );
         })}

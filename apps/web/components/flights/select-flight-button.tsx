@@ -10,9 +10,11 @@ import type { FlightLeg, CabinClass } from '@/lib/itinerary/types';
 export const FLIGHT_HANDOFF_KEY = 'gg-pending-flight';
 export type FlightLegKind = 'outbound' | 'return';
 
-export function SelectFlightButton({ offer, returnTo, cabin, leg = 'outbound' }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind }) {
+export function SelectFlightButton({ offer, returnTo, cabin, leg = 'outbound', sample }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; sample?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // Sample fares (local development only) are never added to a trip.
+  if (sample && returnTo) return <Button disabled className="w-full mt-1">Sample fare, cannot be added</Button>;
 
   function pick() {
     const selection: FlightLeg = {
@@ -25,7 +27,7 @@ export function SelectFlightButton({ offer, returnTo, cabin, leg = 'outbound' }:
         departureAt: s.departureAt,
         arrivalAt: s.arrivalAt,
       })),
-      totalPaise: offer.fare.totalPaise,
+      totalPaise: offer.fare.totalPaise,   // the whole party's fare
       cabin,
     };
 

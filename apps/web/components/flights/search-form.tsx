@@ -205,20 +205,10 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
               <Input type="date" value={rdate} min={date} onChange={(e) => { setRdate(e.target.value); setDateError(null); }} />
             </div>
           )}
-          <div>
-            <Label>Adults</Label>
-            <select value={adults} onChange={(e) => setAdults(e.target.value)} className="control">
-              {[1,2,3,4,5,6,7,8,9].map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </div>
-          <div>
-            <Label>Cabin</Label>
-            <select value={cabin} onChange={(e) => setCabin(e.target.value)} className="control">
-              <option value="ECONOMY">Economy</option>
-              <option value="PREMIUM_ECONOMY">Premium Economy</option>
-              <option value="BUSINESS">Business</option>
-              <option value="FIRST">First</option>
-            </select>
+          {/* Children and infants are priced too, so the attach form asks for them like the main search. */}
+          <div className={roundTrip && !returnTo ? '' : 'lg:col-span-2'}>
+            <Label>Travellers &amp; cabin</Label>
+            <div className="relative rounded-md border border-border bg-surface px-3 py-1.5">{passengerPicker}</div>
           </div>
           <Button type="submit" className="gap-2"><Search className="w-4 h-4" />Search</Button>
         </form>

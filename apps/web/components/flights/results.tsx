@@ -7,7 +7,7 @@ import { Plane, Luggage } from 'lucide-react';
 import { SelectFlightButton, type FlightLegKind } from './select-flight-button';
 import type { CabinClass } from '@/lib/itinerary/types';
 
-export async function FlightResults({ result, returnTo, cabin, leg }: { result: FlightSearchResult; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind }) {
+export async function FlightResults({ result, returnTo, cabin, leg, travellers }: { result: FlightSearchResult; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; travellers?: number }) {
   const { fmt } = await getDisplayMoney();
   if (!result.offers.length) {
     return <EmptyState icon={<Plane className="w-5 h-5" />} title="No fares on this route and date" body="Try the day before or after, or switch to a nearby airport." />;
@@ -19,16 +19,20 @@ export async function FlightResults({ result, returnTo, cabin, leg }: { result: 
         {returnTo && <Pill variant="info">Attaching {leg === 'return' ? 'return leg' : 'outbound leg'}</Pill>}
       </div>
       {result.offers.map((offer) => (
-        <OfferPass key={offer.priceId} offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} fmt={fmt} />
+        <OfferPass key={offer.priceId} offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} fmt={fmt} travellers={travellers} sample={result.source !== 'live'} />
       ))}
     </div>
   );
 }
 
-function OfferPass({ offer, returnTo, cabin, leg, fmt }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; fmt: (p: number | bigint) => string }) {
+/** Minutes between two local times at the same airport (a connection), from their wall-clock values. */
+const groundMin = (arrive: string, depart: string) => Math.max(0, Math.round((Date.parse(`${depart.slice(0, 16)}:00Z`) - Date.parse(`${arrive.slice(0, 16)}:00Z`)) / 60000) || 0);
+
+function OfferPass({ offer, returnTo, cabin, leg, fmt, travellers, sample }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; fmt: (p: number | bigint) => string; travellers?: number; sample: boolean }) {
   const first = offer.segments[0]!;
   const last = offer.segments[offer.segments.length - 1]!;
-  const totalDuration = offer.segments.reduce((sum, s) => sum + s.durationMin, 0);
+  // Flying time plus time on the ground between connections (each layover is local to one airport).
+  const totalDuration = offer.segments.reduce((sum, s, i) => sum + s.durationMin + (i ? groundMin(offer.segments[i - 1]!.arrivalAt, s.departureAt) : 0), 0);
   const stops = offer.segments.length - 1;
   return (
     <Pass className="lift">
@@ -59,10 +63,12 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt }: { offer: FlightOffer; r
       </PassMain>
       <Perforation />
       <PassStub>
-        <div className="label">Fare · all-in</div>
+        <div className="label">{travellers && travellers > 1 ? `Total · ${travellers} travellers` : 'Total fare'}</div>
         <div className="money text-[24px] text-ink leading-none">{fmt(offer.fare.totalPaise)}</div>
-        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">taxes included</div>
-        <SelectFlightButton offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} />
+        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">
+          taxes included{offer.fare.perAdultPaise && offer.fare.perAdultPaise !== offer.fare.totalPaise ? <> · {fmt(offer.fare.perAdultPaise)} per adult</> : null}
+        </div>
+        <SelectFlightButton offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} sample={sample} />
       </PassStub>
     </Pass>
   );
