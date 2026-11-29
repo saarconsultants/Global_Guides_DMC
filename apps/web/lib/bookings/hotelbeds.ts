@@ -232,6 +232,7 @@ export interface SupplierHotelBooking {
   checkOut: string;
   netPaise: number;            // what we paid Hotelbeds, INR at booking time
   chargedPaise?: number;       // what the wallet was charged for this stay at booking (refunds start from it)
+  quotedPaise?: number;        // the proposal's price for it; chargedPaise − quotedPaise moved the proposal cost at booking
   reference?: string;          // Hotelbeds booking reference
   hotelPhone?: string;         // voucher, certification 4.2
   rateComments?: string[];     // voucher, certification 4.4 (from the quote when the confirmation omits them)

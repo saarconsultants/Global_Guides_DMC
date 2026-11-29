@@ -58,6 +58,7 @@ export interface SupplierTransferBooking {
   provider: string;
   netPaise: number;
   chargedPaise?: number;       // what the wallet was charged for this item at booking (refunds start from it)
+  quotedPaise?: number;        // the proposal's price for it; chargedPaise − quotedPaise moved the proposal cost at booking
   platformFeePaise?: number;   // activities: Leamigo fee, known only after booking
   reference?: string;
   bookingId?: string;

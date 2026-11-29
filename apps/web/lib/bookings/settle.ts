@@ -156,7 +156,7 @@ export async function changeSupplierItems(
           data: { supplierJson: JSON.stringify(items), status, pnrs: pnrsOf(items), refundedPaise: { increment: total } },
         });
         if (won.count === 0) throw new Stale();
-        if (released) await releaseTrip(tx, booking, opts.userId ?? null);
+        if (released) await releaseTrip(tx, booking, items, opts.userId ?? null);
         return total;
       });
       return { items, booking, status, previousStatus: booking.status, refundedPaise: Number(refunded), released };
@@ -168,9 +168,18 @@ export async function changeSupplierItems(
   throw new Error('Could not record this. Try again.');
 }
 
-/** A fully cancelled booking: the proposal goes back to Accepted (can be booked again) and the lead to follow-up. */
-async function releaseTrip(tx: Prisma.TransactionClient, booking: BookingRow, userId: string | null) {
-  await tx.proposal.updateMany({ where: { id: booking.proposalId, status: 'BOOKED' }, data: { status: 'ACCEPTED' } });
+/** How far this booking moved the proposal's cost at confirm (+ rise, − fall): what releaseTrip undoes. */
+export function costChangeOf(items: SupplierItem[]): number {
+  return items.reduce((s, h) => s + (h.chargedPaise != null && h.quotedPaise != null ? h.chargedPaise - h.quotedPaise : 0), 0);
+}
+
+/**
+ * A fully cancelled booking: the proposal goes back to Accepted (can be booked again) with its cost as
+ * quoted (a re-booking applies the new supplier prices again, never on top of these), and the lead to follow-up.
+ */
+async function releaseTrip(tx: Prisma.TransactionClient, booking: BookingRow, items: SupplierItem[], userId: string | null) {
+  const change = BigInt(costChangeOf(items));
+  await tx.proposal.updateMany({ where: { id: booking.proposalId, status: 'BOOKED' }, data: { status: 'ACCEPTED', ...(change !== 0n ? { netCostPaise: { decrement: change }, markupPaise: { increment: change } } : {}) } });
   if (booking.proposal.leadId) {
     await tx.lead.updateMany({ where: { id: booking.proposal.leadId, status: 'BOOKED' }, data: { status: 'FOLLOWUP' } });
     await tx.leadNote.create({ data: { leadId: booking.proposal.leadId, authorId: userId, kind: 'SYSTEM', body: `Booking ${booking.proposal.code} cancelled. The proposal is back to Accepted and can be booked again.` } });

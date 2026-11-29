@@ -3,7 +3,7 @@
 // Run from apps/web: ../../node_modules/.bin/tsx lib/bookings/settle.check.ts
 import assert from 'node:assert';
 import { db } from '../db/client';
-import { bookingStatusOf, refundRoom, remainderPaise, feesKept, refundBase, pnrsOf, changeSupplierItems, feeChanged } from './settle';
+import { bookingStatusOf, refundRoom, remainderPaise, feesKept, refundBase, pnrsOf, changeSupplierItems, feeChanged, costChangeOf } from './settle';
 import { chargedFor, notChargedLines } from './confirm';
 import type { SupplierItem } from './confirm';
 
@@ -32,14 +32,16 @@ const hb = (status: SupplierItem['status'], netPaise: number, extra: Partial<Sup
   assert.equal(feeChanged(600, 500, 0), null, 'a lower fee goes ahead');
   assert.equal(feeChanged(0, 500, 300)?.feePaise, 500, 'a higher fee stops the cancel');
   assert.equal(chargedFor({ netPaise: 1100, quotedPaise: 1000 }), 1100);
+  assert.equal(costChangeOf([hb('CANCELLED', 1, { chargedPaise: 700, quotedPaise: 600 }), hb('FAILED', 1, { chargedPaise: 250, quotedPaise: 300 }), hb('CANCELLED', 1, { chargedPaise: 0 })]), 50, 'rise and fall net off; rows without a quote count 0');
   assert.deepEqual(notChargedLines({ flights: { segments: [{ fromIATA: 'DEL', toIATA: 'DXB' } as any], totalPaise: 1, cabin: 'ECONOMY' as any, return: { segments: [{ fromIATA: 'DXB', toIATA: 'DEL' } as any], totalPaise: 1, cabin: 'ECONOMY' as any } } as any, visa: [{ country: 'UAE', countryCode: 'AE', description: '', included: true }] }), ['Flight DEL → DXB', 'Return flight DXB → DEL', 'Visa for UAE']);
 
   // Database: parallel refunds of one item pay once; full cancellation returns the rest and releases the trip.
   const tag = `selfcheck${Date.now()}`;
   const agency = await db.agency.create({ data: { name: tag, code: tag.slice(-10).toUpperCase(), slug: tag, walletPaise: 0n } });
   try {
-    const proposal = await db.proposal.create({ data: { code: tag, agencyId: agency.id, name: 'Check trip', travelDate: new Date(), nationality: 'IN', travelers: '{}', destinations: '[]', days: '[]', visa: '[]', insurance: '{}', pricePaise: 0n, pricePerAdultPaise: 0n, shareToken: tag, status: 'BOOKED' } });
-    const items = [hb('CONFIRMED', 600, { reference: 'R1', chargedPaise: 700 }), hb('CONFIRMED', 300, { reference: 'R2', chargedPaise: 300 })];
+    const proposal = await db.proposal.create({ data: { code: tag, agencyId: agency.id, name: 'Check trip', travelDate: new Date(), nationality: 'IN', travelers: '{}', destinations: '[]', days: '[]', visa: '[]', insurance: '{}', pricePaise: 0n, pricePerAdultPaise: 0n, shareToken: tag, status: 'BOOKED', netCostPaise: 1100n, markupPaise: 200n } });
+    // R1 rose 100 at booking (confirm moved netCostPaise 1000 → 1100); a full cancellation undoes that.
+    const items = [hb('CONFIRMED', 600, { reference: 'R1', chargedPaise: 700, quotedPaise: 600 }), hb('CONFIRMED', 300, { reference: 'R2', chargedPaise: 300, quotedPaise: 300 })];
     // Paid 1100: 100 more than the items were charged (e.g. a stored price above the live total).
     const booking = await db.booking.create({ data: { agencyId: agency.id, proposalId: proposal.id, paidPaise: 1100n, status: 'CONFIRMED', supplierJson: JSON.stringify(items) } });
 
@@ -65,7 +67,10 @@ const hb = (status: SupplierItem['status'], netPaise: number, extra: Partial<Sup
     assert.equal(b.status, 'CANCELLED');
     assert.ok(b.refundedPaise <= b.paidPaise);
     assert.equal((await db.agency.findUniqueOrThrow({ where: { id: agency.id } })).walletPaise, 1050n);
-    assert.equal((await db.proposal.findUniqueOrThrow({ where: { id: proposal.id } })).status, 'ACCEPTED');
+    const released = await db.proposal.findUniqueOrThrow({ where: { id: proposal.id } });
+    assert.equal(released.status, 'ACCEPTED');
+    assert.equal(released.netCostPaise, 1000n, 'cost back to the quoted figure, so a re-booking does not add the rise twice');
+    assert.equal(released.markupPaise, 300n);
     assert.equal(await cancel('R2', 0), null, 'a repeat does nothing');
     assert.equal((await db.agency.findUniqueOrThrow({ where: { id: agency.id } })).walletPaise, 1050n);
 

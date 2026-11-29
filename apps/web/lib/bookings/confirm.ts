@@ -137,7 +137,8 @@ export async function confirmProposalBooking(args: {
     const quotes = [...quoteHotels, ...quoteTransfers];
     debit = walletDebitPaise({ it, storedNetPaise: proposal.netCostPaise, visaFeePaise: visaFee, quotes });
     if (debit <= 0n) return { ok: false, code: 'bad_status', error: NO_PRICE };
-    costChange = debit - walletDebitPaise({ it, storedNetPaise: proposal.netCostPaise, visaFeePaise: visaFee, quotes: quotes.map((q) => ({ netPaise: q.quotedPaise, quotedPaise: q.quotedPaise })) });
+    // Sum of each item's change, so a full cancellation can undo exactly this (settle.ts releaseTrip).
+    costChange = BigInt(quotes.reduce((s, q) => s + chargedFor(q) - q.quotedPaise, 0));
   }
   const priorStatus = proposal.status;
 
@@ -145,10 +146,12 @@ export async function confirmProposalBooking(args: {
   const hbQuotes = quoteHotels.filter((h) => h.supplier !== 'UNIFYSTAYS');
   const usQuotes = quoteHotels.filter((h) => h.supplier === 'UNIFYSTAYS');
   const quotesInOrder = [...hbQuotes, ...usQuotes, ...quoteTransfers];
+  // What each item was charged, and the proposal's price for it (test bookings charge nothing).
+  const priced = (q: { netPaise: number; quotedPaise: number }) => (isTest ? { chargedPaise: 0 } : { chargedPaise: chargedFor(q), quotedPaise: q.quotedPaise });
   const placeholders: SupplierItem[] = [
-    ...hbQuotes.map((q) => ({ ...hotelbedsRow(q), status: 'PENDING' as const, error: INTERRUPTED })),
-    ...usQuotes.map((q) => ({ ...unifyRow(q, args.guests!, proposal.code), status: 'PENDING' as const, error: INTERRUPTED })),
-    ...quoteTransfers.map((q) => ({ ...leamigoRow(q), status: 'PENDING' as const, error: INTERRUPTED })),
+    ...hbQuotes.map((q) => ({ ...hotelbedsRow(q), ...priced(q), status: 'PENDING' as const, error: INTERRUPTED })),
+    ...usQuotes.map((q) => ({ ...unifyRow(q, args.guests!, proposal.code), ...priced(q), status: 'PENDING' as const, error: INTERRUPTED })),
+    ...quoteTransfers.map((q) => ({ ...leamigoRow(q), ...priced(q), status: 'PENDING' as const, error: INTERRUPTED })),
   ];
 
   let bookingId: string;
@@ -201,7 +204,7 @@ export async function confirmProposalBooking(args: {
     await notifyPlatform(`Booking interrupted · ${proposal.code}`, `Booking ${proposal.code} (${proposal.name}) for agency ${agencyId} stopped while the suppliers were being called: ${e?.message ?? 'unknown error'}.\nIts items are pending. Check each with the supplier and settle them in Admin › Bookings.`);
     return { ok: true, bookingId, code: proposal.code, status: 'PENDING', hotels: placeholders, isTest, paidPaise: Number(debit), refundedPaise: 0 };
   }
-  results.forEach((r, i) => { r.chargedPaise = isTest ? 0 : chargedFor(quotesInOrder[i]!); });
+  results.forEach((r, i) => Object.assign(r, priced(quotesInOrder[i]!)));
 
   // Every live booking failed → nothing is held at any supplier: undo everything.
   // A pending one (no answer yet) may yet go through, so it never triggers this.

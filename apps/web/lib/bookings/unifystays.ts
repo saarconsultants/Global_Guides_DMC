@@ -93,6 +93,7 @@ export interface SupplierUnifyBooking {
   cityName: string; hotelId: string; hotelName: string; address: string; checkIn: string; checkOut: string;
   netPaise: number;
   chargedPaise?: number;           // what the wallet was charged for this stay at booking (refunds start from it)
+  quotedPaise?: number;            // the proposal's price for it; chargedPaise − quotedPaise moved the proposal cost at booking
   reference?: string;              // Unifystays booking_id (ubk_…): the key for status and cancellation
   idempotencyKey: string;
   unifyStatus?: string;
