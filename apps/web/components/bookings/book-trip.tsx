@@ -7,7 +7,7 @@ import { BookTripModal as Modal } from './book-trip-modal';
 export async function BookTripModal(props: React.ComponentProps<typeof Modal>) {
   const actor = await getActor();
   if (!can(actor?.role, 'booking.create')) {
-    return <span className="text-xs text-[rgb(var(--text-secondary))]" >Ask your owner or ops to book</span>;
+    return <span className="text-xs text-[rgb(var(--text-secondary))]">Ask your agency owner or ops to book.</span>;
   }
   return <Modal {...props} />;
 }

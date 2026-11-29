@@ -9,7 +9,7 @@ import { FilterChip } from '@/components/ui/filter-bar';
 import { requireAgency } from '@/lib/auth/ctx';
 import { can } from '@/lib/auth/permissions';
 import { TEST_BOOKING_LABEL } from '@/lib/flags';
-import { formatDateShort } from '@/lib/utils';
+import { formatDateIST, formatTripDate } from '@/lib/format';
 import { getDisplayMoney } from '@/lib/money-server';
 import { StatCard } from '@/components/ui/stat-card';
 import { Briefcase, FileCheck } from 'lucide-react';
@@ -120,7 +120,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                   </div>
                   {b.isTest && <p className="text-xs font-bold text-amber-900">{TEST_BOOKING_LABEL}</p>}
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[12.5px] tnum">
-                    <span className="text-[rgb(var(--text-secondary))]">Travel <span className="font-mono text-ink">{formatDateShort(b.proposal.travelDate)}</span> · Booked <span className="font-mono">{formatDateShort(b.bookedAt)}</span></span>
+                    <span className="text-[rgb(var(--text-secondary))]">Travel <span className="font-mono text-ink">{formatTripDate(b.proposal.travelDate)}</span> · Booked <span className="font-mono">{formatDateIST(b.bookedAt)}</span></span>
                     {showMoney && <span className="money font-bold text-[13.5px] text-right">{paid(b)}</span>}
                   </div>
                   {b.pnrs && <div className="font-mono text-xs text-[rgb(var(--text-secondary))] break-all">Ref {refsText(b.pnrs)}</div>}
@@ -152,8 +152,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                       <td className="py-3 pr-4 font-mono text-[12.5px] font-bold"><Link href={`/bookings/${b.id}` as any} className="text-crimson-700 hover:underline">{b.proposal.code}</Link></td>
                       <td className="py-3 pr-4">{b.proposal.lead?.customerName ?? '—'}</td>
                       <td className="py-3 pr-4">{b.proposal.name}</td>
-                      <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap">{formatDateShort(b.proposal.travelDate)}</td>
-                      <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap text-[rgb(var(--text-secondary))]">{formatDateShort(b.bookedAt)}</td>
+                      <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap">{formatTripDate(b.proposal.travelDate)}</td>
+                      <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap text-[rgb(var(--text-secondary))]">{formatDateIST(b.bookedAt)}</td>
                       {showMoney && <td className="py-3 pr-4 money text-right">{paid(b)}</td>}
                       <td className="py-3 pr-4"><Pill variant={statusVariant[b.status] ?? 'neutral'}>{statusLabel(b.status)}</Pill>{b.isTest && <span className="block mt-1 text-[11.5px] font-bold text-amber-900">{TEST_BOOKING_LABEL}</span>}</td>
                       <td className="py-3 pr-4 font-mono text-xs text-[rgb(var(--text-secondary))]">{refsText(b.pnrs) ?? '—'}</td>

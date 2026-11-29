@@ -47,10 +47,10 @@ export async function creditCustomerPayment(orderId: string, paymentId: string):
   if (paidSoFar === null) return { credited: false };
   const customerName = cp.proposal.lead?.customerName ?? 'Your customer';
   await emitNotification({
-    agencyId: cp.agencyId, userId: cp.proposal.ownerUserId, kind: 'PROPOSAL_PAID', href: '/statement',
+    agencyId: cp.agencyId, userId: cp.proposal.ownerUserId, kind: 'PROPOSAL_PAID', href: '/proposals',
     title: `${customerName} paid ${formatInr(cp.amountPaise)} for ${cp.proposal.code}`,
-    body: `Paid so far ${formatInr(paidSoFar)} of ${formatInr(cp.proposal.pricePaise)}. Added to your wallet.`,
+    body: `Paid so far ${formatInr(paidSoFar)} of ${formatInr(cp.proposal.pricePaise)}. Added to the agency wallet.`,
   });
-  await notifyStaff({ agencyId: cp.agencyId, userId: cp.proposal.ownerUserId, template: 'proposal_paid', data: { code: cp.proposal.code, customerName, amountPaise: cp.amountPaise, paidSoFarPaise: paidSoFar, totalPaise: cp.proposal.pricePaise, href: '/statement' } });
+  await notifyStaff({ agencyId: cp.agencyId, userId: cp.proposal.ownerUserId, template: 'proposal_paid', data: { code: cp.proposal.code, customerName, amountPaise: cp.amountPaise, paidSoFarPaise: paidSoFar, totalPaise: cp.proposal.pricePaise, href: '/proposals' } });
   return { credited: true };
 }

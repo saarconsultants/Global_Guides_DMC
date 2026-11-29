@@ -75,8 +75,8 @@ const TEMPLATES = {
   proposal_paid: (d: { code: string; customerName: string; amountPaise: number | bigint; paidSoFarPaise: number | bigint; totalPaise: number | bigint; href: string }) => ({
     subject: `${d.customerName} paid ${money(d.amountPaise)} for ${d.code}`,
     heading: 'Customer payment received',
-    lines: [`${d.customerName} paid ${money(d.amountPaise)} online for ${d.code}.`, `Paid so far: ${money(d.paidSoFarPaise)} of ${money(d.totalPaise)}.`, 'The amount has been added to your wallet.'],
-    cta: { label: 'Open statement', href: d.href },
+    lines: [`${d.customerName} paid ${money(d.amountPaise)} online for ${d.code}.`, `Paid so far: ${money(d.paidSoFarPaise)} of ${money(d.totalPaise)}.`, 'The amount has been added to the agency wallet.'],
+    cta: { label: 'Open proposals', href: d.href },
   }),
   wallet_credited: (d: { amountPaise: number | bigint; reference?: string; balancePaise?: number | bigint; href: string }) => ({
     subject: `Wallet credited with ${money(d.amountPaise)}`,
