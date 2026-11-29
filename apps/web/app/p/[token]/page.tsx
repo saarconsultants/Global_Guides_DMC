@@ -15,7 +15,7 @@ import { ProposalPayment } from '@/components/payments/proposal-payment';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { AcceptButton, StickyAcceptBar } from './accept-cta';
 import { allocate, visaDetail, visaTitle, vehicleLabel, stayFreeUntil, customerDayText, hotelOfDay, perHead, isIndicativeHotel, isIndicativeTransfer, isIndicativeActivity, INDICATIVE_LABEL } from '@/lib/itinerary/display';
-import { isCustomerVisit, NotAvailable, textOn, readableBrand } from '../public-page';
+import { isCustomerVisit, textOn, readableBrand } from '../public-page';
 import type { Day, Transfer } from '@/lib/itinerary/types';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,7 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
   const p = await getProposalByToken(token);
-  if (!p) return customerMeta({ title: 'Link not valid', description: '' });
+  if (!p) return customerMeta({ title: 'Page not available', description: '' });
   if (p.agency.status === 'SUSPENDED') return customerMeta({ title: 'Page not available', description: '' });
   // Link previews (WhatsApp etc.) show the trip and the agency: never the price, never the platform.
   let cities: string[] = [];
@@ -44,7 +44,8 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
   const { token } = await params;
   const p = await getProposalByToken(token);
   if (!p) notFound();
-  if (p.agency.status === 'SUSPENDED') return <NotAvailable />;
+  // Suspended agency: the same neutral 404 as an unknown link (app/p/not-found.tsx).
+  if (p.agency.status === 'SUSPENDED') notFound();
   // A revised proposal: the customer's old link opens the latest version.
   if (p.status === 'SUPERSEDED') {
     const latest = await latestVersionToken(p);

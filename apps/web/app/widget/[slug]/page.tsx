@@ -4,7 +4,8 @@ import { db } from '@/lib/db/client';
 import { customerMeta } from '@/lib/customer-meta';
 import { WidgetForm } from './widget-form';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
-import { NotAvailable, readableBrand, textOn } from '@/app/p/public-page';
+import { notFound } from 'next/navigation';
+import { readableBrand, textOn } from '@/app/p/public-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,8 +29,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function WidgetPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const agency = await getAgency(slug);
-  // Unknown or suspended: the same neutral page (a link on an agency's site must not show the platform's 404).
-  if (!agency || agency.status !== 'ACTIVE') return <NotAvailable />;
+  // Unknown or suspended: the same neutral white-label 404 (app/widget/not-found.tsx), never the platform's.
+  if (!agency || agency.status !== 'ACTIVE') notFound();
   const primary = readableBrand(agency.primaryColor, '#0369A1');
 
   const initials = (agency.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');

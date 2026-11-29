@@ -29,6 +29,7 @@ const MATRIX = {
   'settings.tax':        { roles: OWNER,     write: true,  deny: 'Only the agency owner can change tax and terms.' },
   'team.manage':         { roles: OWNER,     write: true,  deny: 'Only the agency owner can manage the team.' },
   'lead.manage':         { roles: ALL,       write: true,  deny: 'You can’t change leads.' },              // scope with leadScope()
+  'lead.view':           { roles: ALL,       write: false, deny: 'You can’t see leads.' },                 // read only (CSV export); scope with leadScope()
   'lead.viewAll':        { roles: OWNER_OPS, write: false, deny: 'You can only see your own leads.' },
   'proposal.viewAll':    { roles: OWNER_OPS, write: false, deny: 'You can only see your own proposals.' },
   'cost.view':           { roles: OWNER_OPS, write: false, deny: 'Net cost and margin are hidden for your role.' },

@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { Pass, PassMain, PassStub, Perforation } from '@/components/ui/pass';
 import { LinkIcon } from 'lucide-react';
 
-export const metadata: Metadata = { title: { absolute: 'Link not valid' }, description: '', applicationName: '', icons: { icon: 'data:,', apple: 'data:,' }, robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { absolute: 'Page not available' }, description: '', applicationName: '', icons: { icon: 'data:,', apple: 'data:,' }, robots: { index: false, follow: false } };
 
 /**
- * Shown to a customer who opens a /p/... link (proposal or hotel options) or a
- * /widget/... link that is unknown, expired or withdrawn. Customer-facing and
+ * Shown (with HTTP 404) to a customer who opens a /p/... link (proposal or hotel options) or a
+ * /widget/... link that is unknown, expired or withdrawn, or whose agency is suspended (DECISIONS: same neutral wording). Customer-facing and
  * white-label: no agent-app links, no platform branding — just what happened
  * and who to ask.
  */
@@ -18,10 +18,9 @@ export default function CustomerLinkNotFound() {
           <span aria-hidden className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-navy-50 text-navy-500 mb-4">
             <LinkIcon className="w-5 h-5" />
           </span>
-          <h1 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] leading-[1.1] text-ink">This link isn't valid</h1>
+          <h1 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] leading-[1.1] text-ink">This page is not available</h1>
           <p className="mt-2 text-[14.5px] leading-relaxed text-[rgb(var(--text-secondary))]">
-            It may have expired, been replaced by a newer version, or been typed incorrectly.
-            Please contact your travel agent and ask them to send you a fresh link.
+            Please contact your travel agent for help, or ask them to send you a fresh link.
           </p>
         </PassMain>
         <Perforation />

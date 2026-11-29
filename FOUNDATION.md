@@ -34,6 +34,7 @@ Server actions: thrown messages are hidden in production, so prefer `checkPermis
 | wallet.view (balance, statement) | yes | yes | no | no |
 | wallet.topup, settings.branding, settings.markup, settings.currency, settings.tax, team.manage | yes | no | no | yes |
 | lead.manage | yes | yes | own (use leadScope) | yes |
+| lead.view (read only, e.g. CSV export) | yes | yes | own (use leadScope) | no |
 | lead.viewAll, proposal.viewAll, cost.view, performance.viewAll | yes | yes | no | no |
 | profile.edit (own name/password) | yes | yes | yes | yes |
 

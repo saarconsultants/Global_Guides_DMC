@@ -13,7 +13,7 @@ import { DEFAULT_TAX_NOTE } from '@/lib/tax';
 import { agencyTaxSettings, quoteValidUntil } from '@/lib/db/proposals';
 import { emitNotification } from '@/lib/db/notifications';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
-import { isCustomerVisit, NotAvailable, textOn, readableBrand } from '../../public-page';
+import { isCustomerVisit, textOn, readableBrand } from '../../public-page';
 import type { SharedHotel } from '@/lib/hotels/share';
 import { INDICATIVE_LABEL } from '@/lib/itinerary/display';
 
@@ -27,7 +27,7 @@ const getShare = cache((token: string) => db.hotelShare.findUnique({
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const share = await getShare((await params).token);
-  if (!share) return customerMeta({ title: 'Link not valid', description: '' });
+  if (!share) return customerMeta({ title: 'Page not available', description: '' });
   if (share.agency.status === 'SUSPENDED') return customerMeta({ title: 'Page not available', description: '' });
   return customerMeta({
     title: `Hotel options for your ${share.cityName} stay from ${share.agency.name}`,
@@ -49,7 +49,8 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
   const { token } = await params;
   const share = await getShare(token);
   if (!share) notFound();
-  if (share.agency.status === 'SUSPENDED') return <NotAvailable />;
+  // Suspended agency: the same neutral 404 as an unknown link (app/p/not-found.tsx).
+  if (share.agency.status === 'SUSPENDED') notFound();
   if (!share.viewedAt && (await isCustomerVisit(share.agencyId))) after(() => recordShareView(token, share.agencyId, share.createdById, share.cityName));
   // Only what the customer needs: never the agent-only sample flag's wording, supplier or net price.
   const hotels = JSON.parse(share.hotels) as SharedHotel[];

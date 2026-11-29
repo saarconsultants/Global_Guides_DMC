@@ -20,7 +20,8 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
   const actor = await requireAgency();
   if (!can(actor.role, 'wallet.view')) {
     return (
-      <div className="shell py-8 lg:py-10">
+      <div className="shell py-8 lg:py-10 space-y-6">
+        <PageHeader title="Wallet & statement" />
         <EmptyState icon={<Wallet className="w-7 h-7" />} title="Wallet is for the owner and ops" body="Only the agency owner and ops can see the wallet and statement. Ask them if you need a figure." />
       </div>
     );

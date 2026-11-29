@@ -38,14 +38,3 @@ export function readableBrand(hex: string | null | undefined, fallback: string):
   return c;
 }
 
-/** Neutral page for a link whose agency is suspended: white-label, no app links, no reason given. */
-export function NotAvailable() {
-  return (
-    <div className="min-h-screen bg-canvas flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-lg bg-surface border border-border-subtle p-6 text-center">
-        <h1 className="text-[22px] font-extrabold tracking-[-0.01em] text-ink">This page is not available</h1>
-        <p className="mt-2 text-[14.5px] leading-relaxed text-[rgb(var(--text-secondary))]">Please contact your travel agent for help.</p>
-      </div>
-    </div>
-  );
-}

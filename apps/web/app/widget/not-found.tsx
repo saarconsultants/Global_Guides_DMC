@@ -2,5 +2,5 @@
 import type { Metadata } from 'next';
 import CustomerLinkNotFound from '../p/not-found';
 
-export const metadata: Metadata = { title: { absolute: 'Link not valid' }, robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { absolute: 'Page not available' }, robots: { index: false, follow: false } };
 export default CustomerLinkNotFound;

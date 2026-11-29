@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 /** The leads list as CSV, with the same filters (and the same counsellor scope) as /leads. */
 export async function GET(req: Request) {
-  const actor = await routePermission('lead.manage');
+  const actor = await routePermission('lead.view');
   if (actor instanceof Response) return actor;
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const { rows } = await listLeads({ ...leadFilter(sp, actor.userId), take: 5000 });

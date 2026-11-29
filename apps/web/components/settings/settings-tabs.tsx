@@ -16,7 +16,7 @@ export type SettingsTab = 'profile' | 'sales' | 'business' | 'team' | 'account';
 export function SettingsTabs({ active, role }: { active: SettingsTab; role: string }) {
   return (
     <nav aria-label="Settings sections" className="flex flex-wrap gap-2 text-[13px]">
-      {TABS.filter((t) => !t.needs || can(role as any, t.needs)).map((t) => (
+      {TABS.filter((t) => !t.needs || can(role as any, t.needs)).map((t) => ({ ...t, label: t.key === 'team' && !can(role as any, 'performance.viewAll') ? 'My performance' : t.label })).map((t) => (
         <Link
           key={t.key}
           href={t.href as any}

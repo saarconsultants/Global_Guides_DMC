@@ -26,10 +26,12 @@ export default async function TeamSettingsPage({ searchParams }: { searchParams:
   // seesInvites: invite links are a way in, so only people who manage the team ever receive them.
   const seesInvites = can(actor.role, 'team.manage');
   const isOwner = !denyReason(actor, 'team.manage');   // false while a platform admin views as the agency (look-only)
+  // Counsellors see only their own performance here, never colleagues' emails, roles or logins (DECISIONS role matrix).
+  const seesTeam = can(actor.role, 'performance.viewAll');
   const now = new Date();
   const [agency, users, invites, sp] = await Promise.all([
     db.agency.findUnique({ where: { id: actor.agencyId }, select: { code: true } }),
-    db.user.findMany({ where: { agencyId: actor.agencyId }, orderBy: { createdAt: 'asc' }, select: { id: true, email: true, name: true, role: true, lastLoginAt: true, createdAt: true } }),
+    seesTeam ? db.user.findMany({ where: { agencyId: actor.agencyId }, orderBy: { createdAt: 'asc' }, select: { id: true, email: true, name: true, role: true, lastLoginAt: true, createdAt: true } }) : Promise.resolve([]),
     seesInvites ? db.invite.findMany({ where: { agencyId: actor.agencyId, acceptedAt: null }, orderBy: { createdAt: 'desc' } }) : Promise.resolve([]),
     searchParams,
   ]);
@@ -38,16 +40,16 @@ export default async function TeamSettingsPage({ searchParams }: { searchParams:
     <div className={SETTINGS_CONTAINER}>
       <PageHeader
         title="Settings"
-        description={seesInvites ? 'Agency profile, white-label branding, markup, tax and team. These affect what your customers see on every share link.' : 'Your team and your own account.'}
+        description={seesInvites ? 'Agency profile, white-label branding, markup, tax and team. These affect what your customers see on every share link.' : seesTeam ? 'Your team and your own account.' : 'Your performance and your own account.'}
         actions={<span className="text-xs text-[rgb(var(--text-secondary))]">Agency ID · <span className="font-mono">{agency?.code ?? "—"}</span></span>}
       />
       <SettingsTabs active="team" role={actor.role} />
-      <div>
+      {seesTeam && <div>
         <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em]">Team</h2>
         <p className="text-[14px] text-[rgb(var(--text-secondary))] mt-1 max-w-2xl">{seesInvites ? 'Invite counsellors and ops staff. We email each person a private link; they confirm their email with a code before joining.' : 'Who is on your agency team.'}</p>
-      </div>
+      </div>}
 
-      {actor.impersonating ? <SettingsNotice lookOnly /> : !isOwner && <SettingsNotice>Only the agency owner can manage the team. You can still see who&apos;s on the team.</SettingsNotice>}
+      {actor.impersonating ? <SettingsNotice lookOnly /> : !isOwner && seesTeam && <SettingsNotice>Only the agency owner can manage the team. You can still see who&apos;s on the team.</SettingsNotice>}
 
       {isOwner && (
         <Card>
@@ -131,7 +133,7 @@ export default async function TeamSettingsPage({ searchParams }: { searchParams:
       </section>
       )}
 
-      <section>
+      {seesTeam && <section>
         <h3 className="text-[16px] font-extrabold text-ink mb-3">Members ({users.length})</h3>
         <Card><CardContent className="pt-2">
           {/* Phones: one card per member. */}
@@ -168,7 +170,7 @@ export default async function TeamSettingsPage({ searchParams }: { searchParams:
             </table>
           </div>
         </CardContent></Card>
-      </section>
+      </section>}
 
       <TeamPerformance agencyId={actor.agencyId} viewerId={actor.userId} all={can(actor.role, 'performance.viewAll')} windowKey={sp.d} />
     </div>
