@@ -198,7 +198,7 @@ export async function renderFlyerPdf(t: ItineraryTemplate, agency: Agency, origi
 export async function getOrIssueInvoice(actor: ActorContext & { agencyId: string }, proposalId: string): Promise<Invoice> {
   const p = await db.proposal.findFirst({
     where: { id: proposalId, agencyId: actor.agencyId, ...proposalScope(actor) },
-    include: { lead: true, bookings: { orderBy: { bookedAt: 'desc' }, select: { id: true, status: true } } },
+    include: { lead: true, bookings: { orderBy: { bookedAt: 'desc' }, select: { id: true, status: true, isTest: true } } },
   });
   if (!p) throw new PdfError('Proposal not found.', 404);
   const existing = await db.invoice.findFirst({ where: { proposalId: p.id, agencyId: actor.agencyId }, orderBy: { issuedAt: 'asc' } });
@@ -209,6 +209,9 @@ export async function getOrIssueInvoice(actor: ActorContext & { agencyId: string
   if (p.status !== 'ACCEPTED' && p.status !== 'BOOKED') throw new PdfError('A tax invoice can be issued once the customer has accepted the trip.', 409);
   if (actor.impersonating) throw new PdfError(LOOK_ONLY, 403);
   const booking = p.bookings.find((b) => b.status !== 'CANCELLED') ?? null;
+  // Same rule as the Bookings screen: only a live, real booking gets a tax invoice (and uses up an invoice number).
+  if (!booking) throw new PdfError('A tax invoice can be issued once the trip is booked.', 409);
+  if (booking.isTest) throw new PdfError('Test bookings don\u2019t get tax invoices.', 409);
 
   const issued = await db.$transaction(async (tx) => {
     // One invoice per proposal, even when two people click at once.

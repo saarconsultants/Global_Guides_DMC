@@ -98,7 +98,7 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <Label required>Title</Label>
-                <Input name="title" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="e.g. Best of Italy 9N" />
+                <Input name="title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={80} placeholder="e.g. Best of Italy 9N" />
               </div>
               <div>
                 <Label>Code</Label>

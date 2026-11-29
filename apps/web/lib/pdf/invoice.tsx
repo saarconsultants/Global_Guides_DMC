@@ -41,7 +41,7 @@ export function buildInvoicePdf(snap: InvoiceSnapshot, logoUrl?: string | null) 
   const s = StyleSheet.create({
     page: { padding: 40, paddingBottom: 56, fontFamily: 'Helvetica', fontSize: 9.5, color: '#0F172A' },
     head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: `2 solid ${ink}`, paddingBottom: 12 },
-    logo: { height: 30, maxWidth: 150, objectFit: 'contain', marginBottom: 6 },
+    logo: { height: 30, maxWidth: 150, objectFit: 'contain', objectPosition: 'left', alignSelf: 'flex-start', marginBottom: 6 },
     seller: { flex: 1, marginRight: 16 },
     name: { fontSize: 13, fontFamily: 'Helvetica-Bold', color: ink },
     line: { fontSize: 8.5, color: '#475569', marginTop: 2, lineHeight: 1.4 },

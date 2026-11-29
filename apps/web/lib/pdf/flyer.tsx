@@ -32,6 +32,9 @@ export interface FlyerInput {
 
 const MAX_CITIES = 8;   // keeps the flyer on one page
 const MAX_DAYS = { withPhoto: 5, noPhoto: 11 };
+const MAX_BLURB = 280;  // printed length; the admin form caps it too
+/** A long title or blurb, or many cities, leaves less room for the day plan on the one page. */
+const crowded = (t: { title: string; blurb: string; destinations: unknown[] }) => t.blurb.length > 200 || t.title.length > 60 || t.destinations.length > 6;
 
 const styles = (primary: string, accent: string) => {
   const onBand = onColor(primary);
@@ -80,11 +83,13 @@ export function FlyerPdf({ agency, template, pricePaise, currency = 'INR', rate 
   const primary = agency.primaryColor || '#630909';
   const accent = agency.accentColor || '#FFBA06';
   const s = styles(primary, accent);
-  const cities = template.destinations.slice(0, MAX_CITIES);
+  const tight = crowded(template);
+  const cities = template.destinations.slice(0, tight ? 6 : MAX_CITIES);
   const more = template.destinations.length - cities.length;
   const phone = agency.supportPhone?.replace(/[^\d+]/g, '') ?? '';
   const cta = phone.replace(/\D/g, '').length >= 8 ? `https://wa.me/${phone.replace(/\D/g, '')}` : agency.supportEmail ? `mailto:${agency.supportEmail}?subject=${encodeURIComponent(template.title)}` : null;
-  const maxDays = hero ? MAX_DAYS.withPhoto : MAX_DAYS.noPhoto;
+  const maxDays = tight ? (hero ? 0 : 5) : hero ? MAX_DAYS.withPhoto : MAX_DAYS.noPhoto;
+  const blurb = template.blurb.length > MAX_BLURB ? `${template.blurb.slice(0, MAX_BLURB - 1).trimEnd()}…` : template.blurb;
   const shownDays = days.slice(0, maxDays);
   const category = template.category.charAt(0) + template.category.slice(1).toLowerCase();
 
@@ -96,7 +101,7 @@ export function FlyerPdf({ agency, template, pricePaise, currency = 'INR', rate 
             ? <View style={s.logoPlate}><Image src={agency.logoUrl!} style={s.logo} /></View>
             : <Text style={s.wordmark}>{agency.name}</Text>}
           <Text style={s.eyebrow}>Curated trip</Text>
-          <Text style={s.title}>{pdfText(template.title)}</Text>
+          <Text style={template.title.length > 60 ? [s.title, { fontSize: 23 }] : s.title}>{pdfText(template.title)}</Text>
           {agency.tagline ? <Text style={s.italic}>{agency.tagline}</Text> : null}
           <View style={s.tagsRow}>
             <Text style={s.tag}>{regionLabel(template.region)}</Text>
@@ -104,11 +109,11 @@ export function FlyerPdf({ agency, template, pricePaise, currency = 'INR', rate 
             <Text style={s.tag}>{template.totalNights} night{template.totalNights !== 1 ? 's' : ''}</Text>
           </View>
         </View>
-        {hero ? <Image src={hero} style={s.photo} /> : null}
+        {hero ? <Image src={hero} style={tight ? [s.photo, { height: 140 }] : s.photo} /> : null}
 
         <View style={s.body}>
           <Text style={s.sectionLabel}>Why this trip</Text>
-          <Text style={s.blurb}>{pdfText(template.blurb)}</Text>
+          <Text style={s.blurb}>{pdfText(blurb)}</Text>
 
           <Text style={s.sectionLabel}>Where you&apos;ll go</Text>
           <View style={s.citiesRow}>

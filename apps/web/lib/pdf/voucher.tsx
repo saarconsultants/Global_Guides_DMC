@@ -120,16 +120,56 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, customerName, pnrs
   const trackedHotels = new Set(items.filter((x) => x.supplier !== 'LEAMIGO').map((x) => (x as SupplierHotelBooking).hotelId));
   const trackedKeys = new Set(items.filter((x): x is SupplierTransferBooking => x.supplier === 'LEAMIGO').map((x) => x.key));
   const deadKeys = new Set(items.filter((x): x is SupplierTransferBooking => x.supplier === 'LEAMIGO' && x.status !== 'CONFIRMED').map((x) => x.key));
+  const dayLine = (d: (typeof it.days)[number]) => {
+    const acts = (['morning', 'afternoon', 'evening'] as const).filter((sl) => d[sl] && !deadKeys.has(`${d.dayNo}:${sl}`)).map((sl) => d[sl]!.name);
+    return (
+      <Text key={d.dayNo} style={{ fontSize: 9.5, marginBottom: 2.5 }}>
+        <Text style={s.bold}>Day {d.dayNo}</Text> · {fmtDate(d.date)} - {d.type === 'arrival' ? `Arrive ${d.cityName}` : d.type === 'departure' ? `Depart ${d.cityName}` : d.cityName}
+        {acts.length ? ` · ${pdfText(acts.join(' · '))}` : ''}
+      </Text>
+    );
+  };
   const agencyStays = it.destinations.filter((d) => d.stay && !trackedHotels.has(d.stay.hotel.id));
   const agencyTransfers = it.days.flatMap((d) => (d.inclusions ?? []).flatMap((inc, i) => (inc.kind === 'transfer' && !trackedKeys.has(`${d.dayNo}:${i}`) ? [{ date: d.date, t: inc.transfer }] : [])));
   const agencyActivities = it.days.flatMap((d) => (['morning', 'afternoon', 'evening'] as const).flatMap((sl) => (d[sl] && !trackedKeys.has(`${d.dayNo}:${sl}`) ? [{ date: d.date, name: d[sl]!.name }] : [])));
   const hasAgencyItems = agencyStays.length + agencyTransfers.length + agencyActivities.length > 0 || !!it.flights;
   const confirmedCount = hb.length + us.length + lm.length;
+  // "Arranged by" cards, each kept whole on one page.
+  const agencyCards = [
+    ...agencyStays.map((d, i) => (
+      <View key={`st${i}`} style={s.card} wrap={false}>
+        <View style={s.row}>
+          <Text style={s.rowMain}>{pdfText(d.stay!.hotel.name)}</Text>
+          <Text style={[s.muted, { flexShrink: 0 }]}>{d.nights} night{d.nights !== 1 ? 's' : ''}</Text>
+        </View>
+        <Text style={s.muted}>Check-in {fmtDate(d.stay!.checkIn)}  ·  Check-out {fmtDate(d.stay!.checkOut)}  ·  {it.intake.rooms.length} room{it.intake.rooms.length !== 1 ? 's' : ''}</Text>
+        <Text style={s.muted}>{[d.stay!.hotel.address, d.stay!.hotel.room.name, d.stay!.hotel.mealPlan].filter(Boolean).map((x) => pdfText(x)).join(' · ')}</Text>
+      </View>
+    )),
+    ...(it.flights ? [
+      <View key="fl" style={s.card} wrap={false}>
+        <Text style={s.bold}>Flights (to be ticketed by {agency.name})</Text>
+        {[...it.flights.segments, ...(it.flights.return?.segments ?? [])].map((seg, i) => (
+          <Text key={i} style={s.muted}>{fmtDate(seg.departureAt)} · {seg.airlineName} {seg.airlineCode} {seg.flightNumber} · {seg.fromIATA} {seg.departureAt.slice(11, 16)} to {seg.toIATA} {seg.arrivalAt.slice(11, 16)}{seg.arrivalAt.slice(0, 10) !== seg.departureAt.slice(0, 10) ? ` (arrives ${fmtDate(seg.arrivalAt)})` : ''}</Text>
+        ))}
+      </View>,
+    ] : []),
+    ...(agencyTransfers.length > 0 || agencyActivities.length > 0 ? [
+      <View key="ta" style={s.card} wrap={false}>
+        {agencyTransfers.map(({ date, t }, i) => (
+          <Text key={`t${i}`} style={s.muted}>{fmtDate(date)} · {pdfText(t.kind === 'rental' ? `Car with driver from ${t.fromName}` : `${t.fromName} to ${t.toName}`)}{t.vehicle ? ` · ${vehicleLabel(t.vehicle)}` : ''}</Text>
+        ))}
+        {agencyActivities.map((a, i) => <Text key={`a${i}`} style={s.muted}>{fmtDate(a.date)} · {pdfText(a.name)}</Text>)}
+      </View>,
+    ] : []),
+  ];
 
+  // A test booking is never shown as confirmed: it is not a real reservation (DECISIONS).
   const badge = cancelled ? 'Booking cancelled'
+    : isTest ? 'Test booking'
     : open.length ? 'Awaiting confirmation'
     : dead.length ? (confirmedCount ? 'Partly confirmed' : 'Not confirmed')
-    : status === 'CONFIRMED' && (confirmedCount || !dead.length) ? 'Booking confirmed'
+    : status === 'CONFIRMED' ? 'Booking confirmed'
     : 'Booking in progress';
   const statusNote = cancelled ? 'This booking has been cancelled. This document is not valid for travel.'
     : open.length ? 'Some services are still waiting for the supplier to confirm. Only services listed under a confirmation heading, with a reference, are confirmed.'
@@ -285,51 +325,26 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, customerName, pnrs
 
           {!cancelled && hasAgencyItems && (
             <View style={s.section}>
-              <Text style={s.sectionLabel} minPresenceAhead={80}>Arranged by {agency.name}</Text>
-              <Text style={[s.note, { marginTop: 0, marginBottom: 6 }]}>
-                This voucher does not confirm these services. {agency.name} confirms them directly{pnrs ? ` (references: ${pdfText(pnrs)})` : ' and will send you the confirmations'}.
-              </Text>
-              {agencyStays.map((d, i) => (
-                <View key={`st${i}`} style={s.card} wrap={false}>
-                  <View style={s.row}>
-                    <Text style={s.rowMain}>{pdfText(d.stay!.hotel.name)}</Text>
-                    <Text style={[s.muted, { flexShrink: 0 }]}>{d.nights} night{d.nights !== 1 ? 's' : ''}</Text>
-                  </View>
-                  <Text style={s.muted}>Check-in {fmtDate(d.stay!.checkIn)}  ·  Check-out {fmtDate(d.stay!.checkOut)}  ·  {it.intake.rooms.length} room{it.intake.rooms.length !== 1 ? 's' : ''}</Text>
-                  <Text style={s.muted}>{[d.stay!.hotel.address, d.stay!.hotel.room.name, d.stay!.hotel.mealPlan].filter(Boolean).map((x) => pdfText(x)).join(' · ')}</Text>
-                </View>
-              ))}
-              {it.flights && (
-                <View style={s.card} wrap={false}>
-                  <Text style={s.bold}>Flights (to be ticketed by {agency.name})</Text>
-                  {[...it.flights.segments, ...(it.flights.return?.segments ?? [])].map((seg, i) => (
-                    <Text key={i} style={s.muted}>{fmtDate(seg.departureAt)} · {seg.airlineName} {seg.airlineCode} {seg.flightNumber} · {seg.fromIATA} {seg.departureAt.slice(11, 16)} to {seg.toIATA} {seg.arrivalAt.slice(11, 16)}{seg.arrivalAt.slice(0, 10) !== seg.departureAt.slice(0, 10) ? ` (arrives ${fmtDate(seg.arrivalAt)})` : ''}</Text>
-                  ))}
-                </View>
-              )}
-              {(agencyTransfers.length > 0 || agencyActivities.length > 0) && (
-                <View style={s.card}>
-                  {agencyTransfers.map(({ date, t }, i) => (
-                    <Text key={`t${i}`} style={s.muted}>{fmtDate(date)} · {pdfText(t.kind === 'rental' ? `Car with driver from ${t.fromName}` : `${t.fromName} to ${t.toName}`)}{t.vehicle ? ` · ${vehicleLabel(t.vehicle)}` : ''}</Text>
-                  ))}
-                  {agencyActivities.map((a, i) => <Text key={`a${i}`} style={s.muted}>{fmtDate(a.date)} · {pdfText(a.name)}</Text>)}
-                </View>
-              )}
+              {/* The heading travels with its first card (minPresenceAhead alone left it orphaned). */}
+              <View wrap={false}>
+                <Text style={s.sectionLabel}>Arranged by {agency.name}</Text>
+                <Text style={[s.note, { marginTop: 0, marginBottom: 6 }]}>
+                  This voucher does not confirm these services. {agency.name} confirms them directly{pnrs ? ` (references: ${pdfText(pnrs)})` : ' and will send you the confirmations'}.
+                </Text>
+                {agencyCards[0]}
+              </View>
+              {agencyCards.slice(1)}
             </View>
           )}
 
           {!cancelled && it.days.length > 0 && (
             <View style={s.section}>
-              <Text style={s.sectionLabel} minPresenceAhead={60}>Day by day</Text>
-              {it.days.map((d) => {
-                const acts = (['morning', 'afternoon', 'evening'] as const).filter((sl) => d[sl] && !deadKeys.has(`${d.dayNo}:${sl}`)).map((sl) => d[sl]!.name);
-                return (
-                  <Text key={d.dayNo} style={{ fontSize: 9.5, marginBottom: 2.5 }}>
-                    <Text style={s.bold}>Day {d.dayNo}</Text> · {fmtDate(d.date)} - {d.type === 'arrival' ? `Arrive ${d.cityName}` : d.type === 'departure' ? `Depart ${d.cityName}` : d.cityName}
-                    {acts.length ? ` · ${pdfText(acts.join(' · '))}` : ''}
-                  </Text>
-                );
-              })}
+              {/* The label keeps its first two days on the same page (minPresenceAhead alone left it orphaned). */}
+              <View wrap={false}>
+                <Text style={s.sectionLabel}>Day by day</Text>
+                {it.days.slice(0, 2).map(dayLine)}
+              </View>
+              {it.days.slice(2).map(dayLine)}
             </View>
           )}
 
@@ -342,7 +357,9 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, customerName, pnrs
 
           {!cancelled && (
             <Text style={s.note}>
-              {open.length || dead.length || status !== 'CONFIRMED'
+              {isTest
+                ? 'This is a test booking. It is not valid for travel.'
+                : open.length || dead.length || status !== 'CONFIRMED'
                 ? `Travel only on the services confirmed above. ${agency.name} will update you on the rest.`
                 : `This voucher confirms the services listed with a reference. Please carry a copy while travelling.`}
             </Text>

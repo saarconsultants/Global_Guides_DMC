@@ -1,7 +1,7 @@
 // GET /api/invoice/[proposalId] → the proposal's GST tax invoice PDF.
 // The first request issues it (next number from the agency's invoice prefix and sequence); every
 // later request returns the same invoice, printed from its stored snapshot. Only for agencies with
-// a GSTIN and a GST rate, and only once the customer has accepted the trip.
+// a GSTIN and a GST rate, and only once the trip is booked (a live booking that is not a TEST one).
 // Signed-in agency staff with access to the proposal (counsellors: their own).
 
 import { db } from '@/lib/db/client';

@@ -21,6 +21,17 @@ const status = async (p: Promise<unknown>) => { try { await p; return 200; } cat
   try {
     const [p1, p2, draft] = [await mk('a'), await mk('b'), await mk('draft')];
     const owner = { role: 'AGENCY_OWNER', userId: 'u-owner', agencyId: agency.id, impersonating: false } as any;
+    const book = (proposalId: string, data: { status?: string; isTest?: boolean } = {}) => db.booking.create({ data: { agencyId: agency.id, proposalId, status: 'CONFIRMED', ...data } });
+
+    // Accepted but not booked, only a cancelled booking, or only a TEST booking: no invoice, no number used.
+    assert.equal(await status(getOrIssueInvoice(owner, p1.id)), 409);
+    const cancelled = await book(p1.id, { status: 'CANCELLED' });
+    assert.equal(await status(getOrIssueInvoice(owner, p1.id)), 409);
+    const test = await book(p1.id, { isTest: true });
+    assert.equal(await status(getOrIssueInvoice(owner, p1.id)), 409);
+    assert.equal((await db.agency.findUniqueOrThrow({ where: { id: agency.id } })).invoiceSeq, 0);
+    await db.booking.deleteMany({ where: { id: { in: [cancelled.id, test.id] } } });
+    await book(p1.id); await book(p2.id); await book(draft.id);
 
     // Three clicks at once: one invoice, one number used.
     const many = await Promise.all([getOrIssueInvoice(owner, p1.id), getOrIssueInvoice(owner, p1.id), getOrIssueInvoice(owner, p1.id)]);
@@ -55,6 +66,7 @@ const status = async (p: Promise<unknown>) => { try { await p; return 200; } cat
   } finally {
     const ps = await db.proposal.findMany({ where: { agencyId: agency.id }, select: { id: true } });
     await db.invoice.deleteMany({ where: { agencyId: agency.id } });
+    await db.booking.deleteMany({ where: { agencyId: agency.id } });
     await db.idempotencyKey.deleteMany({ where: { key: { in: ps.map((p) => `invoice:${p.id}`) } } });
     await db.proposal.deleteMany({ where: { agencyId: agency.id } });
     await db.agency.delete({ where: { id: agency.id } });

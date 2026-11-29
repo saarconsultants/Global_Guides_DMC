@@ -45,7 +45,7 @@ export function VoucherLinks({ proposalId, code, status, isTest, customerEmail, 
           <Mail className="w-3.5 h-3.5" aria-hidden />Email voucher
         </button>
       )}
-      {invoiceOn && (status === 'CONFIRMED' || status === 'PENDING') && (
+      {invoiceOn && !isTest && (status === 'CONFIRMED' || status === 'PENDING') && (
         <a href={`/api/invoice/${proposalId}`} target="_blank" rel="noreferrer" className={LINK} aria-label={`Open tax invoice for ${code} (opens in a new tab)`}>
           <Receipt className="w-3.5 h-3.5" aria-hidden />Tax invoice
         </a>

@@ -268,7 +268,9 @@ export async function saveTemplateRedirectAction(_prev: { error?: string } | nul
   const priceNote = String(formData.get('priceNote') ?? '').trim().slice(0, 120) || DEFAULT_PRICE_NOTE;
 
   if (!title) return { error: 'Enter a title.' };
+  if (title.length > 80) return { error: 'Keep the title to 80 characters, so the flyer fits on one page.' };
   if (!blurb) return { error: 'Enter a one-line pitch.' };
+  if (blurb.length > 280) return { error: 'Keep the pitch to 280 characters, so the flyer fits on one page.' };
   if (!REGIONS.includes(region)) return { error: 'Choose a region.' };
   if (!CATEGORIES.includes(category)) return { error: 'Choose a category.' };
   if (!Number.isInteger(totalNights) || totalNights < 1 || totalNights > 60) return { error: 'Total nights must be a whole number from 1 to 60.' };
