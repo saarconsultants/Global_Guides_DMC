@@ -155,3 +155,8 @@ formatInr(paise): string        // "₹1,14,550" (same as utils formatINR)
 ## Env vars (in both `.env.example`)
 PLATFORM_ALERT_EMAIL, FLIGHTS_ENABLED + NEXT_PUBLIC_FLIGHTS_ENABLED, BOOKINGS_ALLOW_TEST_SUPPLIERS, FX_BUFFER_PCT,
 WALLET_BANK_NAME, WALLET_ACCOUNT_NAME, WALLET_ACCOUNT_NUMBER, WALLET_IFSC, HEALTH_KEY, CRON_SECRET, NEXT_PUBLIC_APP_URL.
+
+## Tax: `@/lib/tax` (pure; browser + server)
+- `computeTax({gstPct, gstBasis, tcsPct}, {sellPaise, netPaise, overseas}) -> {gstPaise, gstBasePaise, tcsPaise, totalPaise}`.
+  Pass the Agency row's fields. TCS only when `overseas` (any destination outside India). 0% = line off.
+- `taxIsOn(settings)`; `DEFAULT_TAX_NOTE` (wording to show when rates are not set; never invent a rate).
