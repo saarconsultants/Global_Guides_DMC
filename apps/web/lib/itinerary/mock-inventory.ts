@@ -45,9 +45,9 @@ export function cityInfo(code: string): CityInfo {
 // ─────────────────────────────────────────── Hotels ───────────────────────────────────────────
 // Three options per city (3★ / 4★ / 5★) so star-rating filter has something to pick from.
 
-const H = (id: string, name: string, stars: StarRating, addr: string, cityCode: string, ppn: number, score: number, refundable = true, mealPlan = 'Room Only'): Hotel => ({
+// Sample hotels carry no guest rating: a made-up score next to a real hotel name would mislead.
+const H = (id: string, name: string, stars: StarRating, addr: string, cityCode: string, ppn: number, _score: number, refundable = true, mealPlan = 'Room Only'): Hotel => ({
   id, name, stars, address: addr, cityCode, pricePerNightPaise: ppn * 100,
-  rating: { score, label: score >= 8.5 ? 'Excellent' : score >= 7.5 ? 'Very Good' : 'Good', reviewCount: 200 + Math.floor(Math.random() * 1800) },
   refundable, mealPlan,
   room: { name: stars === 5 ? 'Deluxe Room With King Bed' : stars === 4 ? 'Family Standard Room With 1 Double Bed' : 'Standard Twin Room', bedConfig: stars === 5 ? '1 King' : stars === 4 ? '1 Double + Bunk' : '2 Twins' },
 });

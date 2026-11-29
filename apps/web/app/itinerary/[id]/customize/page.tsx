@@ -115,7 +115,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   const sellPaise = net + Number(quote?.markupPaise ?? 0n);
   // Counsellors never see net cost: every price on this page is shown at the trip's selling level.
   const sellFactor = !settings.canViewCost ? (net > 0 ? sellPaise / net : 1 + settings.markup.defaultPct / 100) : 1;
-  const money = (paise: number | bigint) => (sellFactor === 1 ? plainMoney(paise) : formatMoney(paise, currency, rate * sellFactor));
+  const money = (paise: number | bigint) => (sellFactor === 1 ? plainMoney(paise) : formatMoney(Math.round(Number(paise) * sellFactor), currency, rate));
 
   // Removing a flight or transfer is instant; offer a short-lived Undo that
   // puts back the trip exactly as it was.
@@ -201,7 +201,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
 
   return (
     <>
-    <CurrencyProvider currency={currency} rate={rate * sellFactor}>
+    <CurrencyProvider currency={currency} rate={rate} scale={sellFactor}>
     <div className="bg-canvas min-h-screen">
       {/* sticky stepper bar */}
       <div className="sticky top-16 z-20 bg-canvas/95 backdrop-blur border-b border-border-subtle">
@@ -398,9 +398,6 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
         </aside>
       </div>
 
-    </div>
-    </CurrencyProvider>
-
       {addHotelDest && addHotelDates && (
         <ChangeHotelModal
           open
@@ -413,6 +410,8 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
           onPick={(h) => { onHotelPicked(addHotelDest.cityCode, addHotelDest.cityName, h, 'hotel'); setAddHotelFor(null); }}
         />
       )}
+    </div>
+    </CurrencyProvider>
 
       <SaveProposalModal
         open={saveOpen}

@@ -43,7 +43,8 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
   const [markupTouched, setMarkupTouched] = useState(false);
   useEffect(() => { if (!markupTouched) setMarkup(String(defaultMarkupPct)); }, [defaultMarkupPct, markupTouched]);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ code: string; shareToken: string } | null>(null);
+  // `updated` is fixed at save time: after a first save the trip has a proposal, so `editing` turns on.
+  const [result, setResult] = useState<{ code: string; shareToken: string; updated: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const markupPct = Math.max(0, Math.min(100, parseFloat(markup) || 0));
@@ -69,7 +70,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
       setBusy(false);
     }
     if (r.ok) {
-      setResult({ code: r.code, shareToken: r.shareToken });
+      setResult({ code: r.code, shareToken: r.shareToken, updated: !!editing });
       toast.success(editing ? `${r.code} updated` : `Proposal saved as ${r.code}`, editing ? 'The customer link is the same and now shows the new version.' : 'Share the link with your customer to track their response.');
     } else {
       setError(r.error);
@@ -100,7 +101,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
   }
 
   return (
-    <Dialog open={open} onClose={reset} title={result ? (editing ? 'Proposal updated' : 'Proposal saved') : editing ? `Save changes to ${editing.code}` : 'Save proposal'} size="md">
+    <Dialog open={open} onClose={reset} title={result ? (result.updated ? 'Proposal updated' : 'Proposal saved') : editing ? `Save changes to ${editing.code}` : 'Save proposal'} size="md">
       {!result ? (
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-[rgb(var(--text-secondary))]">{editing ? 'This updates the saved proposal. The customer link stays the same.' : 'Customer details (optional — you can fill these later from the lead page).'}</p>
@@ -150,7 +151,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
       ) : (
         <div className="space-y-5">
           <div className="rounded-md bg-success-100 text-success-500 px-3 py-2 text-sm inline-flex items-center gap-2">
-            <Check className="w-4 h-4" /> {editing ? 'Updated' : 'Saved as'} <strong className="font-mono">{result.code}</strong>
+            <Check className="w-4 h-4" /> {result.updated ? 'Updated' : 'Saved as'} <strong className="font-mono">{result.code}</strong>
           </div>
 
           <div>

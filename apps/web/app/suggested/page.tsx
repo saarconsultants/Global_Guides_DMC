@@ -42,7 +42,7 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
         <PageHeader
           eyebrow="Hand-curated"
           title="Suggested itineraries"
-          description="Built by the platform team. Click a template — we'll clone it into a draft proposal you can edit and send to your customer."
+          description="Routes built by the platform team. Use a package to start a new trip with its cities and nights, then set the dates and travellers."
           actions={<ButtonLink href="/itinerary/ai" variant="ghost" className="gap-1.5"><Sparkles className="w-4 h-4" />Plan with AI</ButtonLink>}
         />
 
