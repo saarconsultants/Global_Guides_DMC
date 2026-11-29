@@ -46,5 +46,7 @@ export async function POST(req: Request) {
     tolerancePct: PRICE_TOLERANCE_PCT,
     rooms: it.intake.rooms,
     leadName: p.lead?.customerName ?? null,
+    // The arrival flight the agent noted in the builder, else the outbound flight's last leg.
+    arrivalFlightNumber: it.days.find((d) => d.type === 'arrival')?.arrivalDetails?.flightNumber || it.flights?.segments.at(-1)?.flightNumber || null,
   });
 }
