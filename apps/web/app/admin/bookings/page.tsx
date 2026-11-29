@@ -10,7 +10,7 @@ import { db } from '@/lib/db/client';
 import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { formatDateTimeIST, formatInr } from '@/lib/format';
 import { TEST_BOOKING_LABEL } from '@/lib/flags';
-import { itemLabel } from '@/lib/bookings/settle';
+import { itemLabel, stillBooking } from '@/lib/bookings/settle';
 import { settleItemAction } from '@/app/actions/admin-bookings';
 import type { SupplierItem } from '@/lib/bookings/confirm';
 
@@ -69,7 +69,9 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
                       <span className="text-xs font-semibold">{h.status.toLowerCase()} · {formatInr(h.chargedPaise ?? h.netPaise)}{h.cancellation ? ` · refunded ${formatInr(h.cancellation.refundPaise)}` : ''}</span>
                     </div>
                     {h.error && <p className="text-xs text-[rgb(var(--text-secondary))]">{h.error}</p>}
-                    {needsPerson(h) && <SettleItemForm action={settleItemAction.bind(null, b.id, i)} pending={h.status === 'PENDING'} />}
+                    {needsPerson(h) && (stillBooking(h, b.bookedAt)
+                      ? <p className="text-xs font-semibold text-amber-900">Booking in progress: the supplier has not answered yet. Check again in a few minutes.</p>
+                      : <SettleItemForm action={settleItemAction.bind(null, b.id, i)} pending={h.status === 'PENDING'} />)}
                   </li>
                 ))}
               </ul>

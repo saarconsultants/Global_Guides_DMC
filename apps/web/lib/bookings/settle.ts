@@ -19,6 +19,7 @@ import { emitNotification } from '@/lib/db/notifications';
 import { notifyStaff } from '@/lib/email/notify';
 import { formatInr } from '@/lib/format';
 import type { SupplierItem } from './confirm';
+import { INTERRUPTED } from './hotelbeds';
 
 export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED';
 
@@ -32,6 +33,15 @@ export function bookingStatusOf(items: Array<Pick<SupplierItem, 'status'>>): Boo
 /** "123, 456": supplier references of the confirmed items (no supplier names: agents never see them), or null. */
 export function pnrsOf(items: SupplierItem[]): string | null {
   return items.filter((h) => h.status === 'CONFIRMED' && h.reference).map((h) => h.reference).join(', ') || null;
+}
+
+/**
+ * An item the booking request is still waiting on: its placeholder row, saved before the supplier call,
+ * within the request's time limit (confirm route maxDuration 300 s, plus margin). Staff must not settle
+ * it yet: the supplier has rightly not got a booking to report.
+ */
+export function stillBooking(h: SupplierItem, bookedAt: Date, now = Date.now()): boolean {
+  return h.status === 'PENDING' && h.error === INTERRUPTED && now - bookedAt.getTime() < 6 * 60_000;
 }
 
 /** Item name in words, as agents see it. */

@@ -39,6 +39,21 @@ export type ConfirmResult =
   | { ok: true; bookingId: string; code: string; status: 'CONFIRMED' | 'PENDING'; hotels: SupplierItem[]; isTest: boolean; paidPaise: number; refundedPaise: number }
   | { ok: false; error: string; code?: 'not_found' | 'already_booked' | 'bad_status' | 'insufficient_funds' | 'quote' | 'guests' | 'price_change' | 'supplier_failed'; hotels?: SupplierItem[] };
 
+/**
+ * Puts the suppliers' answers (same order as the saved rows) over the rows still waiting on this booking
+ * call, in place. A row staff settled meanwhile in Admin › Bookings keeps their outcome; a different
+ * answer for it comes back as a conflict for Global Guides.
+ */
+export function mergeSupplierResults(items: SupplierItem[], results: SupplierItem[]): { replaced: SupplierItem[]; conflicts: Array<{ was: SupplierItem; now: SupplierItem }> } {
+  const replaced: SupplierItem[] = [], conflicts: Array<{ was: SupplierItem; now: SupplierItem }> = [];
+  results.forEach((res, i) => {
+    const cur = items[i];
+    if (cur?.status === 'PENDING' && cur.error === INTERRUPTED) { items[i] = res; replaced.push(res); }
+    else if (cur && cur.status !== res.status) conflicts.push({ was: cur, now: res });
+  });
+  return { replaced, conflicts };
+}
+
 /** What the wallet is charged for one live item: the supplier's price at booking, above or below the quote (see walletDebitPaise). */
 export const chargedFor = (q: { netPaise: number; quotedPaise: number }) => q.netPaise;
 
@@ -208,37 +223,52 @@ export async function confirmProposalBooking(args: {
 
   // Every live booking failed → nothing is held at any supplier: undo everything.
   // A pending one (no answer yet) may yet go through, so it never triggers this.
+  // Only while nobody has touched the booking: staff may have settled an item in Admin › Bookings during
+  // the supplier wait (and refunded it). Then the guarded save below records the failures instead.
   if (results.every((h) => h.status === 'FAILED')) {
-    await db.$transaction(async (tx) => {
-      await tx.booking.delete({ where: { id: bookingId } });
+    const undone = await db.$transaction(async (tx) => {
+      const del = await tx.booking.deleteMany({ where: { id: bookingId, supplierJson: JSON.stringify(placeholders), refundedPaise: 0n } });
+      if (del.count === 0) return false;
       if (debit > 0n) {
         await tx.agency.update({ where: { id: agencyId }, data: { walletPaise: { increment: debit } } });
         await tx.walletTxn.create({ data: { agencyId, type: 'REFUND', amountPaise: debit, ref: proposal.code, note: 'Supplier booking failed · debit reversed', createdById: userId } });
       }
       await tx.proposal.update({ where: { id: proposalId }, data: { status: priorStatus, ...(costChange !== 0n ? { netCostPaise: { decrement: costChange }, markupPaise: { increment: costChange } } : {}) } });
       if (proposal.leadId) await tx.lead.updateMany({ where: { id: proposal.leadId, status: 'BOOKED' }, data: { status: proposal.lead?.status ?? 'ACCEPTED' } });
+      return true;
     });
-    await notifyPlatform(`Booking failed · ${proposal.code}`, alertText(proposal.code, agencyId, bookingId, isTest, results));
-    return { ok: false, code: 'supplier_failed', error: results.map((h) => `${itemLabel(h)}: ${h.error}`).join(' · '), hotels: results };
+    if (undone) {
+      await notifyPlatform(`Booking failed · ${proposal.code}`, alertText(proposal.code, agencyId, bookingId, isTest, results));
+      return { ok: false, code: 'supplier_failed', error: results.map((h) => `${itemLabel(h)}: ${h.error}`).join(' · '), hotels: results };
+    }
   }
 
-  // Save the outcome; each failed item's charge goes straight back to the wallet.
+  // Save the outcome; each failed item's charge goes straight back to the wallet. A result only replaces
+  // a row still waiting on this call: a row staff already settled keeps their outcome (and refund), and
+  // a disagreement goes to Global Guides to sort out with the supplier.
   let saved: Awaited<ReturnType<typeof changeSupplierItems>>;
+  const conflicts: Array<{ was: SupplierItem; now: SupplierItem }> = [];
   try {
     saved = await changeSupplierItems(bookingId, agencyId, (items) => {
-      items.splice(0, items.length, ...results);
-      return { refunds: items.filter((h) => h.status === 'FAILED').map((h) => ({ item: h, amountPaise: h.chargedPaise ?? h.netPaise, note: `Not booked · ${itemLabel(h)}` })) };
+      const m = mergeSupplierResults(items, results);
+      conflicts.splice(0, conflicts.length, ...m.conflicts);
+      return { refunds: m.replaced.filter((h) => h.status === 'FAILED').map((h) => ({ item: h, amountPaise: h.chargedPaise ?? h.netPaise, note: `Not booked · ${itemLabel(h)}` })) };
     }, { userId });
   } catch (e) {
     // Booked at the supplier but not saved here: the references exist only in this alert.
     await notifyPlatform(`Booking not saved · ${proposal.code}`, `${alertText(proposal.code, agencyId, bookingId, isTest, results)}\n\nSaving the result failed: ${errSummary(e)}`);
     throw e;
   }
+  for (const c of conflicts) {
+    await notifyPlatform(`Booking conflict · ${proposal.code}`, `${c.now.supplier} ${itemLabel(c.now)} on booking ${bookingId} (agency ${agencyId}) was already settled as ${c.was.status} in Admin › Bookings, but the supplier then answered ${c.now.status}${c.now.reference ? ` (ref ${c.now.reference})` : ''}. The settled outcome was kept.${c.now.status === 'CONFIRMED' ? ' The item is booked at the supplier and was refunded: cancel it there, or re-debit the agency.' : ''}`);
+  }
   const items = saved?.items ?? results;
-  const status = saved?.status === 'PENDING' ? 'PENDING' : 'CONFIRMED';
   const refunded = saved?.refundedPaise ?? 0;
 
   await announce({ agencyId, userId, proposal, it, items, isTest, debit, refunded });
+  // Every item ended not booked (some settled by staff during the wait): nothing is held.
+  if (saved?.status === 'CANCELLED') return { ok: false, code: 'supplier_failed', error: items.map((h) => `${itemLabel(h)}: ${h.error ?? h.status}`).join(' · '), hotels: items };
+  const status = saved?.status === 'PENDING' ? 'PENDING' : 'CONFIRMED';
   return { ok: true, bookingId, code: proposal.code, status, hotels: items, isTest, paidPaise: Number(debit), refundedPaise: refunded };
 }
 

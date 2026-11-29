@@ -3,8 +3,9 @@
 // Run from apps/web: ../../node_modules/.bin/tsx lib/bookings/settle.check.ts
 import assert from 'node:assert';
 import { db } from '../db/client';
-import { bookingStatusOf, refundRoom, remainderPaise, feesKept, refundBase, pnrsOf, changeSupplierItems, feeChanged, costChangeOf } from './settle';
-import { chargedFor, notChargedLines } from './confirm';
+import { bookingStatusOf, refundRoom, remainderPaise, feesKept, refundBase, pnrsOf, changeSupplierItems, feeChanged, costChangeOf, stillBooking } from './settle';
+import { chargedFor, notChargedLines, mergeSupplierResults } from './confirm';
+import { INTERRUPTED } from './hotelbeds';
 import type { SupplierItem } from './confirm';
 
 const hb = (status: SupplierItem['status'], netPaise: number, extra: Partial<SupplierItem> = {}): SupplierItem =>
@@ -79,6 +80,27 @@ const hb = (status: SupplierItem['status'], netPaise: number, extra: Partial<Sup
     const tr = await changeSupplierItems(tb.id, agency.id, (fresh) => { const e = fresh[0]!; e.status = 'CANCELLED'; return { refunds: [{ item: e, amountPaise: 500, note: 'check' }] }; });
     assert.equal(tr?.refundedPaise, 0);
     assert.equal((await db.agency.findUniqueOrThrow({ where: { id: agency.id } })).walletPaise, 1050n);
+
+    // Race: staff settle an item "Not booked" while the booking call still waits; the supplier then confirms it.
+    const ph = hb('PENDING', 400, { chargedPaise: 400, error: INTERRUPTED });
+    assert.ok(stillBooking(ph, new Date()), 'a fresh placeholder is still being booked');
+    assert.ok(!stillBooking(ph, new Date(Date.now() - 7 * 60_000)), 'after the request time limit staff may settle it');
+    const rb = await db.booking.create({ data: { agencyId: agency.id, proposalId: proposal.id, paidPaise: 400n, status: 'PENDING', supplierJson: JSON.stringify([ph]) } });
+    await changeSupplierItems(rb.id, agency.id, (fresh) => { const e = fresh[0]!; e.status = 'FAILED'; e.error = 'Not booked'; return { refunds: [{ item: e, amountPaise: refundBase(e), note: 'check' }] }; });
+    assert.equal((await db.agency.findUniqueOrThrow({ where: { id: agency.id } })).walletPaise, 1450n);
+    for (const late of [{ ...ph, status: 'CONFIRMED', reference: 'LATE1', error: undefined }, { ...ph, status: 'FAILED', error: 'No rooms' }] as SupplierItem[]) {
+      let conflicts = 0;
+      await changeSupplierItems(rb.id, agency.id, (fresh) => {
+        const m = mergeSupplierResults(fresh, [late]);
+        conflicts = m.conflicts.length;
+        return { refunds: m.replaced.filter((h) => h.status === 'FAILED').map((h) => ({ item: h, amountPaise: 400, note: 'check' })) };
+      });
+      const after = await db.booking.findUniqueOrThrow({ where: { id: rb.id } });
+      assert.equal(after.status, 'CANCELLED', 'the staff outcome stands');
+      assert.equal(JSON.parse(after.supplierJson!)[0].status, 'FAILED');
+      assert.equal(conflicts, late.status === 'CONFIRMED' ? 1 : 0, 'a late confirmation is reported');
+      assert.equal((await db.agency.findUniqueOrThrow({ where: { id: agency.id } })).walletPaise, 1450n, 'refunded once');
+    }
   } finally {
     for (const b of await db.booking.findMany({ where: { agencyId: agency.id }, select: { id: true } })) await db.idempotencyKey.deleteMany({ where: { key: { startsWith: `refund:${b.id}:` } } });
     await db.walletTxn.deleteMany({ where: { agencyId: agency.id } });

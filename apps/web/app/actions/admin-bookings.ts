@@ -10,7 +10,7 @@ import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { adminAudit } from '@/lib/db/audit';
 import { emitNotification } from '@/lib/db/notifications';
 import { notifyStaff } from '@/lib/email/notify';
-import { changeSupplierItems, refundBase, itemLabel, announceCancellation } from '@/lib/bookings/settle';
+import { changeSupplierItems, refundBase, itemLabel, announceCancellation, stillBooking } from '@/lib/bookings/settle';
 import type { SupplierItem } from '@/lib/bookings/confirm';
 import { leamigoBookingLive } from '@gg/leamigo';
 import { productOf } from '@/lib/bookings/leamigo';
@@ -40,9 +40,12 @@ export async function settleItemAction(bookingId: string, index: number, formDat
   }
 
   let item: SupplierItem | undefined;
-  const r = await changeSupplierItems(bookingId, booking.agencyId, (items) => {
+  let busy = false;
+  const r = await changeSupplierItems(bookingId, booking.agencyId, (items, row) => {
     const e = items[index];
     if (!e) return null;
+    // The booking request is still waiting on the supplier (a stale page can post this too).
+    if (stillBooking(e, row.bookedAt)) { busy = true; return null; }
     item = e;
     if (outcome === 'BOOKED') {
       if (e.status !== 'PENDING') return null;
@@ -59,6 +62,7 @@ export async function settleItemAction(bookingId: string, index: number, formDat
     if (e.status !== 'FAILED' || e.cancellation) return null;
     return { refunds: [{ item: e, amountPaise: refundBase(e), note: `Not booked · ${itemLabel(e)}` }] };
   }, { userId: actor.userId });
+  if (busy) return { ok: false, error: 'This booking is still in progress with the supplier. Check again in a few minutes.' };
   if (!r || !item) return { ok: false, error: 'This item was already updated. Reload the page.' };
 
   await adminAudit(actor, { action: `booking.settle.${outcome.toLowerCase()}`, agencyId: booking.agencyId, amountPaise: BigInt(r.refundedPaise), reason, meta: { bookingId, index, reference: reference || undefined, item: itemLabel(item) } });
