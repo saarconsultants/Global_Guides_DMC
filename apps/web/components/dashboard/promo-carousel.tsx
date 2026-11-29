@@ -5,7 +5,6 @@ import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react
 
 export interface PromoBanner {
   key: string;
-  kicker: string;
   title: string;
   titleAccent?: string;      // italic amber tail
   body: string;
@@ -56,7 +55,14 @@ export function PromoCarousel({ banners }: { banners: PromoBanner[] }) {
       <div className="overflow-hidden rounded-lg shadow-md">
         <div className="flex transition-transform duration-500 ease-drawer" style={{ transform: `translateX(-${idx * 100}%)` }}>
           {banners.map((b, i) => (
-            <div key={b.key} className={`relative w-full shrink-0 min-h-[440px] lg:min-h-[500px] ${b.tint} text-white overflow-hidden`}>
+            <div
+              key={b.key}
+              // Off-screen slides leave the tab order and the accessibility tree (focusing one would also scroll the strip).
+              inert={i !== idx}
+              role="group"
+              aria-roledescription="slide"
+              aria-label={`${i + 1} of ${n}`}
+              className={`relative w-full shrink-0 min-h-[440px] lg:min-h-[500px] ${b.tint} text-white overflow-hidden`}>
               {b.img && (
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -77,7 +83,7 @@ export function PromoCarousel({ banners }: { banners: PromoBanner[] }) {
                 </>
               )}
               <div className="relative flex flex-col justify-start px-8 lg:px-12 pt-12 lg:pt-14 pb-[170px] max-w-2xl">
-                                <h2 className="font-extrabold text-[32px] lg:text-[42px] leading-[1.02] tracking-[-0.02em] [text-wrap:balance]">
+                <h2 className="font-extrabold text-[32px] lg:text-[42px] leading-[1.02] tracking-[-0.02em] [text-wrap:balance]">
                   {b.title}{b.titleAccent && <> <span className="text-amber-300">{b.titleAccent}</span></>}
                 </h2>
                 <p className="mt-3 text-[15px] text-white/82 max-w-xl">{b.body}</p>
@@ -130,6 +136,7 @@ export function PromoCarousel({ banners }: { banners: PromoBanner[] }) {
                 key={b.key}
                 type="button"
                 aria-label={`Go to promotion ${i + 1}`}
+                aria-current={i === idx ? 'true' : undefined}
                 onClick={() => setIdx(i)}
                 className="group/dot hit-area h-6 min-w-6 px-[3px] inline-flex items-center justify-center rounded-full"
               >

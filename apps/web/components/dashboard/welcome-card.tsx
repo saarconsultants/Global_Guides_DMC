@@ -35,7 +35,7 @@ export function WelcomeCard({ firstName, steps }: Props) {
       <div className="flex flex-col lg:flex-row">
         <div className="flex-1 min-w-0 p-5 lg:p-6">
           <h2 className="text-[20px] lg:text-[22px] font-extrabold leading-tight tracking-[-0.02em] text-ink inline-flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-crimson-700 shrink-0" />Hi {firstName}, let&apos;s ship your first quote.
+            <Sparkles className="w-5 h-5 text-crimson-700 shrink-0" />Hi {firstName}, finish setting up
           </h2>
           <ol className="mt-4 divide-y divide-dashed divide-border-subtle">
             {steps.map((s, i) => (

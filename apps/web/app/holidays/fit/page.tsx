@@ -4,11 +4,12 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { getDisplayMoney } from '@/lib/money-server';
 import { Plane, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { cloneAndRedirectAction } from '@/app/actions/clone-template';
+import { SubmitButton } from '@/components/ui/submit-button';
 import { RouteCode } from '@/components/ui/pass';
 
 /** Template destinations are stored as JSON; pull out the city codes for the route chip. */
@@ -44,7 +45,7 @@ export default async function FITPackagesPage() {
         eyebrow="Free Independent Traveller"
         title="FIT packages"
         description="Privately curated trips for individuals, couples, and families. Every quote is built from net hotel and transfer rates with your markup applied — no fixed-date constraints."
-        actions={<ButtonLink href="/itinerary/new" className="gap-1.5"><Sparkles className="w-4 h-4" />New trip</ButtonLink>}
+        actions={<ButtonLink href="/itinerary/new" variant="secondary" className="gap-1.5"><Sparkles className="w-4 h-4" />New trip</ButtonLink>}
       />
 
       {templates.length === 0 ? (
@@ -70,7 +71,7 @@ export default async function FITPackagesPage() {
                 <div className="flex items-center justify-between gap-3 pt-2 border-t border-border-subtle">
                   <span className="text-sm text-[rgb(var(--text-secondary))] min-w-0">From <span className="money text-[16px] text-ink">{fmt(t.startingPricePaise)}</span></span>
                   <form action={cloneAndRedirectAction.bind(null, t.id)} className="shrink-0">
-                    <Button type="submit" size="sm" variant="secondary">Use this package</Button>
+                    <SubmitButton size="sm" variant="secondary" pendingLabel="Building trip…">Use this package</SubmitButton>
                   </form>
                 </div>
               </CardContent>

@@ -1,5 +1,5 @@
 import { db } from '@/lib/db/client';
-import { TEMPLATE_CARD_SELECT } from '@/lib/db/templates';
+import { TEMPLATE_CARD_SELECT, parseTemplateDestinations } from '@/lib/db/templates';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -47,7 +47,7 @@ export default async function MarketingPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {templates.map((t) => {
-              const cities = (() => { try { return (JSON.parse(t.destinations) as any[]).map((d) => d.cityName); } catch { return []; } })();
+              const cities = parseTemplateDestinations(t.destinations).map((d) => d.cityName);
               return (
                 <Card key={t.id} className="lift overflow-hidden">
                   <CardContent className="pt-5">

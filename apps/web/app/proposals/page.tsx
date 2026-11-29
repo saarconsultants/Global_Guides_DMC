@@ -38,7 +38,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title="My proposals"
         description="Proposals you've prepared. Click a row to open it. Customer views update status automatically."
-        actions={<ButtonLink href="/itinerary/new">New trip</ButtonLink>}
+        actions={<ButtonLink href="/itinerary/new" variant="secondary">New trip</ButtonLink>}
       />
 
       <Card>

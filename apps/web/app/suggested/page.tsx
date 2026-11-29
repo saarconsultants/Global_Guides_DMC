@@ -1,12 +1,13 @@
 import { db } from '@/lib/db/client';
-import { TEMPLATE_CARD_SELECT } from '@/lib/db/templates';
+import { TEMPLATE_CARD_SELECT, parseTemplateDestinations } from '@/lib/db/templates';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { getDisplayMoney } from '@/lib/money-server';
 import { cloneAndRedirectAction } from '@/app/actions/clone-template';
+import { SubmitButton } from '@/components/ui/submit-button';
 import { regionSrc } from '@/lib/promos';
 import { Sparkles } from 'lucide-react';
 import { RouteCode } from '@/components/ui/pass';
@@ -70,7 +71,7 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
         ) : (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {templates.map((t) => {
-              const dests = JSON.parse(t.destinations) as any[];
+              const dests = parseTemplateDestinations(t.destinations);
               const codes = dests.map((d) => d.cityCode).filter(Boolean);
               return (
                 <article key={t.id} className="group flex flex-col rounded-lg bg-surface border border-border-subtle shadow-sm overflow-hidden lift">
@@ -101,7 +102,7 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
                       <p className="money text-[19px] text-ink mt-0.5">{fmt(t.startingPricePaise)}</p>
                     </div>
                     <form action={cloneAndRedirectAction.bind(null, t.id)}>
-                      <Button type="submit" size="sm" variant="secondary">Use this package</Button>
+                      <SubmitButton size="sm" variant="secondary" pendingLabel="Building trip…">Use this package</SubmitButton>
                     </form>
                   </div>
                 </article>
