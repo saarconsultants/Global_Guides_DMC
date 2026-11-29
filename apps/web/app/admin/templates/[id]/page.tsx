@@ -1,4 +1,5 @@
 import { db } from '@/lib/db/client';
+import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ui/page-header';
 import { TemplateForm } from '@/components/admin/template-form';
@@ -9,6 +10,7 @@ import { AdminPage } from '@/components/admin/admin-ui';
 export const dynamic = 'force-dynamic';
 
 export default async function EditTemplatePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireSuperAdmin();
   const { id } = await params;
   const t = await db.itineraryTemplate.findUnique({ where: { id } });
   if (!t) notFound();
@@ -27,9 +29,7 @@ export default async function EditTemplatePage({ params }: { params: Promise<{ i
         startingPriceRupees: Math.round(Number(t.startingPricePaise) / 100),
         blurb: t.blurb,
         destinations: t.destinations,
-        daysJson: t.daysJson,
-        visaJson: t.visaJson,
-        insuranceJson: t.insuranceJson,
+        priceNote: t.priceNote,
         published: t.published,
       }} />
     </AdminPage>

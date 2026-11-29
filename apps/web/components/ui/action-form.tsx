@@ -29,7 +29,12 @@ export function ActionForm({ action, success, confirm: confirmMsg, resetOnSucces
         const fd = new FormData(e.currentTarget);
         start(async () => {
           try {
-            await action(fd);
+            const res = await action(fd);
+            // Actions that return { ok: false, error } (thrown messages are hidden in production).
+            if (res && typeof res === 'object' && (res as { ok?: unknown }).ok === false) {
+              toast.error((res as { error?: string }).error || 'Something went wrong. Please try again.');
+              return;
+            }
             if (success) toast.success(success);
             if (resetOnSuccess) ref.current?.reset();
           } catch (err: any) {

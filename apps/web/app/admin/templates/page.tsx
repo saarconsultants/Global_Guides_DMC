@@ -1,4 +1,6 @@
 import { db } from '@/lib/db/client';
+import { requireSuperAdmin } from '@/lib/auth/ctx';
+import { regionLabel } from '@/components/admin/template-options';
 import { TEMPLATE_CARD_SELECT } from '@/lib/db/templates';
 import { Card, CardContent } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -16,6 +18,7 @@ import { ActionForm } from '@/components/ui/action-form';
 export const dynamic = 'force-dynamic';
 
 export default async function AdminTemplatesPage() {
+  await requireSuperAdmin();
   const rows = await db.itineraryTemplate.findMany({ orderBy: { createdAt: 'desc' }, select: TEMPLATE_CARD_SELECT });
   return (
     <AdminPage>
@@ -61,7 +64,7 @@ export default async function AdminTemplatesPage() {
               </ul>
 
               {/* Desktop: table */}
-              <div className="hidden lg:block overflow-x-auto">
+              <div className="hidden lg:block overflow-x-auto" tabIndex={0} role="region" aria-label="Templates table">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left label border-b border-border">
@@ -108,17 +111,19 @@ export default async function AdminTemplatesPage() {
   );
 }
 
-function regionLabel(r: string) {
-  return statusLabel(r).replace(/^Se asia$/, 'South-East Asia').replace(/^Indian sub$/, 'Indian subcontinent');
-}
-
 function PublishToggle({ id, published }: { id: string; published: boolean }) {
   return (
-    <form action={toggleTemplatePublishedAction.bind(null, id)} className="inline">
-      <button type="submit" className="cursor-pointer min-h-6 hit-area" title={published ? 'Click to unpublish' : 'Click to publish'}>
+    <ActionForm
+      action={toggleTemplatePublishedAction.bind(null, id)}
+      confirm={published ? 'Unpublish this template? Agencies will stop seeing it in Suggested.' : 'Publish this template? Every agency will see it in Suggested.'}
+      success={published ? 'Template unpublished' : 'Template published'}
+      className="inline"
+    >
+      <input type="hidden" name="published" value={published ? '' : 'on'} />
+      <button type="submit" className="cursor-pointer min-h-6 hit-area" aria-label={published ? 'Published. Unpublish template' : 'Draft. Publish template'} title={published ? 'Click to unpublish' : 'Click to publish'}>
         <Pill variant={published ? 'success' : 'neutral'}>{statusLabel(published ? 'PUBLISHED' : 'DRAFT')}</Pill>
       </button>
-    </form>
+    </ActionForm>
   );
 }
 

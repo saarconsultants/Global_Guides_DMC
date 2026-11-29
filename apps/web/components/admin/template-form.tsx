@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
@@ -10,7 +10,7 @@ import { CityCombobox } from '@/components/ui/city-combobox';
 import { findCity } from '@/lib/cities';
 import { Sparkles, Eye, Save, Trash2, Plus, MapPin, AlertTriangle, Check } from 'lucide-react';
 import { statusLabel } from '@/lib/labels';
-import { Disclosure } from '@/components/admin/admin-ui';
+import { REGIONS, CATEGORIES, DEFAULT_PRICE_NOTE, regionLabel } from '@/components/admin/template-options';
 
 interface DestRow { cityCode: string; nights: number }
 function parseDestRows(json?: string): DestRow[] {
@@ -24,14 +24,6 @@ function parseDestRows(json?: string): DestRow[] {
   return [{ cityCode: 'PAR', nights: 3 }];
 }
 
-const REGIONS    = ['EUROPE', 'SE_ASIA', 'MIDDLE_EAST', 'INDIAN_SUB', 'OCEANIA', 'AFRICA', 'AMERICAS'];
-const CATEGORIES = ['LEISURE', 'HONEYMOON', 'FAMILY', 'LUXURY', 'ADVENTURE', 'GROUP'];
-const REGION_LABELS: Record<string, string> = {
-  EUROPE: 'Europe', SE_ASIA: 'South-East Asia', MIDDLE_EAST: 'Middle East', INDIAN_SUB: 'Indian subcontinent',
-  OCEANIA: 'Oceania', AFRICA: 'Africa', AMERICAS: 'Americas',
-};
-const regionLabel = (r: string) => REGION_LABELS[r] ?? statusLabel(r);
-
 export interface TemplateFormValues {
   id?: string;
   code?: string;
@@ -43,14 +35,13 @@ export interface TemplateFormValues {
   startingPriceRupees?: number;
   blurb?: string;
   destinations?: string;
-  daysJson?: string;
-  visaJson?: string;
-  insuranceJson?: string;
+  priceNote?: string;
   published?: boolean;
 }
 
 export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
   const isEdit = !!initial.id;
+  const [state, formAction] = useActionState(saveTemplateRedirectAction, null);
   const [title, setTitle]               = useState(initial.title ?? '');
   const [code, setCode]                 = useState(initial.code ?? '');
   const [hero, setHero]                 = useState(initial.hero ?? '');
@@ -62,9 +53,7 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
   const [totalNightsInput, setTotalNights] = useState(String(initial.totalNights ?? ''));
   const [priceRupees, setPriceRupees]   = useState(initial.startingPriceRupees != null ? String(initial.startingPriceRupees) : '');
   const [blurb, setBlurb]               = useState(initial.blurb ?? '');
-  const [daysJson, setDaysJson]         = useState(initial.daysJson ?? '[]');
-  const [visaJson, setVisaJson]         = useState(initial.visaJson ?? '[]');
-  const [insuranceJson, setInsuranceJson] = useState(initial.insuranceJson ?? '{}');
+  const [priceNote, setPriceNote]       = useState(initial.priceNote ?? DEFAULT_PRICE_NOTE);
   const [published, setPublished]       = useState(initial.published ?? true);
   const [destError, setDestError]       = useState<string | null>(null);
 
@@ -95,7 +84,7 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
   }
 
   return (
-    <form action={saveTemplateRedirectAction} onSubmit={validate} className="flex flex-col gap-6 lg:grid lg:grid-cols-[1fr_360px] lg:items-start">
+    <form action={formAction} onSubmit={validate} className="flex flex-col gap-6 lg:grid lg:grid-cols-[1fr_360px] lg:items-start">
       {isEdit && <input type="hidden" name="id" value={initial.id} />}
 
       {/* display:contents on mobile so the preview can be ordered between the cards */}
@@ -143,7 +132,13 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
               </div>
               <div>
                 <Label required>Starting price (₹)</Label>
-                <Input name="startingPriceRupees" type="number" min={1} step={500} value={priceRupees} onChange={(e) => setPriceRupees(e.target.value)} required placeholder="e.g. 85000" className="money" />
+                <Input name="startingPriceRupees" type="number" min={1} step={1} value={priceRupees} onChange={(e) => setPriceRupees(e.target.value)} required placeholder="e.g. 85000" className="money" />
+                <p className="mt-1.5 text-[12.5px] text-[rgb(var(--text-secondary))]">Shown on cards and flyers. The real quote is priced live when an agent uses the template.</p>
+              </div>
+              <div>
+                <Label>Price wording</Label>
+                <Input name="priceNote" value={priceNote} onChange={(e) => setPriceNote(e.target.value)} maxLength={120} placeholder={DEFAULT_PRICE_NOTE} />
+                <p className="mt-1.5 text-[12.5px] text-[rgb(var(--text-secondary))]">Printed after the price on flyers.</p>
               </div>
               <div className="sm:col-span-2">
                 <Label required>One-line pitch</Label>
@@ -174,13 +169,13 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
                   </div>
                   <div className="w-24 flex-shrink-0">
                     {i === 0 && <Label>Nights</Label>}
-                    <Input type="number" min={1} max={30} value={r.nights} onChange={(e) => setRow(i, { nights: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
+                    <Input type="number" min={1} max={30} aria-label={`Nights in destination ${i + 1}`} value={r.nights} onChange={(e) => setRow(i, { nights: Math.max(1, parseInt(e.target.value, 10) || 1) })} />
                   </div>
                   <button
                     type="button"
                     onClick={() => removeRow(i)}
                     disabled={destRows.length === 1}
-                    aria-label="Remove destination"
+                    aria-label={`Remove destination ${i + 1}`}
                     className="h-10 w-10 inline-flex items-center justify-center rounded-md text-danger-500 hover:bg-danger-100 disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -196,25 +191,13 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
               <span className="text-xs text-[rgb(var(--text-tertiary))]">{destNights} nights across {parsedDestinations.length} {parsedDestinations.length === 1 ? 'city' : 'cities'}</span>
             </div>
 
-            {destError && <div className="rounded-md bg-danger-100 text-danger-500 px-3 py-2 text-sm">{destError}</div>}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-5">
-            <Disclosure summary="Advanced">
-              <p className="text-[12.5px] text-[rgb(var(--text-secondary))] mb-3">Day-by-day plan, visa and insurance details in raw form. Leave as they are unless you know the format.</p>
-              <div className="space-y-3">
-                <div><Label>Day-by-day plan</Label><textarea name="daysJson" value={daysJson} onChange={(e) => setDaysJson(e.target.value)} spellCheck={false} className="h-28 w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-xs font-mono" /></div>
-                <div><Label>Visa</Label><textarea name="visaJson" value={visaJson} onChange={(e) => setVisaJson(e.target.value)} spellCheck={false} className="h-20 w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-xs font-mono" /></div>
-                <div><Label>Insurance</Label><textarea name="insuranceJson" value={insuranceJson} onChange={(e) => setInsuranceJson(e.target.value)} spellCheck={false} className="h-20 w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-xs font-mono" /></div>
-              </div>
-            </Disclosure>
+            {destError && <div role="alert" className="rounded-md bg-danger-100 text-danger-500 px-3 py-2 text-sm">{destError}</div>}
           </CardContent>
         </Card>
 
         {/* On mobile the preview (order-1) sits above these actions (order-2). */}
         <Card className="order-2 lg:order-none">
+          {state?.error && <p role="alert" className="mx-5 mt-5 rounded-md bg-danger-100 text-danger-500 px-3 py-2 text-sm">{state.error}</p>}
           <CardContent className="pt-5 flex items-center justify-between flex-wrap gap-3">
             <label className="inline-flex items-center gap-2.5 min-h-11 text-sm font-semibold text-ink cursor-pointer select-none">
               <input name="published" type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} className="peer sr-only" />

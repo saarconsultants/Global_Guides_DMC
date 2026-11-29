@@ -26,7 +26,7 @@ export function BrandingPreview({ agency }: Props) {
           <span className="w-2.5 h-2.5 rounded-full bg-danger-500/60" />
           <span className="w-2.5 h-2.5 rounded-full bg-warning-500/60" />
           <span className="w-2.5 h-2.5 rounded-full bg-success-500/60" />
-          <span className="ml-3 text-[11px] text-[rgb(var(--text-tertiary))] font-mono truncate">app.globalguides.com/p/abc…</span>
+          <span className="ml-3 text-[11px] text-[rgb(var(--text-tertiary))] font-mono truncate">app.globalguidesdmc.com/p/abc…</span>
         </div>
 
         {/* Hero — mirrors the customer page: flat ink band, logo on a white plate. */}
