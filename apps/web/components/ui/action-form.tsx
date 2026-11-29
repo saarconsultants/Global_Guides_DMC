@@ -7,7 +7,7 @@ import { toast } from '@/components/ui/toast';
 
 interface Props {
   action: (formData: FormData) => Promise<unknown>;
-  /** Toast title shown after the action resolves without throwing. */
+  /** Toast title shown after the action resolves without throwing (and without returning { ok: false }). A returned `message` becomes its text. */
   success?: string;
   /** If set, window.confirm() must be accepted before the action runs. */
   confirm?: string;
@@ -29,8 +29,10 @@ export function ActionForm({ action, success, confirm: confirmMsg, resetOnSucces
         const fd = new FormData(e.currentTarget);
         start(async () => {
           try {
-            await action(fd);
-            if (success) toast.success(success);
+            const r = await action(fd) as { ok?: boolean; error?: string; message?: string } | undefined;
+            // Actions may return { ok: false, error } instead of throwing (thrown messages are hidden in production).
+            if (r && typeof r === 'object' && r.ok === false) { toast.error('Not saved', r.error ?? 'Please try again.'); return; }
+            if (success) toast.success(success, r && typeof r === 'object' ? r.message : undefined);
             if (resetOnSuccess) ref.current?.reset();
           } catch (err: any) {
             // redirect() inside a server action throws a control-flow error — let it pass.
