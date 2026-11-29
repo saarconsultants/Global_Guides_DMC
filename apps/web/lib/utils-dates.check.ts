@@ -21,7 +21,14 @@ assert.equal(formatDateShort(new Date('2026-12-10')), '10 DEC 2026');
 assert.equal(formatDateRange('2026-12-10', '2026-12-13'), '10 DEC → 13 DEC 2026');
 assert.equal(formatDateRange('2026-12-30', '2027-01-02'), '30 DEC 2026 → 02 JAN 2027');
 
+// A flight's local wall-clock time (no zone) keeps its own day, even late in the evening.
+assert.equal(formatDayMonth('2026-12-10T20:05'), '10 DEC');
+assert.equal(formatWeekdayDate('2027-01-03T23:30:00'), 'SUN 03 JAN');
+// An ISO instant with a zone is still shown in India time.
+assert.equal(formatDayMonth('2026-12-10T20:05:00Z'), '11 DEC');
+
 // Bad input never throws.
+assert.equal(formatDateShort('2026-02-30'), '—');
 assert.equal(formatDateShort('nope'), '—');
 assert.equal(formatDateRange('nope', '2026-01-01'), '—');
 assert.equal(formatTimeIST('nope'), '');

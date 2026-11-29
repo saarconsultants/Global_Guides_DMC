@@ -6,8 +6,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { requireAgency } from '@/lib/auth/ctx';
-import { formatDateShort } from '@/lib/utils';
-import { getDisplayMoney } from '@/lib/money-server';
+import { formatDateShort, formatINR } from '@/lib/utils';
 import { StatCard } from '@/components/ui/stat-card';
 import { Briefcase, FileCheck } from 'lucide-react';
 import Link from 'next/link';
@@ -34,7 +33,8 @@ const statusVariant: Record<string, 'success' | 'warning' | 'danger' | 'neutral'
 export const metadata = { title: 'Bookings' };
 
 export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { fmt } = await getDisplayMoney();
+  // Paid amounts are wallet debits, kept in rupees whatever the selling currency.
+  const fmt = formatINR;
   const actor = await requireAgency();
   const sp = await searchParams;
   const where: any = { agencyId: actor.agencyId };

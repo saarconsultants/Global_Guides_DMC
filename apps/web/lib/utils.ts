@@ -14,16 +14,21 @@ export function formatINR(paise: number | bigint): string {
 // Locale-independent so server and browser render identically (no "Sept").
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-const BARE_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// "YYYY-MM-DD", optionally with a wall-clock time but no zone ("2026-12-10T20:05", a flight's local time).
+const WALL_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ][\d:.]*)?$/;
 const IST_MS = 19_800_000;   // India is UTC+5:30 all year (no daylight saving)
 
-/** Day/month/year/weekday to print. An instant (Date, ISO timestamp) is shown in India time, the same
- *  on the UTC server and in any browser. A bare "YYYY-MM-DD" is a calendar date and never shifts.
- *  (DB date columns arrive as UTC midnight, which is the same calendar day in India.) */
+/** Day/month/year/weekday to print. An instant (Date, ISO timestamp with Z or offset) is shown in India
+ *  time, the same on the UTC server and in any browser. A "YYYY-MM-DD" string (with or without a local
+ *  time) is a calendar date and never shifts. (DB date columns arrive as UTC midnight, which is the same
+ *  calendar day in India.) */
 function parts(d: string | Date): { day: number; m0: number; y: number; wd: number } | null {
-  if (typeof d === 'string' && BARE_DATE.test(d)) {
-    const x = new Date(`${d}T00:00:00`);
-    return isNaN(x.getTime()) ? null : { day: x.getDate(), m0: x.getMonth(), y: x.getFullYear(), wd: x.getDay() };
+  const wall = typeof d === 'string' ? WALL_DATE.exec(d) : null;
+  if (wall) {
+    const y = +wall[1]!, m0 = +wall[2]! - 1, day = +wall[3]!;
+    const x = new Date(Date.UTC(y, m0, day));
+    // Refuse impossible dates (2026-02-30) instead of rolling them over.
+    return x.getUTCMonth() === m0 && x.getUTCDate() === day ? { day, m0, y, wd: x.getUTCDay() } : null;
   }
   const t = (d instanceof Date ? d : new Date(d)).getTime();
   if (isNaN(t)) return null;

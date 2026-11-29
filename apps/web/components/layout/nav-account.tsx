@@ -66,7 +66,9 @@ export function NavAccount({ actor, walletLabel, perms, compact }: { actor: Acto
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, shiftKey: true, metaKey: true }));
   }
 
-  const menu = 'gg-pop origin-top-right absolute right-0 top-full mt-2 w-64 bg-surface text-ink rounded-lg shadow-xl border border-border-subtle z-50 overflow-hidden';
+  // Phones: pinned under the 64px bar between 16px gutters (anchored to its button, the support menu
+  // would run off the left edge at 375px). From sm up it drops from its button.
+  const menu = 'gg-pop origin-top-right fixed left-4 right-4 top-[68px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 bg-surface text-ink rounded-lg shadow-xl border border-border-subtle z-50 overflow-hidden';
   const item = 'flex items-center gap-2.5 px-4 py-2.5 hover:bg-surface-2 transition-colors text-sm';
 
   return (
@@ -134,7 +136,7 @@ export function NavAccount({ actor, walletLabel, perms, compact }: { actor: Acto
           <ChevronDown className="w-3.5 h-3.5 text-navy-500" />
         </button>
         {profileOpen && (
-          <div className={cn(menu, 'w-60')}>
+          <div className={cn(menu, 'sm:w-60')}>
             <div className="px-4 py-3 border-b border-border-subtle bg-surface-2">
               {actor.logoUrl && <img src={actor.logoUrl} alt="" className="h-7 w-auto max-w-[120px] object-contain mb-2 rounded-sm bg-ink/90 p-1" />}
               <p className="text-sm font-bold truncate">{actor.name}</p>
