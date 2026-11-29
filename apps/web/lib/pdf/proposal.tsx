@@ -14,7 +14,7 @@
 import { Document, Page, View, Text, StyleSheet, Image, Font, Link } from '@react-pdf/renderer';
 import { formatMoneyCode } from '@/lib/money';
 import type { Itinerary, Day } from '@/lib/itinerary/types';
-import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer } from '@/lib/itinerary/display';
+import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer, perHead } from '@/lib/itinerary/display';
 
 Font.registerEmojiSource({ format: 'png', url: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/' });
 // Never hyphenate (the cover title was rendering 'AM-STERDAM').
@@ -239,6 +239,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
   const placeTitle = cities.length === 1 ? cities[0]! : `${cities.slice(0, -1).join(', ')} & ${cities.at(-1)}`;
   const adults = it.intake.rooms.reduce((sum, r) => sum + r.adults, 0);
   const children = it.intake.rooms.reduce((sum, r) => sum + (r.children ?? 0), 0);
+  const head = perHead(it.intake.rooms, it.pricePaise);
   const firstName = (customerName ?? '').trim().split(/\s+/)[0] ?? '';
   const coverTitle = `${firstName ? `${firstName}'s` : 'Your'} ${it.days.length} day trip to ${placeTitle}`;
 
@@ -294,7 +295,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
               <Text style={s.priceLabel}>Total cost includes all taxes · dated on {longDate(new Date())}</Text>
               <View style={s.priceHighlight}><Text style={s.priceText}>{money(it.pricePaise)}</Text></View>
               {shareUrl ? <Link src={shareUrl} style={s.blackTag}>Tap to view &amp; accept this trip online »</Link> : null}
-              <Text style={s.priceSub}>Per adult: {money(it.pricePerAdultPaise)} · prices subject to availability</Text>
+              <Text style={s.priceSub}>{head.label}: {money(head.paise)} · prices subject to availability</Text>
             </View>
             <View style={s.curatedBy}>
               <Text style={s.curatedLabel}>Itinerary Curated by</Text>
@@ -436,7 +437,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
         <View style={s.section}>
           <Text style={s.h1}>How to Book</Text>
           <View style={s.payRow}><Text style={s.payLabel}>Trip cost ({adults} adult{adults !== 1 ? 's' : ''}{children ? ` + ${children} child${children !== 1 ? 'ren' : ''}` : ''})</Text><Text style={s.payValue}>{money(it.pricePaise)}</Text></View>
-          <View style={s.payRow}><Text style={s.payLabel}>Per adult</Text><Text style={s.payValue}>{money(it.pricePerAdultPaise)}</Text></View>
+          <View style={s.payRow}><Text style={s.payLabel}>{head.label}</Text><Text style={s.payValue}>{money(head.paise)}</Text></View>
           <View style={[s.payRow, { borderBottom: 'none' }]}><Text style={s.payTotalLabel}>Total Amount</Text><Text style={s.payTotalValue}>{money(it.pricePaise)}</Text></View>
           <View style={s.btnRow}>
             {agency.supportEmail ? <Link src={`mailto:${agency.supportEmail}?subject=Trip ${code}`} style={s.btnOutline}>Talk to {agency.name}</Link> : null}

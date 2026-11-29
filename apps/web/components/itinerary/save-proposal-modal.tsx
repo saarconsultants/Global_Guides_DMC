@@ -6,6 +6,7 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { useMoney } from '@/components/providers/currency-provider';
+import { sendProposalEmailAction } from '@/app/actions/send-proposal-email';
 import { Check, Copy, ExternalLink, MessageCircle, Mail, Percent } from 'lucide-react';
 
 interface Props {
@@ -23,7 +24,7 @@ interface Props {
   /** The saved proposal being edited: its customer details are prefilled and saving updates it. */
   editing?: { code: string; status: string; customerName?: string; customerEmail?: string; customerPhone?: string };
   /** markupPct is set only when the agent typed their own %; otherwise the agency's rules apply. */
-  onSave: (args: { customer: { name: string; email?: string; phone?: string }; markupPct?: number }) => Promise<{ ok: true; code: string; shareToken: string } | { ok: false; error: string }>;
+  onSave: (args: { customer: { name: string; email?: string; phone?: string }; markupPct?: number }) => Promise<{ ok: true; id: string; code: string; shareToken: string } | { ok: false; error: string }>;
 }
 
 export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, defaultMarkupPaise, canViewCost, sampleCount = 0, editing, onSave }: Props) {
@@ -44,7 +45,8 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
   useEffect(() => { if (!markupTouched) setMarkup(String(defaultMarkupPct)); }, [defaultMarkupPct, markupTouched]);
   const [busy, setBusy] = useState(false);
   // `updated` is fixed at save time: after a first save the trip has a proposal, so `editing` turns on.
-  const [result, setResult] = useState<{ code: string; shareToken: string; updated: boolean } | null>(null);
+  const [result, setResult] = useState<{ id: string; code: string; shareToken: string; updated: boolean } | null>(null);
+  const [mail, setMail] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState<string | null>(null);
 
   const markupPct = Math.max(0, Math.min(100, parseFloat(markup) || 0));
@@ -70,7 +72,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
       setBusy(false);
     }
     if (r.ok) {
-      setResult({ code: r.code, shareToken: r.shareToken, updated: !!editing });
+      setResult({ id: r.id, code: r.code, shareToken: r.shareToken, updated: !!editing });
       toast.success(editing ? `${r.code} updated` : `Proposal saved as ${r.code}`, editing ? 'The customer link is the same and now shows the new version.' : 'Share the link with your customer to track their response.');
     } else {
       setError(r.error);
@@ -78,7 +80,20 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
     }
   }
 
-  function reset() { setName(''); setEmail(''); setPhone(''); setMarkup(String(defaultMarkupPct)); setMarkupTouched(false); setResult(null); setError(null); setBusy(false); onClose(); }
+  function reset() { setName(''); setEmail(''); setPhone(''); setMarkup(String(defaultMarkupPct)); setMarkupTouched(false); setResult(null); setError(null); setBusy(false); setMail('idle'); onClose(); }
+
+  async function emailCustomer() {
+    if (!result || !email) return;
+    setMail('sending');
+    try {
+      const r = await sendProposalEmailAction(result.id, email);
+      if (r.ok) { setMail('sent'); toast.success('Proposal emailed', `Sent to ${email}. Replies come to your agency email.`); return; }
+      toast.error('Email not sent', r.error);
+    } catch {
+      toast.error('Email not sent', 'Check your connection and try again, or copy the link.');
+    }
+    setMail('idle');
+  }
 
   const shareUrl = result ? `${typeof window !== 'undefined' ? window.location.origin : ''}/p/${result.shareToken}` : '';
   const customerFirstName = (name || 'there').split(/\s+/)[0];
@@ -176,6 +191,12 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
                 <Mail className="w-4 h-4" />Email
               </a>
             </div>
+            {email && (
+              <Button type="button" variant="secondary" className="w-full mt-2 gap-2" onClick={emailCustomer} disabled={mail !== 'idle'}>
+                {mail === 'sending' ? <><Spinner size="sm" />Sending…</> : mail === 'sent' ? <><Check className="w-4 h-4" />Emailed to {email}</> : <><Mail className="w-4 h-4" />Email it to {email} from us</>}
+              </Button>
+            )}
+            <p className="text-xs text-[rgb(var(--text-secondary))] mt-1.5">{email ? 'The Email button above opens your own mail app instead.' : 'Enter the customer\u2019s email above to send it from here, or use your own mail app.'}</p>
             {phone && <p className="text-xs text-[rgb(var(--text-secondary))] mt-1.5">WhatsApp will open <span className="font-mono">{phone}</span> with a pre-filled message.</p>}
             {!phone && <p className="text-xs text-[rgb(var(--text-secondary))] mt-1.5">No phone entered &mdash; WhatsApp will let you pick a contact.</p>}
           </div>

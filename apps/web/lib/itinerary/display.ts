@@ -111,3 +111,14 @@ export function stopIndexOfDay(it: Pick<Itinerary, 'destinations'>, day: Pick<Da
 export function hotelOfDay(it: Pick<Itinerary, 'destinations'>, day: Pick<Day, 'dayNo' | 'cityCode'>) {
   return it.destinations[stopIndexOfDay(it, day)]?.stay?.hotel;
 }
+
+/**
+ * The per-head figure shown under a trip price, worked out from the total so it always matches it:
+ * "Per adult" for adults-only parties, "Per person" (adults + children) when children travel.
+ */
+export function perHead(rooms: Array<{ adults: number; children?: number }> | undefined, totalPaise: number | bigint): { label: 'Per adult' | 'Per person'; paise: number } {
+  const adults = rooms?.reduce((n, r) => n + r.adults, 0) ?? 0;
+  const kids = rooms?.reduce((n, r) => n + (r.children ?? 0), 0) ?? 0;
+  const heads = Math.max(1, adults + kids);
+  return { label: kids > 0 ? 'Per person' : 'Per adult', paise: Math.round(Number(totalPaise) / heads) };
+}

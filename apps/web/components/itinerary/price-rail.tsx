@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { useMoney } from '@/components/providers/currency-provider';
 import type { Itinerary } from '@/lib/itinerary/types';
 import { itineraryPriceBreakdown } from '@/lib/itinerary/price';
+import { perHead } from '@/lib/itinerary/display';
 import { Plane, Bed, Car, Sparkles, FileText, ArrowRight } from 'lucide-react';
 
 interface Props { itinerary: Itinerary; onSave: () => void;   saveLabel?: string;
@@ -58,8 +59,8 @@ export function PriceRail({ itinerary, onSave, saveLabel, lockedNote, canViewCos
       <div className="perf-x mx-4" />
       <div className="bg-ink text-white px-5 py-4">
         <div className="flex items-center justify-between text-[13px]">
-          <span className="text-white/70">Per adult</span>
-          <span className="money">{money(itinerary.pricePerAdultPaise)}</span>
+          <span className="text-white/70">{perHead(itinerary.intake.rooms, itinerary.pricePaise).label}</span>
+          <span className="money">{money(perHead(itinerary.intake.rooms, itinerary.pricePaise).paise)}</span>
         </div>
         {canViewCost ? (
           <>

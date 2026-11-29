@@ -1,7 +1,7 @@
 // Self-check for the trip skeleton. Run: cd apps/web && ../../node_modules/.bin/tsx lib/itinerary/compose.check.ts
 import assert from 'node:assert';
 import { composeItinerary, drivableBetween, applyTemplateNarratives } from './compose';
-import { stopIndexOfDay, hotelOfDay, splitNights, pickupBeforeFlight } from './display';
+import { stopIndexOfDay, hotelOfDay, splitNights, pickupBeforeFlight, perHead } from './display';
 import { useItineraryStore, transfersTiedToHotel } from './store';
 import type { IntakeForm } from './types';
 
@@ -86,5 +86,10 @@ assert.deepEqual(pickupBeforeFlight('14:30', '2026-12-10'), { date: '2026-12-10'
 assert.deepEqual(pickupBeforeFlight('01:30', '2026-12-10'), { date: '2026-12-09', time: '22:30' });
 assert.deepEqual(pickupBeforeFlight('00:30', '2026-01-01'), { date: '2025-12-31', time: '21:30' });
 assert.equal(pickupBeforeFlight(undefined, '2026-12-10'), undefined);
+
+// Families see a per-person figure; adults-only parties a per-adult one; always worked out from the total.
+assert.deepEqual(perHead([{ adults: 2, children: 2 }], 400000), { label: 'Per person', paise: 100000 });
+assert.deepEqual(perHead([{ adults: 2, children: 0 }, { adults: 1, children: 0 }], 300001n), { label: 'Per adult', paise: 100000 });
+assert.deepEqual(perHead(undefined, 5000), { label: 'Per adult', paise: 5000 });
 
 console.log('compose.check: all good');

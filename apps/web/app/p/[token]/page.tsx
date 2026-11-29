@@ -8,7 +8,7 @@ import { Check, Bed, ShieldCheck, FileText, Plane, Star } from 'lucide-react';
 import { ResponseButtons } from './response-buttons';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { AcceptButton, StickyAcceptBar } from './accept-cta';
-import { allocate, insuranceDetail, visaDetail, visaTitle, INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer, hotelOfDay } from '@/lib/itinerary/display';
+import { allocate, insuranceDetail, visaDetail, visaTitle, INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer, hotelOfDay, perHead } from '@/lib/itinerary/display';
 import type { Day } from '@/lib/itinerary/types';
 
 export const dynamic = 'force-dynamic';
@@ -125,7 +125,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
           <div className="sm:w-[220px] px-5 py-4 flex flex-col justify-center text-white" style={{ background: primary }}>
             <div className="label !text-white/85">Trip total</div>
             <div className="money text-[24px] leading-none mt-1">{fmt(it.pricePaise)}</div>
-            <div className="text-[12px] text-white/75 mt-1">per adult <span className="money">{fmt(it.pricePerAdultPaise)}</span></div>
+            <div className="text-[12px] text-white/75 mt-1">{perHead(it.intake.rooms, it.pricePaise).label.toLowerCase()} <span className="money">{fmt(perHead(it.intake.rooms, it.pricePaise).paise)}</span></div>
             {open && <AcceptButton className="mt-3 w-full bg-white" style={{ color: primary }} />}
             {accepted && <p className="mt-3 text-[12.5px] font-bold inline-flex items-center gap-1.5"><Check className="w-4 h-4" aria-hidden />Accepted</p>}
           </div>
@@ -303,7 +303,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
             <div>
               <p className="label !text-white/85">Your trip total</p>
               <p className="mt-1 money text-[40px] leading-none">{fmt(it.pricePaise)}</p>
-              <p className="text-sm text-white/70 mt-0.5">Per adult: <span className="money">{fmt(it.pricePerAdultPaise)}</span></p>
+              <p className="text-sm text-white/70 mt-0.5">{perHead(it.intake.rooms, it.pricePaise).label}: <span className="money">{fmt(perHead(it.intake.rooms, it.pricePaise).paise)}</span></p>
             </div>
             <div className="text-right text-xs text-white/70">
               <p>Prepared by</p>
