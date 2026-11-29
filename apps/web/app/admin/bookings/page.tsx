@@ -56,7 +56,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
                 </div>
                 <p className="text-sm tnum text-right">Paid <span className="money font-bold">{formatInr(b.paidPaise)}</span>{b.refundedPaise > 0n && <span className="block text-xs text-[rgb(var(--text-secondary))]">refunded {formatInr(b.refundedPaise)}</span>}</p>
               </div>
-              {items.length === 0 && <p className="text-sm text-amber-800">No item details were saved. Check this booking with the suppliers by its code.</p>}
+              {items.length === 0 && b.status === 'PENDING' && <p className="text-sm text-amber-800">No item details were saved. Check this booking with the suppliers by its code.</p>}
               <ul className="divide-y divide-border-subtle border-t border-border-subtle">
                 {items.map((h, i) => (
                   <li key={i} className="py-2 text-sm">

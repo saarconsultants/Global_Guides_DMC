@@ -54,7 +54,7 @@ export default async function StatementPage() {
                 {balance < 0n && <> · <span className="font-bold text-amber-300">{fmt(-balance)} due</span></>}
               </p>
             )}
-            <p className="text-[13px] text-white/70 mt-3 max-w-md">Bookings are paid from this balance. {canTopUp ? `Top up ${online ? 'online or by bank transfer' : 'by NEFT/IMPS bank transfer and WhatsApp us the receipt'}.` : 'The agency owner tops it up.'}</p>
+            <p className="text-[13px] text-white/70 mt-3 max-w-md">Bookings are paid from this balance. {canTopUp ? `Top up ${online ? 'online or by bank transfer' : 'by NEFT/IMPS bank transfer'}.` : 'The agency owner tops it up.'}</p>
           </div>
           {bank ? (
             <div className="lg:w-[220px] border-t lg:border-t-0 lg:border-l border-dashed border-white/25 px-6 py-5 flex flex-col justify-center gap-1">
