@@ -9,13 +9,26 @@ import { statusLabel } from '@/lib/labels';
 import { getDisplayMoney } from '@/lib/money-server';
 import { Wallet, Download, Plus, Receipt } from 'lucide-react';
 import { RechargeButton } from '@/components/wallet/recharge-button';
-import { WALLET_BANK } from '@/components/wallet/wallet-topup-details';
+import { requireAgency } from '@/lib/auth/ctx';
+import { can, denyReason } from '@/lib/auth/permissions';
+import { razorpayEnabled, walletBankDetails } from '@/lib/flags';
 
 export const dynamic = 'force-dynamic';
 
 export default async function StatementPage() {
+  const actor = await requireAgency();
+  if (!can(actor.role, 'wallet.view')) {
+    return (
+      <div className="shell py-8 lg:py-10">
+        <EmptyState icon={<Wallet className="w-7 h-7" />} title="Wallet is for the owner and ops" body="Only the agency owner and ops can see the wallet and statement. Ask them if you need a figure." />
+      </div>
+    );
+  }
   const { fmt } = await getDisplayMoney();
   const [balance, creditLimit, txns] = await Promise.all([getWalletBalance(), getCreditLimit(), listWalletTxns()]);
+  const bank = walletBankDetails();
+  const canTopUp = denyReason(actor, 'wallet.topup') === null;
+  const online = canTopUp && razorpayEnabled();
 
   return (
     <div className="shell py-8 lg:py-10 space-y-6">
@@ -25,7 +38,7 @@ export default async function StatementPage() {
         actions={
           <>
             <ButtonLink href="/api/export/statement" external variant="secondary" className="gap-1.5"><Download className="w-4 h-4" />Export CSV</ButtonLink>
-            <RechargeButton />
+            {canTopUp && <RechargeButton info={{ bank, online, canTopUp }} />}
           </>
         }
       />
@@ -41,15 +54,21 @@ export default async function StatementPage() {
                 {balance < 0n && <> · <span className="font-bold text-amber-300">{fmt(-balance)} due</span></>}
               </p>
             )}
-            <p className="text-[13px] text-white/70 mt-3 max-w-md">Bookings confirm instantly against this balance. Top up {process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ? 'online or by bank transfer' : 'by NEFT/IMPS bank transfer and WhatsApp us the receipt'}.</p>
+            <p className="text-[13px] text-white/70 mt-3 max-w-md">Bookings are paid from this balance. {canTopUp ? `Top up ${online ? 'online or by bank transfer' : 'by NEFT/IMPS bank transfer and WhatsApp us the receipt'}.` : 'The agency owner tops it up.'}</p>
           </div>
-          <div className="lg:w-[220px] border-t lg:border-t-0 lg:border-l border-dashed border-white/25 px-6 py-5 flex flex-col justify-center gap-1">
-            <p className="label text-white/60">Account</p>
-            <p className="font-mono text-[13px] font-bold tnum">{WALLET_BANK.accountNo}</p>
-            {/* Never a placeholder: a wrong IFSC sends an agent's money to the wrong branch. */}
-            <p className="text-[12px] text-white/70">{WALLET_BANK.ifsc ? <span className="font-mono tnum">{WALLET_BANK.ifsc}</span> : 'IFSC: ask your account manager'}</p>
-            <p className="text-[12px] text-white/70">{WALLET_BANK.name}</p>
-          </div>
+          {bank ? (
+            <div className="lg:w-[220px] border-t lg:border-t-0 lg:border-l border-dashed border-white/25 px-6 py-5 flex flex-col justify-center gap-1">
+              <p className="label text-white/60">Bank transfer to</p>
+              <p className="font-mono text-[13px] font-bold tnum">{bank.accountNumber}</p>
+              <p className="text-[12px] text-white/70"><span className="font-mono tnum">{bank.ifsc}</span> · {bank.bankName}</p>
+              <p className="text-[12px] text-white/70">{bank.accountName}</p>
+            </div>
+          ) : (
+            <div className="lg:w-[220px] border-t lg:border-t-0 lg:border-l border-dashed border-white/25 px-6 py-5 flex flex-col justify-center gap-1">
+              <p className="label text-white/60">Bank transfer</p>
+              <p className="text-[12px] text-white/80">Ask Global Guides for bank details: WhatsApp +91 83780 73375 or travel@globalguidesdmc.com.</p>
+            </div>
+          )}
         </div>
         <Card>
           <CardContent className="pt-6">

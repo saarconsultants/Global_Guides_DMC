@@ -67,8 +67,8 @@ export function NavAccount({ actor, walletLabel, compact }: { actor: Actor; wall
 
   return (
     <div className={cn('flex items-center', compact ? 'gap-2' : 'gap-2.5')}>
-      {/* Wallet stub */}
-      <button
+      {/* Wallet stub (hidden when there is no label: roles that can't see the wallet) */}
+      {walletLabel && <button
         type="button"
         onClick={() => setRechargeOpen(true)}
         className="hidden sm:inline-flex items-center gap-2 h-9 rounded-md border border-dashed border-border px-3 hover:border-border-strong hover:bg-surface-2 transition-colors"
@@ -77,7 +77,7 @@ export function NavAccount({ actor, walletLabel, compact }: { actor: Actor; wall
         <span className="label hidden min-[1600px]:inline">Wallet</span>
         <span className="money text-[13px] text-ink">{walletLabel}</span>
         <span className="text-[12px] font-bold text-crimson-700 hidden min-[1600px]:inline">Recharge</span>
-      </button>
+      </button>}
 
       {/* Support */}
       <div ref={supportRef} className="relative" onBlur={closeOnBlur(supportRef, () => setSupportOpen(false))}>

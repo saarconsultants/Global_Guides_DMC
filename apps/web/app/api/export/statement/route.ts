@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAgency } from '@/lib/auth/ctx';
+import { routePermission } from '@/lib/auth/permissions';
 import { listWalletTxns, getWalletBalance } from '@/lib/db/wallet';
 import { csvFromRows } from '@/lib/csv';
 
@@ -7,7 +7,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const actor = await requireAgency();
+  const actor = await routePermission('wallet.view');
+  if (actor instanceof Response) return actor;
   const [txns, balance] = await Promise.all([listWalletTxns(), getWalletBalance()]);
 
   const headers = ['Date', 'Type', 'Reference', 'Note', 'Amount (INR)'];

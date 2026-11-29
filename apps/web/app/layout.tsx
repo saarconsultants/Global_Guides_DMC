@@ -6,6 +6,7 @@ import { Toaster } from '@/components/ui/toast';
 import { BugReportButton } from '@/components/feedback/bug-report-button';
 import { ScrollCalm } from '@/components/layout/scroll-calm';
 import { getActor } from '@/lib/auth/ctx';
+import { can } from '@/lib/auth/permissions';
 import { formatMoney } from '@/lib/money';
 import { getDisplayRate } from '@/lib/fx-display';
 import { CurrencyProvider } from '@/components/providers/currency-provider';
@@ -47,7 +48,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       listNotifications(actor.agencyId, actor.userId, 15),
     ]);
     rate = r;
-    walletLabel = formatMoney(actor.agency?.walletPaise ?? 0n, currency, rate);
+    // Counsellors don't see the wallet: an empty label hides the wallet chip and link.
+    walletLabel = can(actor.role, 'wallet.view') ? formatMoney(actor.agency?.walletPaise ?? 0n, currency, rate) : '';
     notif = { unread, items: items.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, href: n.href, readAt: n.readAt?.toISOString() ?? null, createdAt: n.createdAt.toISOString() })) };
   }
 

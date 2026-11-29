@@ -147,7 +147,7 @@ export function TopNav({ walletLabel: walletLabelProp, actor, notif }: Props) {
             <Link href="/itinerary/new" className="col-span-2 mt-1 inline-flex items-center justify-center gap-1.5 h-11 rounded-md bg-crimson-700 text-white font-bold"><Plus className="w-4 h-4" />New trip</Link>
           </nav>
           <div className="px-3 py-3 border-t border-border-subtle flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-            <Link href="/statement" className="inline-flex items-center gap-1.5 text-navy-700"><Wallet className="w-4 h-4" /> Wallet <span className="money">{walletLabel}</span></Link>
+            {walletLabel && <Link href="/statement" className="inline-flex items-center gap-1.5 text-navy-700"><Wallet className="w-4 h-4" /> Wallet <span className="money">{walletLabel}</span></Link>}
             <Link href="/settings" className="inline-flex items-center gap-1.5 text-navy-700"><Settings className="w-4 h-4" /> Settings</Link>
             <Link href="/settings/password" className="inline-flex items-center gap-1.5 text-navy-700"><KeyRound className="w-4 h-4" /> Change password</Link>
             {actor.role === 'SUPER_ADMIN' && <Link href="/admin" className="inline-flex items-center gap-1.5 text-crimson-700 font-semibold"><ShieldCheck className="w-4 h-4" /> Admin</Link>}

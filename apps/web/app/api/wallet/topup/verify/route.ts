@@ -1,7 +1,7 @@
 // POST /api/wallet/topup/verify { orderId, paymentId, signature } — the checkout reporting back.
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { requireAgency } from '@/lib/auth/ctx';
+import { routePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import { creditTopup } from '@/lib/db/topup';
 import { fetchPayment, validPaymentSignature } from '@/lib/payments/razorpay';
@@ -10,7 +10,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
-  const actor = await requireAgency();
+  const actor = await routePermission('wallet.topup');
+  if (actor instanceof Response) return actor;
   const b = await req.json().catch(() => null);
   const orderId = String(b?.orderId ?? ''), paymentId = String(b?.paymentId ?? '');
   const topup = await db.walletTopup.findUnique({ where: { orderId } });
