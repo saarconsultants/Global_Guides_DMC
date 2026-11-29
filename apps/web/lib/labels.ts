@@ -56,3 +56,13 @@ export function roleLabel(role: string | null | undefined): string {
   if (!role) return '';
   return ROLE_LABELS[role.toUpperCase()] ?? statusLabel(role);
 }
+
+const REGION_LABELS: Record<string, string> = {
+  EUROPE: 'Europe', SE_ASIA: 'South-East Asia', MIDDLE_EAST: 'Middle East', INDIAN_SUB: 'Indian subcontinent',
+  OCEANIA: 'Oceania', AFRICA: 'Africa', AMERICAS: 'Americas', EAST_ASIA: 'East Asia',
+};
+
+/** "SE_ASIA" → "South-East Asia" (template regions). */
+export function regionLabel(region: string | null | undefined): string {
+  return region ? REGION_LABELS[region.toUpperCase()] ?? statusLabel(region) : '';
+}

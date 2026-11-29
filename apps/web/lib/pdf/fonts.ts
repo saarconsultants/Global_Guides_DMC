@@ -2,7 +2,12 @@
 // sans matching the owner's reference proposal design. Static per-weight TTFs
 // from the Google Fonts CDN (fetched at render time; callers keep a fonts-off
 // fallback render in case the CDN is unreachable).
+// Importing this module also turns hyphenation off for every PDF (proposal, voucher, flyer,
+// invoice): react-pdf's Font registry is shared, so this must not live in one document's file.
 import { Font } from '@react-pdf/renderer';
+
+// Never hyphenate (titles were rendering 'AM-STERDAM', 'Adven-tures').
+Font.registerHyphenationCallback((word) => [word]);
 
 let registered = false;
 
