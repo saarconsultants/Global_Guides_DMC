@@ -52,7 +52,10 @@ export async function getRates(): Promise<Rates> {
   return inflight;
 }
 
-// Convert a supplier amount to INR paise using the given (already-fetched) rates.
+/** FX_BUFFER_PCT (0–20, default 0; same rule as apps/web lib/flags fxBufferPct): a cushion on every foreign-currency conversion (DECISIONS: FX). */
+export const fxBuffer = (): number => { const n = Number(process.env.FX_BUFFER_PCT ?? 0); return 1 + (Number.isFinite(n) ? Math.min(20, Math.max(0, n)) : 0) / 100; };
+
+// Convert a supplier amount to INR paise using the given (already-fetched) rates, plus the FX cushion.
 // Hotelbeds quotes in the account's contract currency (EUR/USD). Anything else is refused rather
 // than guessed: if the account currency ever changes, add its rate here.
 export function toInrPaiseWith(rates: Rates, amount: number, currency: string): number {
@@ -62,5 +65,5 @@ export function toInrPaiseWith(rates: Rates, amount: number, currency: string): 
     currency === 'INR' ? 1 :
     0;
   if (!rate) throw new Error(`Hotelbeds quoted in a currency we cannot convert (${currency}).`);
-  return Math.round(amount * rate * 100);
+  return Math.round(amount * rate * (currency === 'INR' ? 1 : fxBuffer()) * 100);
 }

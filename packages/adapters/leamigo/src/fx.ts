@@ -77,15 +77,18 @@ export async function inrRates(): Promise<Record<string, number>> {
   return inflight;
 }
 
+/** FX_BUFFER_PCT (0–20, default 0; same rule as apps/web lib/flags fxBufferPct): a cushion on every foreign-currency conversion (DECISIONS: FX). */
+export const fxBuffer = (): number => { const n = Number(process.env.FX_BUFFER_PCT ?? 0); return 1 + (Number.isFinite(n) ? Math.min(20, Math.max(0, n)) : 0) / 100; };
+
 /**
  * Minor units in `currency` (with the supplier-given decimal precision) → INR
- * paise. Returns null when the currency has no known rate.
+ * paise, plus the FX cushion. Returns null when the currency has no known rate.
  */
 export function minorToInrPaise(rates: Record<string, number>, amountMinor: number, currency: string, precision: number): number | null {
   const rate = rates[currency?.toUpperCase?.() ?? ''];
   if (!rate || !Number.isFinite(amountMinor)) return null;
   const major = amountMinor / Math.pow(10, Number.isFinite(precision) ? precision : 2);
-  return Math.round(major * rate * 100);
+  return Math.round(major * rate * (currency.toUpperCase() === 'INR' ? 1 : fxBuffer()) * 100);
 }
 
 /** For the health check: where the rates in use came from. */

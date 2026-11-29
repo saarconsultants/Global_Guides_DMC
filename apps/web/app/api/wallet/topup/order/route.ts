@@ -23,6 +23,8 @@ export async function POST(req: Request) {
     await db.walletTopup.create({ data: { orderId: order.id, agencyId: actor.agencyId, amountPaise: BigInt(rupees * 100), createdById: actor.userId } });
     return NextResponse.json({ ok: true, orderId: order.id, amountPaise: rupees * 100, keyId: keyId(), agencyName: actor.agency?.name ?? '', email: actor.email });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message ?? 'Could not start the payment.' }, { status: 502 });
+    // Gateway or database wording is for the log, never the agent.
+    console.error('[topup/order]', e?.message ?? e);
+    return NextResponse.json({ ok: false, error: 'Could not start the payment. Try again in a minute, or use bank transfer.' }, { status: 502 });
   }
 }

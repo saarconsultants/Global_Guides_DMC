@@ -21,7 +21,7 @@ async function rz<T>(path: string, body?: unknown): Promise<T> {
   });
   const json: any = await res.json().catch(() => null);
   if (!res.ok) {
-    console.error(`[razorpay] ${path.replace(/pay_\w+|order_\w+/g, '…')} → ${res.status} ${json?.error?.code ?? ''}`);
+    console.error(`[razorpay] ${path.replace(/pay_\w+|order_\w+/g, '…')} → ${res.status} ${json?.error?.code ?? ''} ${json?.error?.description ?? ''}`);
     throw new Error(json?.error?.description ?? `Payment gateway error ${res.status}`);
   }
   return json as T;

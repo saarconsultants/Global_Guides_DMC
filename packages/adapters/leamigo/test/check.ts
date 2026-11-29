@@ -62,6 +62,10 @@ const rates = { INR: 1, USD: 90, JPY: 0.6 };
 assert.equal(minorToInrPaise(rates, 1250, 'USD', 2), 112500);   // $12.50 → ₹1,125
 assert.equal(minorToInrPaise(rates, 1000, 'JPY', 0), 60000);    // ¥1000 → ₹600
 assert.equal(minorToInrPaise(rates, 1000, 'LKR', 2), null);
+process.env.FX_BUFFER_PCT = '10';
+assert.equal(minorToInrPaise(rates, 1250, 'USD', 2), 123750, 'FX_BUFFER_PCT cushion');
+assert.equal(minorToInrPaise({ INR: 1 }, 1250, 'INR', 2), 1250, 'no cushion on rupees');
+delete process.env.FX_BUFFER_PCT;
 assert.deepEqual(extraRates('{"vnd":0.0035,"bad":-1}'), { VND: 0.0035 });
 assert.deepEqual(extraRates('not json'), {});
 
