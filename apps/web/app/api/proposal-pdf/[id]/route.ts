@@ -8,7 +8,7 @@ import { db } from '@/lib/db/client';
 import { requireAgency } from '@/lib/auth/ctx';
 import { getProposal, proposalToItinerary } from '@/lib/db/proposals';
 import { getDisplayRate } from '@/lib/fx-display';
-import { pdfLogoUrl } from '@/lib/pdf/logo';
+import { resolvePdfLogo } from '@/lib/pdf/logo';
 import { embedItineraryImages } from '@/lib/pdf/embed-images';
 import { registerPdfDisplayFont } from '@/lib/pdf/fonts';
 
@@ -30,7 +30,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!agency) return NextResponse.json({ error: 'no_agency' }, { status: 404 });
 
   const origin = new URL(req.url).origin;
-  const logoUrl = pdfLogoUrl(agency.logoUrl, origin);
+  const logoUrl = await resolvePdfLogo(agency.logoUrl, origin);
 
   const currency = agency.currency ?? 'INR';
   const rate = await getDisplayRate(currency);
