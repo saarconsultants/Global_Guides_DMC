@@ -118,11 +118,11 @@ export function BrandingForm({ initial, readOnly }: Props) {
           <CardContent className="pt-6 space-y-4">
             <h2 className="text-lg font-semibold text-ink">Agency profile</h2>
             <div className="grid sm:grid-cols-2 gap-4">
-              <div><Label required>Agency name</Label><Input value={name} onChange={(e) => setName(e.target.value)} required /></div>
-              <div><Label>Tagline</Label><Input value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="Smarter outbound trips, faster." /></div>
-              <div><Label>Support email</Label><Input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} /></div>
-              <div><Label>Support phone</Label><Input value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} /></div>
-              <div className="sm:col-span-2"><Label>Footer text (shown on customer proposal)</Label><Input value={footerText} onChange={(e) => setFooterText(e.target.value)} maxLength={300} placeholder="e.g. Thank you for planning your trip with us" /></div>
+              <div><Label htmlFor="brand-name" required>Agency name</Label><Input id="brand-name" value={name} onChange={(e) => setName(e.target.value)} required /></div>
+              <div><Label htmlFor="brand-tagline">Tagline</Label><Input id="brand-tagline" value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="Smarter outbound trips, faster." /></div>
+              <div><Label htmlFor="brand-email">Support email</Label><Input id="brand-email" type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} /></div>
+              <div><Label htmlFor="brand-phone">Support phone</Label><Input id="brand-phone" type="tel" value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} /></div>
+              <div className="sm:col-span-2"><Label htmlFor="brand-footer">Footer text (shown on customer proposal)</Label><Input id="brand-footer" value={footerText} onChange={(e) => setFooterText(e.target.value)} maxLength={300} placeholder="e.g. Thank you for planning your trip with us" /></div>
             </div>
           </CardContent>
         </Card>

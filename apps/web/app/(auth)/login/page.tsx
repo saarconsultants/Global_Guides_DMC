@@ -74,28 +74,28 @@ export default function LoginPage() {
     >
             <form onSubmit={submit} className="space-y-4">
               <div>
-                <Label required>Email</Label>
-                <Input type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); if (codeSent) setCodeSent(false); }} required placeholder="you@agency.com" />
+                <Label htmlFor="login-email" required>Email</Label>
+                <Input id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); if (codeSent) setCodeSent(false); }} required placeholder="you@agency.com" />
               </div>
               {mode === 'code' ? (
                 codeSent && (
                   <div>
                     <p role="status" className="mb-3 text-[13px] text-[rgb(var(--text-secondary))]">If <span className="font-semibold text-ink">{email}</span> has an account, we&apos;ve emailed it a 6-digit code. It works for 10 minutes.</p>
                     <div className="flex items-center justify-between">
-                      <Label required>Code</Label>
+                      <Label htmlFor="login-code" required>Code</Label>
                       <button type="button" onClick={sendCode} disabled={sending} className="text-xs font-bold text-crimson-700 hover:underline mb-1.5 disabled:opacity-50">{sending ? 'Sending…' : 'Send a new code'}</button>
                     </div>
-                    <Input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus placeholder="6-digit code" className="font-mono tracking-[0.3em] text-lg" />
+                    <Input id="login-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus placeholder="6-digit code" className="font-mono tracking-[0.3em] text-lg" />
                   </div>
                 )
               ) : (
               <div>
                 <div className="flex items-center justify-between">
-                  <Label required>Password</Label>
+                  <Label htmlFor="login-pwd" required>Password</Label>
                   <button type="button" onClick={() => setForgotOpen(true)} className="inline-flex items-center min-h-6 hit-area text-xs font-bold text-crimson-700 hover:underline mb-1.5">Forgot?</button>
                 </div>
                 <div className="relative">
-                  <Input type={showPwd ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="pr-12" />
+                  <Input id="login-pwd" type={showPwd ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="pr-12" />
                   <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute right-0.5 top-1/2 -translate-y-1/2 h-10 w-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-tertiary))] hover:text-navy-700 cursor-pointer" aria-label={showPwd ? 'Hide password' : 'Show password'}>
                     {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>

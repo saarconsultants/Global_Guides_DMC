@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { Input, Label } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
@@ -7,6 +8,7 @@ import { changeOwnPasswordAction } from '@/app/actions/auth';
 
 /** `needsCurrent` is false for 15 minutes after an email-code sign-in (forgot-password path). */
 export function ChangePasswordForm({ needsCurrent = true }: { needsCurrent?: boolean }) {
+  const router = useRouter();
   const ref = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -24,6 +26,7 @@ export function ChangePasswordForm({ needsCurrent = true }: { needsCurrent?: boo
             const r = await changeOwnPasswordAction(fd);
             if (!r.ok) { setError(r.error ?? 'Something went wrong. Please try again.'); return; }
             ref.current?.reset();
+            router.refresh();   // the code-sign-in grace ends now, so the form asks for the current password again
             toast.success('Password changed', 'Use your new password next time you sign in. Other devices were signed out.');
           } catch {
             setError('Something went wrong. Please try again.');

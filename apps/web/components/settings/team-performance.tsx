@@ -23,7 +23,8 @@ export async function TeamPerformance({ agencyId, viewerId, all, windowKey }: { 
   const win = PERFORMANCE_WINDOWS.find((w) => w.key === windowKey) ?? PERFORMANCE_WINDOWS[1];
   const perf = await agentPerformance(agencyId, { windowDays: win.days });
   const rows = all ? perf.rows : perf.rows.filter((r) => r.userId === viewerId);
-  const totals = all ? perf.totals : rows[0] ?? perf.totals;
+  // Never fall back to the agency totals for someone limited to their own row.
+  const totals = all ? perf.totals : rows[0] ?? { drafts: 0, sent: 0, viewed: 0, won: 0, booked: 0, revenuePaise: 0n, conversionPct: 0 };
 
   const hasData = rows.some((r) => r.sent > 0 || r.drafts > 0);
   const leader = all ? rows.find((r) => r.won > 0) : undefined;

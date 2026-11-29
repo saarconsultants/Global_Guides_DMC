@@ -71,14 +71,14 @@ export default function SignupPage() {
       footer={<>Already have an account? <Link href="/login" className="text-crimson-700 hover:underline font-medium">Sign in</Link></>}
     >
       <form onSubmit={submit} className="space-y-4">
-        <div><Label required>Agency name</Label><Input value={agencyName} onChange={edit(setAgencyName)} required maxLength={120} autoComplete="organization" placeholder="e.g. Wandermark Travels Pvt Ltd" /></div>
+        <div><Label htmlFor="signup-agency" required>Agency name</Label><Input id="signup-agency" value={agencyName} onChange={edit(setAgencyName)} required maxLength={120} autoComplete="organization" placeholder="e.g. Wandermark Travels Pvt Ltd" /></div>
         <div>
-          <Label>Agency phone <span className="font-normal text-[rgb(var(--text-tertiary))]">(optional)</span></Label>
-          <Input type="tel" value={contact} onChange={edit(setContact)} maxLength={30} autoComplete="tel" placeholder="+91 98765 43210" />
+          <Label htmlFor="signup-phone">Agency phone <span className="font-normal text-[rgb(var(--text-tertiary))]">(optional)</span></Label>
+          <Input id="signup-phone" type="tel" value={contact} onChange={edit(setContact)} maxLength={30} autoComplete="tel" placeholder="+91 98765 43210" />
         </div>
         <hr className="border-border-subtle" />
-        <div><Label required>Your name</Label><Input value={name} onChange={edit(setName)} required maxLength={80} autoComplete="name" /></div>
-        <div><Label required>Email</Label><Input type="email" value={email} onChange={edit(setEmail)} required autoComplete="email" placeholder="you@agency.com" /></div>
+        <div><Label htmlFor="signup-name" required>Your name</Label><Input id="signup-name" value={name} onChange={edit(setName)} required maxLength={80} autoComplete="name" /></div>
+        <div><Label htmlFor="signup-email" required>Email</Label><Input id="signup-email" type="email" value={email} onChange={edit(setEmail)} required autoComplete="email" placeholder="you@agency.com" /></div>
         <div>
           <Label htmlFor="signup-pwd" required>Password</Label>
           <div className="relative">
@@ -96,10 +96,10 @@ export default function SignupPage() {
           <div>
             <p role="status" className="mb-3 text-[13px] text-[rgb(var(--text-secondary))]">We&apos;ve emailed a 6-digit code to <span className="font-semibold text-ink">{email}</span>. It works for 10 minutes.</p>
             <div className="flex items-center justify-between">
-              <Label required>Code from the email</Label>
+              <Label htmlFor="signup-code" required>Code from the email</Label>
               <button type="button" onClick={sendCode} disabled={busy} className="text-xs font-bold text-crimson-700 hover:underline mb-1.5 min-h-6 disabled:opacity-50">Send a new code</button>
             </div>
-            <Input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus placeholder="6-digit code" className="font-mono tracking-[0.3em] text-lg" />
+            <Input id="signup-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus placeholder="6-digit code" className="font-mono tracking-[0.3em] text-lg" />
           </div>
         )}
         {error && <div role="alert" className="rounded-md bg-danger-100 text-danger-500 px-3 py-2 text-sm">{error}</div>}

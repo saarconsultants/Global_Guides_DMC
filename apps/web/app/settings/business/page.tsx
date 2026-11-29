@@ -69,7 +69,7 @@ export default async function BusinessSettingsPage() {
                 </div>
                 <div>
                   <Label htmlFor="website">Website</Label>
-                  <Input id="website" name="website" type="url" defaultValue={a.website ?? ''} maxLength={200} placeholder="www.youragency.com" />
+                  <Input id="website" name="website" type="text" inputMode="url" autoCapitalize="none" spellCheck={false} defaultValue={a.website ?? ''} maxLength={200} placeholder="www.youragency.com" />
                 </div>
                 <div>
                   <Label htmlFor="emergencyPhone">24-hour emergency phone</Label>
