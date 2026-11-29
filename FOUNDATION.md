@@ -41,6 +41,8 @@ Server actions: thrown messages are hidden in production, so prefer `checkPermis
 SUPER_ADMIN passes every `can()`. Already wired: `saveProposal`, `updateProposal`, `duplicateProposal`,
 `reviseProposal` in `lib/db/proposals.ts` use `requirePermission('trip.build')`. Everything else is for the streams.
 Counsellor "own" lead = `createdById`, `assigneeId`, or owner of one of its proposals.
+Without cost.view, every price that leaves the server must already be at the customer level: pass trips and search
+results through `counsellorSellPcts()` + `lib/itinerary/sell-view` (trips get `sellLevel: true`, and saving lowers them back).
 
 ## Flags: `@/lib/flags` (server-only; pass values to client components as props)
 

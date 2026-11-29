@@ -7,6 +7,7 @@ import { Pill } from '@/components/ui/pill';
 import { useMoney } from '@/components/providers/currency-provider';
 import { roomChoices, isSampleHotel, type RoomChoice } from '@/lib/itinerary/rooms';
 import type { Hotel, Room } from '@/lib/itinerary/types';
+import { useBuilderSettings } from './builder-context';
 
 interface Props {
   open: boolean;
@@ -41,7 +42,8 @@ export function ChangeRoomModal({ open, onClose, hotel, nights, onPick, onChange
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, hotel.id, checkIn, checkOut, attempt]);
   const shown = fetchRooms && fetched ? { ...hotel, roomOptions: fetched.options } : hotel;
-  const choices = roomChoices(shown);
+  const { canViewCost } = useBuilderSettings();
+  const choices = roomChoices(shown, !canViewCost);
   const byRoom = new Map<string, RoomChoice[]>();
   for (const c of choices) byRoom.set(c.roomName, [...(byRoom.get(c.roomName) ?? []), c]);
   // Unifystays offer ids change on every room search, so match those by room and board.

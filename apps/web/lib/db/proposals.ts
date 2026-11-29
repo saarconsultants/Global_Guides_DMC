@@ -3,7 +3,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { db } from './client';
-import { requireAgency, type ActorContext } from '@/lib/auth/ctx';
+import { requireAgency } from '@/lib/auth/ctx';
 import { can, requirePermission, proposalScope, leadScope } from '@/lib/auth/permissions';
 import { itineraryPriceBreakdown, validateItineraryPrices } from '@/lib/itinerary/price';
 import { computeTax, taxIsOn, type TaxSettings } from '@/lib/tax';
@@ -13,7 +13,7 @@ import { computeAndRecordCommissions } from './commissions';
 import { parseMarkupRules, parseProductMarkup, resolveTripMarkup } from '@/lib/markup';
 import { flightsEnabled } from '@/lib/flags';
 import { scaleItinerary } from '@/lib/itinerary/sell-view';
-import { counsellorSellPcts } from '@/lib/search/sell-markups';
+import { agencySellPcts } from '@/lib/search/sell-markups';
 import type { Itinerary } from '@/lib/itinerary/types';
 
 const PROPOSAL_PREFIX = 'GG';
@@ -122,11 +122,10 @@ export async function priceProposal(agencyId: string, it: Itinerary, override?: 
 }
 
 // Travel insurance is never sold and flights can't be on a trip while Flights is off (DECISIONS.md).
-// A counsellor's builder holds customer-level prices (lib/itinerary/sell-view): they go back to net here,
-// so the trip is stored and priced exactly as an owner's would be.
-async function tripForSave(actor: Pick<ActorContext, 'role' | 'agencyId'>, raw: Itinerary): Promise<Itinerary> {
-  const pcts = await counsellorSellPcts(actor);
-  const it = pcts ? scaleItinerary(raw, pcts, 'down') : raw;
+// A counsellor's builder holds customer-level prices (lib/itinerary/sell-view, marked sellLevel): they go
+// back to net here, so the trip is stored and priced exactly as an owner's would be.
+async function tripForSave(agencyId: string, raw: Itinerary): Promise<Itinerary> {
+  const it = raw.sellLevel === true ? scaleItinerary(raw, await agencySellPcts(agencyId), 'down') : raw;
   return { ...it, flights: flightsEnabled() ? it.flights : undefined, insurance: { description: it.insurance?.description ?? '', included: false, pricePaise: 0 } };
 }
 
@@ -170,7 +169,7 @@ export function tripChanged(
  */
 export async function updateProposal(args: SaveProposalArgs & { proposalId: string }): Promise<{ id: string; code: string; shareToken: string; status: string }> {
   const actor = await requirePermission('trip.build');
-  const it = await tripForSave(actor, args.itinerary);
+  const it = await tripForSave(actor.agencyId, args.itinerary);
   const p = await db.proposal.findFirst({ where: { id: args.proposalId, agencyId: actor.agencyId, ...proposalScope(actor) } });
   if (!p) throw new Error('Proposal not found.');
   if (p.status === 'BOOKED') throw new Error('This trip is already booked, so it can\u2019t be changed here. Use Copy on the Proposals page to quote a new one.');
@@ -240,7 +239,7 @@ function tripName(it: Itinerary): string {
 
 export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string; code: string; shareToken: string; status: string }> {
   const actor = await requirePermission('trip.build');
-  const it = await tripForSave(actor, args.itinerary);
+  const it = await tripForSave(actor.agencyId, args.itinerary);
 
   // The builder's price is the supplier-net total; the agent's markup goes on top at save.
   const price = await priceProposal(actor.agencyId, it, can(actor.role, 'cost.view') ? args.markupPct : undefined);

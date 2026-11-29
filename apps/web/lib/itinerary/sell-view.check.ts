@@ -1,7 +1,9 @@
 // Self-check: ../../node_modules/.bin/tsx lib/itinerary/sell-view.check.ts
 // A counsellor's customer-level trip must turn back into exactly the owner's net, so the server prices it the same.
 import assert from 'node:assert';
-import { counsellorMarkup, downBy, scaleItinerary, sellPcts, upBy } from './sell-view';
+import { counsellorMarkup, downBy, scaleHotel, scaleItinerary, sellPcts, upBy } from './sell-view';
+import { roomChoices } from './rooms';
+import { hotelsForCity } from './mock-inventory';
 import { itineraryPriceBreakdown, validateItineraryPrices, ItineraryPriceError } from './price';
 import { resolveTripMarkup } from '@/lib/markup';
 
@@ -26,7 +28,9 @@ assert.equal((sell.days[0]!.inclusions[0] as any).transfer.pricePaise, upBy(18)(
 assert.equal((sell.days[0]!.inclusions[0] as any).transfer.supplierInfo.extras[0].pricePaise, null);
 assert.equal(sell.flights!.return!.totalPaise, upBy(5)(3_800_011));
 assert.ok(sell.pricePaise > itineraryPriceBreakdown(net).total);
+assert.equal(sell.sellLevel, true, 'a raised trip is marked, so saving lowers it exactly once');
 const back = scaleItinerary(sell, pcts, 'down');
+assert.equal(back.sellLevel, undefined);
 // Same lines as the owner's net trip, so the server's breakdown, markup and stored JSON match.
 assert.deepEqual(itineraryPriceBreakdown(back), itineraryPriceBreakdown(net));
 assert.equal(JSON.stringify(back.destinations), JSON.stringify(net.destinations));
@@ -54,5 +58,13 @@ const on = { lines, destinationCodes: ['PAR'], travelDate: '2027-01-10' };
 const ownerRule = lines.total + Number(resolveTripMarkup(flat, on).markupPaise);
 const counsellorRule = flatSell.total + Number(resolveTripMarkup(counsellorMarkup(flat), { ...on, lines: flatSell }).markupPaise);
 assert.ok(Math.abs(ownerRule - counsellorRule) <= ownerRule / 10_000, `${ownerRule} vs ${counsellorRule}`);
+
+// Changing room on a sample hotel in a counsellor's builder keeps the customer level (never the bundled net tiers).
+const sample = hotelsForCity('DXB')[0]!;
+const raised = scaleHotel(sample, upBy(18));
+const netTiers = roomChoices(sample), sellTiers = roomChoices(raised, true);
+sellTiers.forEach((c, i) => assert.ok(Math.abs(c.pricePerNightPaise - upBy(18)(netTiers[i]!.pricePerNightPaise)) <= 1, `${c.roomName} ${c.board}`));
+const switched = { ...raised, room: { ...raised.room, name: sellTiers[4]!.roomName }, mealPlan: sellTiers[4]!.board, pricePerNightPaise: sellTiers[4]!.pricePerNightPaise };
+roomChoices(switched, true).forEach((c, i) => assert.ok(Math.abs(c.pricePerNightPaise - sellTiers[i]!.pricePerNightPaise) <= 1, 'switching again does not compound'));
 
 console.log('sell-view.check: ok');

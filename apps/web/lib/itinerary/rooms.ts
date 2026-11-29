@@ -17,7 +17,9 @@ const SAMPLE_BOARDS: Array<[string, number]> = [['Room Only', 1], ['Breakfast In
 
 export const isSampleHotel = (h: Hotel) => !isLiveHotelId(h.id);
 
-export function roomChoices(h: Hotel): RoomChoice[] {
+/** `sellLevel`: the stay is priced at the customer level (a counsellor's builder, lib/itinerary/sell-view), so
+ *  sample tiers carry the same ratio over the sample net rate as the current room. */
+export function roomChoices(h: Hotel, sellLevel = false): RoomChoice[] {
   if (!isSampleHotel(h)) {
     return (h.roomOptions ?? []).map((o) => ({
       roomName: o.roomName, board: o.board, refundable: o.refundable, pricePerNightPaise: o.pricePerNightPaise,
@@ -29,7 +31,11 @@ export function roomChoices(h: Hotel): RoomChoice[] {
   // Priced from the hotel's base rate, not its current one, so switching doesn't compound.
   const base = hotelsForCity(h.cityCode).find((x) => x.id === h.id) ?? h;
   const rooms: Array<[string, number]> = [[base.room.name, 1], ...SAMPLE_TIERS.filter(([name]) => name !== base.room.name)];
-  return rooms.flatMap(([roomName, rate]) => SAMPLE_BOARDS.map(([board, boardRate]) => ({
+  const net = rooms.flatMap(([roomName, rate]) => SAMPLE_BOARDS.map(([board, boardRate]) => ({
     roomName, board, refundable: h.refundable, pricePerNightPaise: Math.round(base.pricePerNightPaise * rate * boardRate),
   })));
+  if (!sellLevel) return net;
+  const cur = net.find((c) => c.roomName === h.room.name && c.board === h.mealPlan)?.pricePerNightPaise ?? base.pricePerNightPaise;
+  const f = cur > 0 ? h.pricePerNightPaise / cur : 1;
+  return net.map((c) => ({ ...c, pricePerNightPaise: Math.round(c.pricePerNightPaise * f) }));
 }

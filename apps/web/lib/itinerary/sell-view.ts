@@ -68,6 +68,9 @@ export function scaleItinerary(it: Itinerary, p: SellPcts, dir: 'up' | 'down'): 
     })),
     flights: it.flights && { ...scaleLeg(it.flights, fl), return: it.flights.return && scaleLeg(it.flights.return, fl) },
     visa: (it.visa ?? []).map((x) => ({ ...x, pricePaise: num(x.pricePaise, v) })),
+    // The flag, not the saver's role, decides whether saving lowers the lines: a trip left open from before
+    // (net) or a role change mid-edit is then never lowered twice or left raised.
+    sellLevel: dir === 'up' ? true : undefined,
   };
   const adults = (out.intake?.rooms ?? []).reduce((s, r) => s + r.adults, 0) || 1;
   out.pricePaise = itineraryNetPaise(out);

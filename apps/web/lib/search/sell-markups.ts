@@ -30,6 +30,11 @@ export async function searchPriceView(): Promise<SearchPriceView> {
 export async function counsellorSellPcts(actor?: Pick<ActorContext, 'role' | 'agencyId'> | null): Promise<SellPcts | null> {
   const a = actor === undefined ? await getActor() : actor;
   if (!a?.agencyId || can(a.role, 'cost.view')) return null;
-  const agency = await db.agency.findUnique({ where: { id: a.agencyId }, select: { markupPct: true, markupConfigJson: true } });
+  return agencySellPcts(a.agencyId);
+}
+
+/** The % each product's lines carry in a customer-level (counsellor) view of this agency's trips. */
+export async function agencySellPcts(agencyId: string): Promise<SellPcts> {
+  const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupConfigJson: true } });
   return sellPcts({ defaultPct: agency?.markupPct ?? 15, productPct: parseProductMarkup(agency?.markupConfigJson) });
 }
