@@ -98,7 +98,10 @@ export async function saveCommissionRuleAction(formData: FormData) {
     note: (formData.get('note') as string) || null,
   };
   // One rule per agency + product, so the applied rate is never a coin toss between duplicates.
-  const clash = await db.commissionRule.findFirst({ where: { agencyId: data.agencyId, productType: data.productType, ...(id && { id: { not: id } }) } });
+  // An edit is only checked when it moves the rule to another agency/product, so old duplicates stay editable.
+  const current = id ? await db.commissionRule.findUnique({ where: { id }, select: { agencyId: true, productType: true } }) : null;
+  const moving = !id || current?.agencyId !== data.agencyId || current?.productType !== data.productType;
+  const clash = moving ? await db.commissionRule.findFirst({ where: { agencyId: data.agencyId, productType: data.productType, ...(id && { id: { not: id } }) } }) : null;
   if (id && clash) return;   // changing a rule's product onto one that already has a rule: keep both as they are
   const target = id || clash?.id;
   const saved = target ? await db.commissionRule.update({ where: { id: target }, data }) : await db.commissionRule.create({ data });
