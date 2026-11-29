@@ -44,7 +44,7 @@ export class HotelbedsHttpError extends Error {
 
 export type Product = 'hotels' | 'activities' | 'transfers';
 
-function baseUrl(): string {
+export function baseUrl(): string {
   return process.env.HOTELBEDS_BASE_URL ?? 'https://api.test.hotelbeds.com';
 }
 

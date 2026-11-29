@@ -25,6 +25,7 @@ import { forTrip } from '@/lib/activities/format';
 import { searchFlights, type FlightOffer } from '@gg/tripjack';
 import { hotelsForCity, activitiesForCity, cityInfo } from '@/lib/itinerary/mock-inventory';
 import type { Activity, CabinClass, FlightLeg, Hotel, IntakeForm, Itinerary, StarRating } from '@/lib/itinerary/types';
+import { itineraryNetPaise } from '@/lib/itinerary/price';
 
 export interface ArchitectInput {
   destinationsText: string;
@@ -321,16 +322,8 @@ Omit m/a/e keys for empty slots. Omit out/ret if no flight menus. Indices must e
     itinerary.flights = { ...toLeg(cheap(flightsOut)), return: flightsRet?.length ? toLeg(cheap(flightsRet)) : undefined };
   }
 
-  // Re-price (mirrors the builder's recalc formula, flights included).
-  let total = 0;
-  for (const d of itinerary.destinations) if (d.stay) total += d.stay.hotel.pricePerNightPaise * d.nights;
-  for (const day of itinerary.days) {
-    for (const inc of day.inclusions) if (inc.kind === 'transfer') total += inc.transfer.pricePaise;
-    for (const slot of ['morning', 'afternoon', 'evening'] as const) { const a = day[slot]; if (a) total += a.pricePaise; }
-  }
-  if (itinerary.insurance.included) total += itinerary.insurance.pricePaise;
-  for (const v of itinerary.visa) if (v.included && v.pricePaise) total += v.pricePaise;
-  if (itinerary.flights) total += itinerary.flights.totalPaise + (itinerary.flights.return?.totalPaise ?? 0);
+  // Re-price with the shared formula (lib/itinerary/price.ts).
+  const total = itineraryNetPaise(itinerary);
   itinerary.pricePaise = total;
   itinerary.pricePerAdultPaise = Math.round(total / adults);
 

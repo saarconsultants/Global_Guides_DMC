@@ -1,3 +1,4 @@
+
 // Pure function: turn an intake form into a full Itinerary skeleton.
 //
 // Hotels: by default this falls back to mock inventory (synchronous, fast).
@@ -7,6 +8,7 @@
 
 import type { IntakeForm, Itinerary, Day, Stay, DayInclusion, VisaItem, InsuranceItem, Hotel } from './types';
 import { pickHotelForStars, airportToHotelTransfer, hotelToAirportTransfer, interCityTransfer, cityInfo } from './mock-inventory';
+import { itineraryNetPaise } from './price';
 
 const HOTEL_CHECKIN_HOUR = 14;
 const HOTEL_CHECKOUT_HOUR = 12;
@@ -122,9 +124,7 @@ export function composeItinerary(intake: IntakeForm, hotelOverrides?: Record<str
 
   // Pricing — sum of all paise components × pax
   const adults = intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;
-  let total = 0;
-  for (const d of destinations) if (d.stay) total += d.stay.hotel.pricePerNightPaise * d.nights;
-  for (const day of days) for (const inc of day.inclusions) if (inc.kind === 'transfer') total += inc.transfer.pricePaise;
+  const total = itineraryNetPaise({ destinations, days, visa, intake });
 
   return {
     id,

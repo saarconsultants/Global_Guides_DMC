@@ -30,9 +30,10 @@ export async function loginAction(args: { email: string; password: string }): Pr
 
 const SUSPENDED = 'Your agency is suspended. Contact the platform admin.';
 
-async function startSession(user: { id: string; agencyId: string | null; role: string; email: string; name: string | null }): Promise<{ ok: true; redirectTo: string }> {
+async function startSession(user: { id: string; agencyId: string | null; role: string; email: string; name: string | null; sessionVersion: number }): Promise<{ ok: true; redirectTo: string }> {
   const s = await getSession();
   s.userId = user.id;
+  s.sv = user.sessionVersion;
   s.agencyId = user.agencyId ?? undefined;
   s.role = user.role as any;
   s.email = user.email;

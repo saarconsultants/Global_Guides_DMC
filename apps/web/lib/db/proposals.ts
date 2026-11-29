@@ -3,6 +3,8 @@
 import { randomBytes } from 'node:crypto';
 import { db } from './client';
 import { requireAgency } from '@/lib/auth/ctx';
+import { requirePermission } from '@/lib/auth/permissions';
+import { itineraryNetPaise, validateItineraryPrices } from '@/lib/itinerary/price';
 import { computeAndRecordCommissions } from './commissions';
 import { emitNotification } from './notifications';
 import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
@@ -27,15 +29,21 @@ export interface SaveProposalArgs {
   markupPct?: number;        // override of agency default
 }
 
-/** Net (the builder's price), the agent's markup on top, and the customer total. */
+/**
+ * Net (added up here from the trip's lines, never the browser's total), the agent's markup on top,
+ * and the customer total. Throws ItineraryPriceError (friendly message) on a negative, fractional or
+ * non-numeric line price.
+ */
 async function priceProposal(agencyId: string, it: Itinerary, override?: number) {
-  const net = BigInt(it.pricePaise);
+  validateItineraryPrices(it);
+  const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupRulesJson: true, visaFeePaise: true } });
+  const net = BigInt(itineraryNetPaise(it, { visaFeePaise: agency?.visaFeePaise ?? 0n }));
+  if (Number(net) !== it.pricePaise) console.warn('[priceProposal] browser total differs from the server total', it.id, it.pricePaise, String(net));
   let markupPct: number;
   if (typeof override === 'number' && override >= 0 && override <= 100) {
     markupPct = override;
   } else {
     // No per-proposal override: the agency's destination/season rules, then its default.
-    const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupRulesJson: true } });
     markupPct = resolveTripMarkupPct(agency?.markupPct ?? 15, {
       rules: parseMarkupRules(agency?.markupRulesJson),
       destinationCodes: it.destinations.map((d) => d.cityCode),
@@ -65,7 +73,7 @@ const contentOf = (it: Itinerary) => ({
  * A proposal the customer already accepted goes back to SENT, because what they accepted has changed.
  */
 export async function updateProposal(args: SaveProposalArgs & { proposalId: string }): Promise<{ id: string; code: string; shareToken: string }> {
-  const actor = await requireAgency();
+  const actor = await requirePermission('trip.build');
   const it = args.itinerary;
   const p = await db.proposal.findFirst({ where: { id: args.proposalId, agencyId: actor.agencyId } });
   if (!p) throw new Error('Proposal not found.');
@@ -107,7 +115,7 @@ function tripName(it: Itinerary): string {
 }
 
 export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string; code: string; shareToken: string }> {
-  const actor = await requireAgency();
+  const actor = await requirePermission('trip.build');
   const it = args.itinerary;
 
   // The builder's price is the supplier-net total; the agent's markup goes on top at save.
@@ -125,6 +133,7 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
       nights: it.destinations.reduce((s, d) => s + d.nights, 0),
       source: 'builder',
       status: 'QUOTED',
+      createdById: actor.userId,
     },
   });
 
@@ -201,7 +210,7 @@ export async function getProposal(id: string) {
 }
 
 export async function duplicateProposal(sourceId: string): Promise<{ id: string; code: string } | null> {
-  const actor = await requireAgency();
+  const actor = await requirePermission('trip.build');
   const src = await db.proposal.findFirst({ where: { id: sourceId, agencyId: actor.agencyId } });
   if (!src) return null;
 
@@ -239,7 +248,7 @@ export async function duplicateProposal(sourceId: string): Promise<{ id: string;
 // Create a revised version: a linked copy with version+1. The source is
 // marked SUPERSEDED. Returns the new proposal id+code (or null).
 export async function reviseProposal(sourceId: string): Promise<{ id: string; code: string } | null> {
-  const actor = await requireAgency();
+  const actor = await requirePermission('trip.build');
   const src = await db.proposal.findFirst({ where: { id: sourceId, agencyId: actor.agencyId } });
   if (!src) return null;
 
@@ -270,7 +279,7 @@ export async function reviseProposal(sourceId: string): Promise<{ id: string; co
     },
   });
   // Retire the old version so its share link no longer collects responses.
-  await db.proposal.update({ where: { id: src.id }, data: { status: 'SUPERSEDED' } });
+  await db.proposal.update({ where: { id: src.id }, data: { status: 'SUPERSEDED', supersededById: next.id } });
   if (src.leadId) {
     await db.leadNote.create({ data: { leadId: src.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Revised ${src.code} → ${next.code} (v${(next as any).version})` } });
   }

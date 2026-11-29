@@ -13,6 +13,7 @@
 import { searchTransfers, isLive } from '@gg/hotelbeds';
 import { searchLiveHotels, anyHotelSupplierLive } from '@/lib/hotels/live';
 import { composeItinerary } from '@/lib/itinerary/compose';
+import { itineraryNetPaise } from '@/lib/itinerary/price';
 import { cityInfo } from '@/lib/itinerary/mock-inventory';
 import { airportPlace } from '@/lib/airport-coords';
 import { quoteLeamigoLeg, hotelPoint, pickDefault, leamigoIsLive, type PlacePoint } from '@/lib/transfers/leamigo';
@@ -172,9 +173,7 @@ async function composeWithLive(intake: IntakeForm): Promise<Itinerary> {
     );
 
     // Recompute totals since transfer prices changed
-    let total = 0;
-    for (const d of itinerary.destinations) if (d.stay) total += d.stay.hotel.pricePerNightPaise * d.nights;
-    for (const day of itinerary.days) for (const inc of day.inclusions) if (inc.kind === 'transfer') total += inc.transfer.pricePaise;
+    const total = itineraryNetPaise(itinerary);
     itinerary.pricePaise = total;
     itinerary.pricePerAdultPaise = Math.round(total / adults);
   }

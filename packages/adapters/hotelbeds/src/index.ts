@@ -5,7 +5,7 @@ export { searchActivities } from './activities';
 export { searchTransfers } from './transfers';
 export { fetchHotelImages, getHotelDetail, registerHotelContentStore } from './content';
 export type { HotelDetail, HotelContentStore } from './content';
-export { isLive, isEnabled, probeHotelbeds } from './client';
+export { isLive, isEnabled, probeHotelbeds, baseUrl } from './client';
 export type { HotelbedsProbeResult } from './client';
 export { toHotelbedsDestination, IATA_TO_HOTELBEDS_DESTINATION } from './destinations';
 

@@ -3,6 +3,8 @@
 
 import { create } from 'zustand';
 import type { Itinerary, Hotel, Activity, FlightSelection, FlightLeg, Transfer } from './types';
+// Shared with the server, which re-adds the total itself (never trusts this one).
+import { itineraryNetPaise as recalcPrice } from './price';
 
 interface ItineraryStoreState {
   byId: Record<string, Itinerary>;
@@ -158,24 +160,6 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       return { byId: { ...s.byId, [id]: { ...cur, days: cur.days.map((d) => d.dayNo === dayNo ? { ...d, departureDetails: details } : d) } } };
     }),
 }));
-
-function recalcPrice(it: Itinerary): number {
-  let total = 0;
-  for (const d of it.destinations) if (d.stay) total += d.stay.hotel.pricePerNightPaise * d.nights;
-  for (const day of it.days) {
-    for (const inc of day.inclusions) if (inc.kind === 'transfer') total += inc.transfer.pricePaise;
-    for (const slot of ['morning','afternoon','evening'] as const) {
-      const act = day[slot]; if (act) total += act.pricePaise;
-    }
-  }
-  if (it.insurance.included) total += it.insurance.pricePaise;
-  for (const v of it.visa) if (v.included && v.pricePaise) total += v.pricePaise;
-  if (it.flights) {
-    total += it.flights.totalPaise;
-    if (it.flights.return) total += it.flights.return.totalPaise;
-  }
-  return total;
-}
 
 function recalcPerAdult(it: Itinerary): number {
   const adults = it.intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;

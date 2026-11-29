@@ -18,6 +18,9 @@ import { leamigoLegs, validateContact, bookTransfers, type TransferQuote, type S
 import { isLive as leamigoLive } from '@gg/leamigo';
 import { isLive as unifyLive } from '@gg/unifystays';
 import { bookUnifyStays, missingGuestDetails, type SupplierUnifyBooking } from './unifystays';
+import { validateItineraryPrices, walletDebitPaise } from '@/lib/itinerary/price';
+
+const NO_PRICE = 'This trip has no valid price. Open it in the builder, save it again, then book.';
 
 export type SupplierItem = SupplierHotelBooking | SupplierUnifyBooking | SupplierTransferBooking;
 
@@ -44,6 +47,7 @@ export async function confirmProposalBooking(args: {
   // Never take payment on a made-up price, however this was reached.
   const samples = sampleItems(it);
   if (samples.length) return { ok: false, code: 'bad_status', error: `Can't book sample prices: ${samples.map((x) => x.hotelName).join(', ')}.` };
+  try { validateItineraryPrices(it); } catch { return { ok: false, code: 'bad_status', error: NO_PRICE }; }
 
   // Which stays must go through Hotelbeds?
   const hbStays = isLive('hotels') ? it.destinations.filter((d) => d.stay?.hotel.id.startsWith('HB-')) : [];
@@ -74,9 +78,12 @@ export async function confirmProposalBooking(args: {
     if (rises.length && !args.acceptPriceChange) return { ok: false, code: 'price_change', error: `Supplier price went up for ${rises.map((x) => x.n).join(', ')}. Accept the new price to continue.` };
   }
 
-  // Wallet debit: the proposal's net cost, plus any supplier increase the agent accepted.
-  const increase = [...quoteHotels, ...quoteTransfers].reduce((s, h) => s + Math.max(0, h.netPaise - h.quotedPaise), 0);
-  const net = proposal.netCostPaise + BigInt(increase);
+  // Wallet debit, worked out on the server from the saved trip (never a browser total): see walletDebitPaise.
+  const visaFee = (await db.agency.findUnique({ where: { id: agencyId }, select: { visaFeePaise: true } }))?.visaFeePaise ?? 0n;
+  const net = walletDebitPaise({ it, storedNetPaise: proposal.netCostPaise, visaFeePaise: visaFee, quotes: [...quoteHotels, ...quoteTransfers] });
+  // A real booking with live items must charge something. (Test-supplier bookings skip the debit
+  // before this point instead: see FOUNDATION.md "Test bookings".)
+  if (net < 0n || (liveCount > 0 && net === 0n)) return { ok: false, code: 'bad_status', error: NO_PRICE };
   const priorStatus = proposal.status;
 
   let bookingId: string;
@@ -91,8 +98,8 @@ export async function confirmProposalBooking(args: {
       const limit = (await tx.agency.findUnique({ where: { id: agencyId }, select: { creditLimitPaise: true } }))?.creditLimitPaise ?? 0n;
       const debited = await tx.agency.updateMany({ where: { id: agencyId, walletPaise: { gte: net - limit } }, data: { walletPaise: { decrement: net } } });
       if (debited.count === 0) throw new Error('INSUFFICIENT_FUNDS');
-      const b = await tx.booking.create({ data: { agencyId, proposalId, paidPaise: net, status: liveCount ? 'PENDING' : 'CONFIRMED' } });
-      await tx.walletTxn.create({ data: { agencyId, type: 'DEBIT', amountPaise: net, ref: proposal.code, note: `Booking · ${proposal.name}` } });
+      const b = await tx.booking.create({ data: { agencyId, proposalId, paidPaise: net, status: liveCount ? 'PENDING' : 'CONFIRMED', bookedById: userId } });
+      await tx.walletTxn.create({ data: { agencyId, type: 'DEBIT', amountPaise: net, ref: proposal.code, note: `Booking · ${proposal.name}`, createdById: userId, bookingId: b.id } });
       return b;
     })).id;
   } catch (e: any) {

@@ -12,6 +12,9 @@ export interface SessionPayload {
   // Super-admin "view as agency": when set, the admin sees the agency-side app
   // scoped to this agency. Only honoured for SUPER_ADMIN.
   impersonatingAgencyId?: string;
+  // Copy of User.sessionVersion when the session started; getActor() refuses a mismatch.
+  // Set it wherever a session starts (s.sv = user.sessionVersion); missing reads as 0.
+  sv?: number;
 }
 
 const SESSION_PASSWORD = process.env.SESSION_PASSWORD ?? 'dev-only-please-change-min-32-chars-long-secret';
@@ -29,6 +32,7 @@ export const sessionOptions: SessionOptions = {
     httpOnly: true,
     sameSite: 'lax',
     path: '/',
-    maxAge: 60 * 60 * 24 * 30,           // 30 days
+    maxAge: 60 * 60 * 24 * 14,           // 14 days
   },
+  ttl: 60 * 60 * 24 * 14,                 // 14 days (iron-session's own seal expiry; keep equal to maxAge)
 };

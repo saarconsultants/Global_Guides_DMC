@@ -35,7 +35,7 @@ export class TripjackBizError extends Error {
   }
 }
 
-function baseUrl(): string {
+export function baseUrl(): string {
   return process.env.TRIPJACK_BASE_URL ?? 'https://apitest.tripjack.com';
 }
 
