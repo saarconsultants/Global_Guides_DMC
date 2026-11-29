@@ -7,7 +7,7 @@ import { encodeRooms, MAX_ADULTS, MAX_CHILDREN } from '@/lib/hotels/occupancy';
 import { Dialog } from '@/components/ui/dialog';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { ExpandableText } from '@/components/common/expandable-text';
-import { useMoney } from '@/components/providers/currency-provider';
+import { useSearchMoney } from '@/components/search/price-view';
 import { Clock, MapPin, Tag, Ticket } from 'lucide-react';
 import type { Activity } from '@/lib/itinerary/types';
 import { supplierOf, fmtDuration, unitPrice, listOnlyLabel } from '@/lib/activities/format';
@@ -43,7 +43,7 @@ interface Props {
 }
 
 export function ActivitiesBrowser({ activities, cityName, cityCode, travellers, childCount = 0, date }: Props) {
-  const money = useMoney();
+  const { fmt: money, customer } = useSearchMoney('ACTIVITY');
   // Keyed by the listed activity's id: a checked listing stays checked on its card and isn't asked again.
   const [over, setOver] = useState<Record<string, Activity>>({});
   const [detail, setDetail] = useState<{ key: string; a: Activity } | null>(null);
@@ -85,7 +85,7 @@ export function ActivitiesBrowser({ activities, cityName, cityCode, travellers, 
               <div className="mt-auto border-t-2 border-dashed border-border-subtle px-4 py-3 flex items-end justify-between">
                 {a.listOnly
                   ? <div><div className="label">Listed from</div><div className="money text-[17px] text-ink mt-0.5">{fromPrice(a)}</div></div>
-                  : <div><div className="label">{unitPrice(a).basis === 'group' ? 'Private, per group' : 'From, per person'}</div><div className="money text-[17px] text-ink mt-0.5">{money(unitPrice(a).paise)}</div></div>}
+                  : <div><div className="label">{unitPrice(a).basis === 'group' ? 'Private, per group' : 'From, per person'}{customer ? ' (est.)' : ''}</div><div className="money text-[17px] text-ink mt-0.5">{money(unitPrice(a).paise)}</div></div>}
                 <span aria-hidden className="text-[12.5px] font-bold text-crimson-700">{(a.options?.length ?? 0) > 1 ? `${a.options!.length} options` : 'Details'}</span>
               </div>
           </article>
@@ -135,7 +135,7 @@ export function ActivitiesBrowser({ activities, cityName, cityCode, travellers, 
               ) : (
                 <>
                   <div>
-                    <p className="label">{unitPrice(d).basis === 'group' ? 'Private, per group' : 'From, per person'}</p>
+                    <p className="label">{customer ? 'Customer price, ' : ''}{unitPrice(d).basis === 'group' ? 'private, per group' : 'from, per person'}{customer ? ' (est.)' : ''}</p>
                     <p className="money text-[22px] text-ink mt-0.5">{money(unitPrice(d).paise)}</p>
                     {supplierOf(d) && <p className="text-xs text-[rgb(var(--text-secondary))] mt-0.5 tnum">{money(d.pricePaise)} for {party} traveller{party !== 1 ? 's' : ''}</p>}
                   </div>

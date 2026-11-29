@@ -12,6 +12,8 @@ import { promoSrc } from '@/lib/promos';
 import { formatDateShort, addDaysIso } from '@/lib/utils';
 import { todayIST } from '@/lib/format';
 import { flightsEnabled } from '@/lib/flags';
+import { searchPriceView } from '@/lib/search/sell-markups';
+import { PriceViewProvider } from '@/components/search/price-view';
 import type { CabinClass } from '@/lib/itinerary/types';
 
 export const dynamic = 'force-dynamic';
@@ -85,9 +87,11 @@ export default async function FlightsPage({ searchParams }: PageProps) {
         )}
 
         {(hasQuery || isMulti) && (
-          <Suspense key={searchKey} fallback={<ResultsLoading />}>
-            <FlightSearchResults sp={sp} multiLegs={multiLegs} isMulti={isMulti} searchKey={searchKey} />
-          </Suspense>
+          <PriceViewProvider view={await searchPriceView()}>
+            <Suspense key={searchKey} fallback={<ResultsLoading />}>
+              <FlightSearchResults sp={sp} multiLegs={multiLegs} isMulti={isMulti} searchKey={searchKey} />
+            </Suspense>
+          </PriceViewProvider>
         )}
       </div>
     </div>

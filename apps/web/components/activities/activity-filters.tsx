@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import type { Activity } from '@/lib/itinerary/types';
+import { PriceViewToggle } from '@/components/search/price-view';
 
 type Sort = 'price_low' | 'price_high' | 'name';
 type Length = 'any' | 'short' | 'half' | 'long';
@@ -117,7 +118,10 @@ export function ActivityFilterBar({ f, total }: { f: ReturnType<typeof useActivi
         {toggle('Open date', f.openDate, f.setOpenDate)}
         {f.hasListOnly && toggle('Bookable now', f.bookable, f.setBookable)}
         {f.active && <button type="button" onClick={f.reset} className="h-10 px-2 text-sm font-bold text-crimson-700 hover:underline">Clear filters</button>}
-        <span className="ml-auto text-xs text-[rgb(var(--text-secondary))] tnum">{f.filtered.length} of {total}</span>
+        <span className="ml-auto inline-flex items-center gap-3">
+          <PriceViewToggle />
+          <span className="text-xs text-[rgb(var(--text-secondary))] tnum">{f.filtered.length} of {total}</span>
+        </span>
       </div>
     </div>
   );

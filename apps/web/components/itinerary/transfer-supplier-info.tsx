@@ -1,6 +1,6 @@
 'use client';
 import { Pill } from '@/components/ui/pill';
-import { useMoney } from '@/components/providers/currency-provider';
+import { useSearchMoney } from '@/components/search/price-view';
 import type { TransferSupplierInfo } from '@/lib/itinerary/types';
 
 export function TransferSupplierPhoto({ info }: { info?: TransferSupplierInfo }) {
@@ -14,7 +14,8 @@ export function TransferSupplierPhoto({ info }: { info?: TransferSupplierInfo })
 
 /** Everything the supplier says about a ride: who runs it, the car, what's included, the terms. */
 export function TransferSupplierDetails({ info, chosen, onToggleExtra }: { info?: TransferSupplierInfo; chosen?: string[]; onToggleExtra?: (name: string) => void }) {
-  const money = useMoney();
+  // Follows the Transfers page's Net / Customer price switch; net inside the builder.
+  const { fmt: money } = useSearchMoney('TRANSFER');
   if (!info) return null;
   const facts = [
     info.operator && `Operator: ${info.operator}`,

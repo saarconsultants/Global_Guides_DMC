@@ -14,6 +14,8 @@ import { RouteCode } from '@/components/ui/pass';
 import Link from 'next/link';
 import { formatDateShort, addDaysIso } from '@/lib/utils';
 import { todayIST } from '@/lib/format';
+import { searchPriceView } from '@/lib/search/sell-markups';
+import { PriceViewProvider } from '@/components/search/price-view';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -127,7 +129,9 @@ async function ActivityResults({ city, from, adults, children, name }: { city: s
           {activities.length === 0 ? (
             <Card><CardContent className="py-12"><EmptyState dense icon={<Sparkles className="w-7 h-7" />} title="No activities found" body="Try a different city." /></CardContent></Card>
           ) : (
-            <ActivitiesBrowser activities={activities} cityName={cityName} cityCode={city} travellers={nAdults} childCount={nChildren} date={from} />
+            <PriceViewProvider view={await searchPriceView()}>
+              <ActivitiesBrowser activities={activities} cityName={cityName} cityCode={city} travellers={nAdults} childCount={nChildren} date={from} />
+            </PriceViewProvider>
           )}
           <p className="text-xs text-[rgb(var(--text-tertiary))] text-center pt-2">
             To add an activity to a customer trip, use <span className="font-bold">Add activity</span> on any day in the builder.

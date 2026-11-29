@@ -5,7 +5,7 @@ import { Pill } from '@/components/ui/pill';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Pass, PassMain, PassStub, Perforation } from '@/components/ui/pass';
-import { useMoney } from '@/components/providers/currency-provider';
+import { useSearchMoney, PriceViewToggle } from '@/components/search/price-view';
 import type { Hotel } from '@/lib/itinerary/types';
 import { Star, Search, Hotel as HotelIcon } from 'lucide-react';
 import Link from 'next/link';
@@ -75,7 +75,7 @@ function freeUntil(policies?: Array<{ from: string }>): string | null {
 }
 
 export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none', initialFilters, capped }: Props) {
-  const money = useMoney();
+  const { fmt: money, customer } = useSearchMoney('HOTEL');
   const sp = useSearchParams();
   const [checked, setChecked] = useState<Record<string, Hotel>>({});
   const hotels = useMemo(() => searched.map((h) => checked[h.id] ?? h), [searched, checked]);
@@ -144,6 +144,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
           <Input type="search" aria-label="Filter hotels by name or area" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by hotel name or area" className="pl-9" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <PriceViewToggle />
           <select aria-label="Board" className={selectCls} value={board} onChange={(e) => setView({ board: e.target.value })}>
             <option value="">Any board</option>
             {BOARDS.map((b) => <option key={b} value={b}>{b}</option>)}
@@ -225,7 +226,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
           </PassMain>
           <Perforation />
           <PassStub>
-            <div className="label" title="Your cost before markup">Net per night</div>
+            <div className="label" title={customer ? 'Your markup added; destination and season rules apply when the trip is saved' : 'Your cost before markup'}>{customer ? 'Customer price per night (est.)' : 'Net per night'}</div>
             {h.needsPriceCheck ? (
               <>
                 <div className="text-[14px] font-bold text-ink leading-tight">Price not loaded</div>

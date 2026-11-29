@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useMoney } from '@/components/providers/currency-provider';
+import { useSearchMoney } from '@/components/search/price-view';
 import { Spinner } from '@/components/ui/spinner';
 import { bookableFrom, cancellationRulesText } from '@/lib/activities/format';
 import type { Activity, ActivityOptionChoice } from '@/lib/itinerary/types';
@@ -81,7 +81,8 @@ function OptionAvailability({ activityId, option, date, auto, askable }: { activ
 
 /** The option list. With `onChoose` an agent can switch option; without it, it reads as a price list. */
 export function ActivityOptions({ a, chosenOptionId, onChoose, date }: { a: Activity; chosenOptionId?: number; onChoose?: (o: ActivityOptionChoice) => void; date?: string }) {
-  const money = useMoney();
+  // Follows the search screen's Net / Customer price switch; net inside the builder.
+  const { fmt: money } = useSearchMoney('ACTIVITY');
   const options = a.options ?? [];
   if (options.length === 0) return null;
   return (

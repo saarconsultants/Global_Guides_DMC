@@ -5,7 +5,7 @@ import { ArrowLeftRight, Car } from 'lucide-react';
 import { CitySearchCombobox } from '@/components/common/city-search-combobox';
 import { AirportCodeCell } from '@/components/flights/airport-code-cell';
 import { TransferSupplierDetails, TransferSupplierPhoto } from '@/components/itinerary/transfer-supplier-info';
-import { useMoney } from '@/components/providers/currency-provider';
+import { useSearchMoney, PriceViewToggle } from '@/components/search/price-view';
 import { HeroBand, HeroBar, HeroCell, HeroDate, HeroSubmit, HeroTab, HeroTabs, heroControl } from '@/components/ui/hero-search';
 import { Pill } from '@/components/ui/pill';
 import { Spinner } from '@/components/ui/spinner';
@@ -36,7 +36,7 @@ const classLabel = (v: TransferVehicle) => (v === 'PRIVATE_PREMIUM' ? 'Private P
 
 /** Browse live transfers and cars with driver. Booking happens from a trip, like activities. */
 export function TransferSearch({ heroImg, defaults = {} }: { heroImg?: string | null; defaults?: TransferSearchParams }) {
-  const money = useMoney();
+  const { fmt: money, customer } = useSearchMoney('TRANSFER');
   const d = defaults;
   const [mode, setMode] = useState<Mode>(d.mode === 'city' || d.mode === 'rental' ? d.mode : 'airport');
   const [fromAirport, setFromAirport] = useState(d.dir !== 'to');
@@ -192,6 +192,7 @@ export function TransferSearch({ heroImg, defaults = {} }: { heroImg?: string | 
                 })}
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <PriceViewToggle />
                 <Pill variant="live">{results.length} with live prices{searched?.roundTrip ? ' · return trips' : ''}</Pill>
                 <Link href={`/itinerary/new?${new URLSearchParams({ dest: city, date: searched?.date ?? date, adults: passengers })}` as any}
                   className="inline-flex items-center min-h-9 px-3 rounded-md border border-border bg-surface text-[13px] font-semibold text-ink hover:border-border-strong">Plan a trip to {cityInfo(city).name}</Link>
@@ -208,6 +209,7 @@ export function TransferSearch({ heroImg, defaults = {} }: { heroImg?: string | 
                     <TransferSupplierDetails info={t.supplierInfo} />
                   </div>
                   <div className="text-right shrink-0">
+                    {customer && <p className="label">Customer price (est.)</p>}
                     <p className="money text-[17px] text-ink">{money(t.pricePaise)}</p>
                     {searched?.roundTrip && t.kind !== 'rental' && <p className="text-[11px] text-[rgb(var(--text-secondary))] max-w-[160px]">both ways · quote only, book each way from the trip</p>}
                   </div>

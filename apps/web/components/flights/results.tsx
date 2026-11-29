@@ -2,10 +2,10 @@ import type { FlightSearchResult, FlightOffer } from '@gg/tripjack';
 import { Pill } from '@/components/ui/pill';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Pass, PassMain, PassStub, Perforation } from '@/components/ui/pass';
-import { getDisplayMoney } from '@/lib/money-server';
 import { Plane, Luggage } from 'lucide-react';
 import { SelectFlightButton, type FlightLegKind } from './select-flight-button';
 import { OfferSort } from './offer-sort';
+import { SearchPrice, SearchPriceLabel, PriceViewToggle } from '@/components/search/price-view';
 import type { CabinClass } from '@/lib/itinerary/types';
 
 /**
@@ -13,7 +13,6 @@ import type { CabinClass } from '@/lib/itinerary/types';
  * a round trip's return list and later multi-city flights, where that trip would start in the wrong city.
  */
 export async function FlightResults({ result, returnTo, cabin, leg, planTrip = true }: { result: FlightSearchResult; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; planTrip?: boolean }) {
-  const { fmt } = await getDisplayMoney();
   if (!result.offers.length) {
     return <EmptyState icon={<Plane className="w-5 h-5" />} title="No fares on this route and date" body="Try the day before or after, or switch to a nearby airport." />;
   }
@@ -25,11 +24,12 @@ export async function FlightResults({ result, returnTo, cabin, leg, planTrip = t
     departAt: offer.segments[0]?.departureAt ?? '',
     stops: offer.segments.length - 1,
     refundable: offer.refundable,
-    card: <OfferPass offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} fmt={fmt} sample={sample} planTrip={planTrip} />,
+    card: <OfferPass offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} sample={sample} planTrip={planTrip} />,
   }));
   return (
     <OfferSort rows={rows}>
       {returnTo && <Pill variant="info">Attaching {leg === 'return' ? 'return leg' : 'outbound leg'}</Pill>}
+      <PriceViewToggle />
     </OfferSort>
   );
 }
@@ -47,7 +47,7 @@ export function layoversOf(offer: FlightOffer): Array<{ at: string; min: number 
   });
 }
 
-function OfferPass({ offer, returnTo, cabin, leg, fmt, sample, planTrip }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; fmt: (p: number | bigint) => string; sample: boolean; planTrip: boolean }) {
+function OfferPass({ offer, returnTo, cabin, leg, sample, planTrip }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; sample: boolean; planTrip: boolean }) {
   const first = offer.segments[0]!;
   const last = offer.segments[offer.segments.length - 1]!;
   const layovers = layoversOf(offer);
@@ -86,9 +86,9 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt, sample, planTrip }: { off
       </PassMain>
       <Perforation />
       <PassStub>
-        <div className="label" title="Your cost before markup">Net fare · {travellers} traveller{travellers !== 1 ? 's' : ''}</div>
-        <div className="money text-[24px] text-ink leading-none">{fmt(offer.fare.totalPaise)}</div>
-        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">taxes included{travellers > 1 && offer.fare.perAdultPaise ? ` · ${fmt(offer.fare.perAdultPaise)} per adult` : ''}</div>
+        <div className="label"><SearchPriceLabel product="FLIGHT" net="Net fare" /> · {travellers} traveller{travellers !== 1 ? 's' : ''}</div>
+        <div className="money text-[24px] text-ink leading-none"><SearchPrice paise={offer.fare.totalPaise} product="FLIGHT" /></div>
+        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">taxes included{travellers > 1 && offer.fare.perAdultPaise ? <> · <SearchPrice paise={offer.fare.perAdultPaise} product="FLIGHT" /> per adult</> : ''}</div>
         {sample
           ? <p className="mt-1 text-[12px] font-semibold text-amber-700">Sample fare: can&apos;t be added to a trip</p>
           : (returnTo || planTrip) && <SelectFlightButton offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} />}

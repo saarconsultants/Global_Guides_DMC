@@ -13,6 +13,8 @@ import { promoSrc } from '@/lib/promos';
 import Link from 'next/link';
 import { RouteCode } from '@/components/ui/pass';
 import { formatDateRange, addDaysIso } from '@/lib/utils';
+import { searchPriceView } from '@/lib/search/sell-markups';
+import { PriceViewProvider } from '@/components/search/price-view';
 import { todayIST } from '@/lib/format';
 import type { StarRating } from '@/lib/itinerary/types';
 
@@ -120,6 +122,7 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
     hotels = hotelsForCity(city);
   }
 
+  const priceView = await searchPriceView();
   const totalBeforeFilter = hotels.length;
   if (sp.star) {
     if (sp.star === '4plus') hotels = hotels.filter((h) => h.stars >= 4);
@@ -153,6 +156,7 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
         </p>
         {(hotels.length > 0 || state === 'none') && <Pill variant={badge.variant} className="max-w-full whitespace-normal text-left leading-tight">{badge.label}</Pill>}
       </div>
+      <PriceViewProvider view={priceView}>
       <HotelResults
         hotels={hotels} nights={nights} checkin={checkin} adults={adults}
         initialFilters={{ board: sp.board, refundable: sp.refundable === '1', sort: sp.sort }}
@@ -161,6 +165,7 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
         stay={{ checkIn: checkin, checkOut: checkout, rooms: occupancy, nationality: sp.nationality ?? residence }}
         share={{ cityName, checkIn: checkin, checkOut: checkout, rooms: occupancy.map((r) => ({ adults: r.adults, children: r.children })) }}
       />
+      </PriceViewProvider>
     </>
   );
 }
