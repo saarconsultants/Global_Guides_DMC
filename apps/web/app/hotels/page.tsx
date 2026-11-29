@@ -158,7 +158,7 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
           Hotels in <span className="font-bold text-ink">{cityName}</span> · <span className="font-mono font-bold text-ink tnum whitespace-nowrap">{formatDateRange(checkin, checkout)}</span>
           {filteredOut > 0 && <span className="text-xs ml-2 whitespace-nowrap">({filteredOut} hidden by filters)</span>}
         </p>
-        <Pill variant={badge.variant} className="max-w-full whitespace-normal text-left leading-tight">{badge.label}</Pill>
+        {(hotels.length > 0 || state === 'none') && <Pill variant={badge.variant} className="max-w-full whitespace-normal text-left leading-tight">{badge.label}</Pill>}
       </div>
       <HotelResults
         hotels={hotels} nights={nights} checkin={checkin} adults={adults}
