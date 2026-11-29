@@ -148,7 +148,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
       {/* The pass, overlapping the brand band. */}
       <div className="relative mx-auto max-w-3xl px-4 sm:px-6 -mt-16">
         <div className="rounded-lg bg-surface shadow-md overflow-hidden flex flex-col sm:flex-row">
-          <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-4 p-5">
+          <div className="flex-1 grid grid-cols-2 gap-4 p-5 min-w-0">
             <div><div className="label">Destinations</div><div className="mt-1 text-[15px] font-bold text-ink truncate">{cities.length}</div><div className="text-[12px] text-[rgb(var(--text-secondary))] truncate">{cities.join(' · ')}</div></div>
             <div><div className="label">Nights</div><div className="mt-1 font-mono text-[22px] font-bold text-ink leading-none tnum">{nights}</div></div>
             <div><div className="label">Depart</div><div className="mt-1 font-mono text-[14px] font-bold text-ink tnum whitespace-nowrap">{formatTripDate(p.travelDate)}</div></div>
