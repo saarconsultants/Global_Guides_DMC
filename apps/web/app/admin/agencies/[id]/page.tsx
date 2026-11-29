@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const actor = await getActor();
   if (actor?.role !== 'SUPER_ADMIN') return { title: 'Agency' };
   const a = await db.agency.findUnique({ where: { id: (await params).id }, select: { name: true } }).catch(() => null);
-  return { title: a?.name ?? 'Agency' };
+  return { title: a?.name ?? 'Not found' };
 }
 
 export default async function AdminAgencyDetail({ params }: { params: Promise<{ id: string }> }) {

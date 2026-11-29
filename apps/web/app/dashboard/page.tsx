@@ -15,6 +15,7 @@ import { TEMPLATE_CARD_SELECT } from '@/lib/db/templates';
 import { formatDateShort, formatDayMonth } from '@/lib/utils';
 import { hourIST } from '@/lib/format';
 import { flightsEnabled } from '@/lib/flags';
+import { can } from '@/lib/auth/permissions';
 import { getDisplayMoney } from '@/lib/money-server';
 import { StatCard } from '@/components/ui/stat-card';
 import { cloneAndRedirectAction } from '@/app/actions/clone-template';
@@ -314,7 +315,7 @@ export default async function DashboardPage() {
         <section>
           <div className="flex items-end justify-between mb-4">
             <h2 className="text-[20px] font-extrabold tracking-[-0.01em] text-ink">Last 30 days</h2>
-            <Link href="/statement" className="hit-area text-sm text-crimson-700 hover:underline font-bold inline-flex items-center gap-1">Statement <ArrowRight className="w-3.5 h-3.5" /></Link>
+            {can(actor.role, 'wallet.view') && <Link href="/statement" className="hit-area text-sm text-crimson-700 hover:underline font-bold inline-flex items-center gap-1">Statement <ArrowRight className="w-3.5 h-3.5" /></Link>}
           </div>
           <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
             <StatCard label="Leads"     value={String(leadCount)}   delta={trend(leadCount, leadPrev)}     sub="enquiries" />
