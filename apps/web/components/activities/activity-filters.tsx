@@ -33,7 +33,8 @@ export function useActivityFilters(activities: Activity[]) {
       if (length === 'short' && !(a.durationMin > 0 && a.durationMin <= 240)) return false;
       if (length === 'half' && !(a.durationMin > 240 && a.durationMin <= 480)) return false;
       if (length === 'long' && !(a.durationMin > 480)) return false;
-      if (instant && !best(a)?.instantConfirmation) return false;
+      // Same test as the card's 'Instant confirmation' line: any option.
+      if (instant && !a.options?.some((o) => o.instantConfirmation)) return false;
       if (freeCancel && !(a.options?.some((o) => o.freeCancellation) ?? a.leamigo?.freeCancellation)) return false;
       if (openDate && !a.options?.some((o) => o.bookingType === 'open_dated')) return false;
       if (bookable && a.listOnly) return false;
@@ -46,8 +47,10 @@ export function useActivityFilters(activities: Activity[]) {
   }, [activities, query, category, length, instant, freeCancel, openDate, bookable, sort]);
 
   const hasListOnly = useMemo(() => activities.some((a) => a.listOnly), [activities]);
+  const active = !!query.trim() || category !== 'all' || length !== 'any' || instant || freeCancel || openDate || bookable;
+  const reset = () => { setQuery(''); setCategory('all'); setLength('any'); setInstant(false); setFreeCancel(false); setOpenDate(false); setBookable(false); };
 
-  return { filtered, categories, hasListOnly, bookable, setBookable, query, setQuery, category, setCategory, length, setLength, instant, setInstant, freeCancel, setFreeCancel, openDate, setOpenDate, sort, setSort };
+  return { filtered, active, reset, categories, hasListOnly, bookable, setBookable, query, setQuery, category, setCategory, length, setLength, instant, setInstant, freeCancel, setFreeCancel, openDate, setOpenDate, sort, setSort };
 }
 
 const STEP = 60;
@@ -113,6 +116,7 @@ export function ActivityFilterBar({ f, total }: { f: ReturnType<typeof useActivi
         {toggle('Free cancellation', f.freeCancel, f.setFreeCancel)}
         {toggle('Open date', f.openDate, f.setOpenDate)}
         {f.hasListOnly && toggle('Bookable now', f.bookable, f.setBookable)}
+        {f.active && <button type="button" onClick={f.reset} className="h-10 px-2 text-sm font-bold text-crimson-700 hover:underline">Clear filters</button>}
         <span className="ml-auto text-xs text-[rgb(var(--text-secondary))] tnum">{f.filtered.length} of {total}</span>
       </div>
     </div>
