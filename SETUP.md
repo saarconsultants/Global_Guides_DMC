@@ -134,7 +134,7 @@ Open `vendor/tripjack/TRIPJACK_API_NOTES.md` — there's a list at the bottom ti
 
 When the zip arrives, drop it in `vendor/tripjack/` and paste this into Claude Code:
 
-> *"I dropped Tripjack's Hotel API zip in `vendor/tripjack/`. Please extract it, update `TRIPJACK_API_NOTES.md` and the hotel adapter in `packages/adapters/tripjack/src/hotels.ts` so the hotels page works against real data."*
+> *"I dropped Tripjack's Hotel API zip in `vendor/tripjack/`. Please extract it, update `TRIPJACK_API_NOTES.md` and add a Tripjack hotel search to `packages/adapters/tripjack` (hotels currently come from Unifystays)."*
 
 ---
 
@@ -195,7 +195,7 @@ The whole point: when you need a new feature, **open Claude Code in this folder*
 For each, open Claude Code in `/Users/bipin/Global Guides/nexus-clone/` and paste:
 
 **A. Build the hotel search results UI**
-> *"The hotel search at `/hotels` is just a stub. Build the hotel results list using the design system. Look at `packages/adapters/tripjack/fixtures/hotel-search.json` for the shape. Wire it the same way I did flights at `/flights`. Use the HotelCard pattern from `design-system/components.md` §5a."*
+> *(Done: `/hotels` shows live Unifystays hotels.)*
 
 **B. Build the full itinerary builder (Customize-Your-Trip page)**
 > *"Build the full Customize-Your-Trip page at `/itinerary/[id]/customize` per `discovery/02-itinerary-builder.md` Layer 3 and `design-system/components.md`. Use shadcn-style components. Mock data for now — store the itinerary in Zustand local state."*
@@ -273,17 +273,16 @@ nexus-clone/
 │   │   ├── leads/page.tsx
 │   │   ├── itinerary/new/page.tsx
 │   │   ├── settings/page.tsx
-│   │   └── api/flights/search/route.ts   ← API endpoint
+│   │   └── api/…                    ← API endpoints
 │   ├── components/                  ← Reusable UI
 │   ├── lib/                         ← Helpers
 │   ├── tailwind.config.ts           ← Design tokens, all colors
 │   └── .env.local                   ← YOUR SECRET KEYS (gitignored)
 └── packages/adapters/tripjack/      ← Tripjack adapter (the only place that talks to Tripjack)
     ├── src/client.ts                ← HTTP layer
-    ├── src/flights.ts               ← Flight search
-    ├── src/hotels.ts                ← Hotel search (stub)
+    ├── src/flights.ts               ← Flight search (fares are for the whole party)
     ├── src/types.ts                 ← Public types the app uses
-    └── fixtures/                    ← Mock data when no API key
+    └── fixtures/                    ← Sample fares for local development only
 ```
 
 ---

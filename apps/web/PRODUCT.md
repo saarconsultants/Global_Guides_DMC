@@ -18,7 +18,7 @@ Owner (Bipin) is a UI/UX designer and AI operator, not a coder. Investors will b
 
 ## Product Purpose
 
-White-label B2B travel platform: agents search live wholesale inventory (flights via Tripjack, hotels/activities/transfers via Hotelbeds), build itineraries manually or with the AI Trip Architect, send branded proposals, customers accept online, agents manage leads, bookings, team, wallet and statements. Success = an agent quotes and closes more trips per day than on a competitor portal, and the customer experiences the agent as a polished brand.
+White-label B2B travel platform: agents search live inventory (flights via Tripjack; hotels via Unifystays; transfers, cars with driver and activities via Leamigo; Hotelbeds when switched on), build itineraries manually or with the AI Trip Architect, send branded proposals, customers accept online, agents manage leads, bookings, team, wallet and statements. Success = an agent quotes and closes more trips per day than on a competitor portal, and the customer experiences the agent as a polished brand.
 
 ## Positioning
 
@@ -34,7 +34,7 @@ AI Trip Architect grounded in live bookable inventory: the AI routes cities and 
 ## Capabilities and Constraints
 
 - Next.js 15 App Router, Tailwind, Prisma/Postgres, iron-session; react-pdf proposals; OpenRouter LLM (server-side only).
-- Multi-tenant by agencyId; share pages are token-only; supplier keys are server-side (Tripjack via a fixed-IP proxy). Live booking commit is deliberately not wired yet.
+- Multi-tenant by agencyId; share pages are token-only; supplier keys are server-side (Tripjack via a fixed-IP proxy). Live booking is wired for hotels, transfers, cars and activities; a supplier on its test system is refused on production (or booked as a TEST with BOOKINGS_ALLOW_TEST_SUPPLIERS=1). Flights are quoted only and ticketed by the agency.
 - Tripjack full-API access is imminent; hotels/transfers/sightseeing may move to Tripjack. [confirmed, pending]
 - Terminology: Lead, Proposal (statuses DRAFT/SENT/VIEWED/ACCEPTED/BOOKED), Booking, Itinerary, Template ("Suggested"), Wallet, Statement, Agency, Team member, Markup, Board (Room Only / Breakfast Included…), Transfer.
 - Routes: dashboard, itinerary/new, itinerary/[id]/customize, flights, hotels, hotels/[code], activities, holidays (fit/group/adhoc), suggested, leads, leads/[id], proposals, bookings, marketing, settings (+team, sales), statement, team, p/[token], widget/[slug], login, signup, invite/[token], admin/* (agencies, templates, inventory, commissions, revenue, performance, bug-reports).

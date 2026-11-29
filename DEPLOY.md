@@ -405,7 +405,7 @@ Tell your teammates this in WhatsApp:
 
 | Symptom | First check |
 |---|---|
-| Site shows "Application error: a server-side exception" | Open `https://YOUR-URL/api/health`. If it returns 503, Neon is down — check Neon's dashboard. |
+| Site shows "Application error: a server-side exception" | Open `https://YOUR-URL/api/health`. If it returns 503, Neon is down — check Neon's dashboard. Signed in as the platform admin (or with the `x-health-key` header = `HEALTH_KEY`), `/api/health?check=1` also shows each supplier's state. |
 | Deploy failed in Vercel | Vercel → Deployments → click the red one → see logs. 90% of failures are env-var typos. |
 | Schema out of sync (Prisma error in logs) | Vercel → Deployments → "..." menu → **Redeploy** with **"Use existing build cache" UNCHECKED**. The build re-runs `prisma db push`. |
 | Locked out / forgot password | Send me the email address — I'll generate a fresh bcrypt hash and you run one SQL query in Neon. |

@@ -228,25 +228,7 @@ export async function searchFlights(input: FlightSearchInput): Promise<FlightSea
 }
 ```
 
-```ts
-// packages/adapters/tripjack/src/hotels.ts
-export async function searchHotels(input: HotelSearchInput): Promise<HotelSearchResult> {
-  const body = {
-    searchQuery: {
-      checkinDate: input.checkin,
-      checkoutDate: input.checkout,
-      roomInfo: input.rooms.map(r => ({ numberOfAdults: r.adults, childAge: r.childAges ?? [] })),
-      searchCriteria: {
-        city: input.cityCode ? { code: input.cityCode } : undefined,
-        nationality: input.nationality ?? 'IN',
-        currency: 'INR',
-      },
-    },
-  };
-  const raw = await tjPost('/hms/v1/hotel-search-all', body);
-  return normaliseHotelSearch(raw);
-}
-```
+Hotels come from Unifystays (`packages/adapters/unifystays`) and, when switched on, Hotelbeds; the Tripjack package is flights only.
 
 Adapter is **mock-aware**: if `TRIPJACK_API_KEY` is unset, returns fixtures from `packages/adapters/tripjack/fixtures/`. This lets us develop the UI before Tripjack creds land.
 
