@@ -322,6 +322,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
         </section>
 
         <footer className="text-center text-xs text-[rgb(var(--text-secondary))] pt-6">
+          <p className="mb-2"><a className="underline hover:no-underline font-semibold" style={{ color: primary }} href={`/p/${token}/pdf`}>Download this proposal as a PDF</a></p>
           <p>Questions? Contact <span className="font-semibold">{p.agency.name}</span>{(p.agency as any).supportEmail && <> · <a className="underline hover:no-underline" style={{ color: primary }} href={`mailto:${(p.agency as any).supportEmail}`}>{(p.agency as any).supportEmail}</a></>}{(p.agency as any).supportPhone && <> · <a className="underline hover:no-underline" style={{ color: primary }} href={`tel:${(p.agency as any).supportPhone}`}>{(p.agency as any).supportPhone}</a></>}.</p>
           <p className="mt-2">Proposal <span className="font-mono whitespace-nowrap">{p.code}</span> · Quoted <span className="font-mono">{formatDateShort(p.createdAt)}</span></p>
           {(p.agency as any).footerText && <p className="mt-3 text-[10px] tracking-wider uppercase text-[rgb(var(--text-tertiary))]">{(p.agency as any).footerText}</p>}

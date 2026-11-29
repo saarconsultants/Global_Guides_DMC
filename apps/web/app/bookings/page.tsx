@@ -9,9 +9,11 @@ import { requireAgency } from '@/lib/auth/ctx';
 import { formatDateShort } from '@/lib/utils';
 import { getDisplayMoney } from '@/lib/money-server';
 import { StatCard } from '@/components/ui/stat-card';
-import { Briefcase, FileCheck } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
 import Link from 'next/link';
 import { SupplierItems, type SupplierRow } from '@/components/bookings/supplier-items';
+import { VoucherLinks } from '@/components/bookings/voucher-links';
+import { invoiceAvailable } from '@/lib/pdf/invoice-data';
 import type { SupplierItem } from '@/lib/bookings/confirm';
 
 function supplierRows(json: string | null): SupplierRow[] {
@@ -41,10 +43,12 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const rows = await db.booking.findMany({
     where, orderBy: { bookedAt: 'desc' },
     // Only the proposal columns the table shows — not its itinerary JSON.
-    include: { proposal: { select: { id: true, code: true, name: true, travelDate: true, lead: { select: { customerName: true } } } } },
+    include: { proposal: { select: { id: true, code: true, name: true, travelDate: true, lead: { select: { customerName: true, customerEmail: true } } } } },
     take: 100,
   });
 
+  const tax = await db.agency.findUnique({ where: { id: actor.agencyId }, select: { gstin: true, gstPct: true } });
+  const invoiceOn = !!tax && invoiceAvailable(tax);
   const totalSpend = rows.filter((b) => b.status === 'CONFIRMED').reduce((s, b) => s + b.paidPaise, 0n);
 
   return (
@@ -107,7 +111,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                   {b.pnrs && <div className="font-mono text-xs text-[rgb(var(--text-secondary))] break-all">PNR {b.pnrs}</div>}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
                     {b.supplierJson && <SupplierItems bookingId={b.id} code={b.proposal.code} items={supplierRows(b.supplierJson)} />}
-                    <a href={`/api/booking-voucher/${b.proposal.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs font-semibold text-crimson-700 hover:underline" title="Download voucher PDF"><FileCheck className="w-3.5 h-3.5" />Voucher</a>
+                    <VoucherLinks proposalId={b.proposal.id} code={b.proposal.code} status={b.status} isTest={b.isTest} customerEmail={b.proposal.lead?.customerEmail} invoiceOn={invoiceOn} />
                   </div>
                 </li>
               ))}
@@ -140,7 +144,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                       <td className="py-3 pr-4 font-mono text-xs text-[rgb(var(--text-secondary))]">{b.pnrs ?? '—'}</td>
                       <td className="py-3 pl-4 text-right whitespace-nowrap space-x-3">
                         {b.supplierJson && <SupplierItems bookingId={b.id} code={b.proposal.code} items={supplierRows(b.supplierJson)} />}
-                        <a href={`/api/booking-voucher/${b.proposal.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs font-semibold text-crimson-700 hover:underline" title="Download voucher PDF"><FileCheck className="w-3.5 h-3.5" />Voucher</a>
+                        <VoucherLinks proposalId={b.proposal.id} code={b.proposal.code} status={b.status} isTest={b.isTest} customerEmail={b.proposal.lead?.customerEmail} invoiceOn={invoiceOn} />
                       </td>
                     </tr>
                   ))}

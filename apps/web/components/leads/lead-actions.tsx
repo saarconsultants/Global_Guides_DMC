@@ -56,19 +56,19 @@ export function LeadActions({ lead, latestProposalId, quoteCount = 0, deleteLock
 
   return (
     <div className="flex items-center justify-end gap-1">
-      <Link href={`/leads/${lead.id}` as any} title="View lead" className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-secondary))] hover:bg-surface-2 hover:text-ink">
+      <Link href={`/leads/${lead.id}` as any} title="View lead" aria-label={`View lead ${lead.customerName}`} className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-secondary))] hover:bg-surface-2 hover:text-ink">
         <Eye className="w-4 h-4" />
       </Link>
       {latestProposalId ? (
-        <a href={`/api/proposal-pdf/${latestProposalId}`} target="_blank" rel="noreferrer" title="Download latest proposal PDF" className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-secondary))] hover:bg-surface-2 hover:text-ink">
+        <a href={`/api/proposal-pdf/${latestProposalId}`} target="_blank" rel="noreferrer" title="Download latest proposal PDF" aria-label={`Download latest proposal PDF for ${lead.customerName} (opens in a new tab)`} className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-secondary))] hover:bg-surface-2 hover:text-ink">
           <FileDown className="w-4 h-4" />
         </a>
       ) : (
-        <span title="No proposal yet" className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-tertiary))] opacity-40 cursor-not-allowed">
+        <span title="No proposal yet" role="img" aria-label="No proposal yet" className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-tertiary))] opacity-40 cursor-not-allowed">
           <FileDown className="w-4 h-4" />
         </span>
       )}
-      <button type="button" onClick={() => setEditOpen(true)} title="Edit lead" className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-secondary))] hover:bg-surface-2 hover:text-ink">
+      <button type="button" onClick={() => setEditOpen(true)} title="Edit lead" aria-label={`Edit lead ${lead.customerName}`} className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-secondary))] hover:bg-surface-2 hover:text-ink">
         <Pencil className="w-4 h-4" />
       </button>
       <button type="button" onClick={() => { setDeleteError(null); setDeleteOpen(true); }} title="Delete lead" aria-label={`Delete lead ${lead.customerName}`} className="w-11 h-11 lg:w-10 lg:h-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-secondary))] hover:bg-danger-100 hover:text-danger-500">
