@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { composeItinerary } from '../lib/itinerary/compose';
 import type { IntakeForm } from '../lib/itinerary/types';
+import { assertLocalDatabase } from './local-guard';
 
 const db = new PrismaClient();
 const DEMO = 'demo-seed';
@@ -14,14 +15,15 @@ const code = (i: number) => `GG-9${String(1000 + i).slice(-4)}`;
 const token = () => randomBytes(18).toString('base64url');
 
 async function main() {
+  assertLocalDatabase();
   const agency = await db.agency.findUnique({ where: { slug: 'global-guides' } });
   if (!agency) throw new Error('Run prisma/seed.ts first');
   const owner = await db.user.findFirst({ where: { agencyId: agency.id }, orderBy: { createdAt: 'asc' } });
   const templates = await db.itineraryTemplate.findMany({ orderBy: { createdAt: 'asc' } });
   const tpl = (codeStart: string) => templates.find((t) => t.code.startsWith(codeStart)) ?? templates[0]!;
 
-  // wipe previous demo rows
-  const oldProposals = await db.proposal.findMany({ where: { agencyId: agency.id, code: { startsWith: 'GG-9' } }, select: { id: true } });
+  // wipe previous demo rows (only proposals of demo leads; real codes can start with GG-9 too)
+  const oldProposals = await db.proposal.findMany({ where: { agencyId: agency.id, lead: { source: DEMO } }, select: { id: true } });
   await db.booking.deleteMany({ where: { proposalId: { in: oldProposals.map((p) => p.id) } } });
   await db.commissionEntry.deleteMany({ where: { proposalId: { in: oldProposals.map((p) => p.id) } } }).catch(() => {});
   await db.proposal.deleteMany({ where: { id: { in: oldProposals.map((p) => p.id) } } });

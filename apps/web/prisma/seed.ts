@@ -1,38 +1,30 @@
 // Seed script — creates a super-admin + a default agency + sample templates + default commission rules.
-// LOCAL DEVELOPMENT ONLY: the accounts below have fixed passwords, so it refuses to
-// run against anything but a database on this machine. Never add it to the build.
-// Run: `npm run db:seed`.
+// LOCAL DEVELOPMENT ONLY: it refuses to run against anything but a database on this machine.
+// Never add it to the build. Run: `npm run db:seed` (or `SEED_PASSWORD=... npm run db:seed`).
+// New accounts get SEED_PASSWORD, or a random password printed once below. Existing accounts keep theirs.
 
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
+import { assertLocalDatabase } from './local-guard';
 
 const db = new PrismaClient();
-
-function assertLocalDatabase() {
-  // Same file Prisma reads. An already-set DATABASE_URL still wins, so that's what gets checked.
-  try { process.loadEnvFile('.env'); } catch { /* no .env: DATABASE_URL must come from the environment */ }
-  const url = process.env.DATABASE_URL ?? '';
-  let host = '';
-  try { host = new URL(url).hostname; } catch { /* unreadable URL: treated as not local */ }
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(host);
-  if (!local || process.env.NODE_ENV === 'production' || process.env.VERCEL) {
-    throw new Error('Refusing to seed: this script only runs on a local development database.');
-  }
-}
 
 async function main() {
   assertLocalDatabase();
   console.log('🌱  Seeding Global Guides…');
 
+  const seedPassword = process.env.SEED_PASSWORD || randomBytes(9).toString('base64url');
+  const seedHash = await bcrypt.hash(seedPassword, 10);
+  if (!process.env.SEED_PASSWORD) console.log(`   • password for accounts created now (local only): ${seedPassword}`);
+
   // 1. Super-Admin (Bipin in his platform-owner hat)
   const superAdminEmail = 'admin@globalguides.com';
-  const superAdminPwd   = 'admin123';
-  const adminHash = await bcrypt.hash(superAdminPwd, 10);
 
   await db.user.upsert({
     where: { email: superAdminEmail },
     update: {},
-    create: { email: superAdminEmail, name: 'Bipin (Super-Admin)', passwordHash: adminHash, role: 'SUPER_ADMIN', agencyId: null },
+    create: { email: superAdminEmail, name: 'Bipin (Super-Admin)', passwordHash: seedHash, role: 'SUPER_ADMIN', agencyId: null },
   });
   console.log(`   • super-admin   ${superAdminEmail}`);
 
@@ -62,12 +54,10 @@ async function main() {
 
   // 3. Bipin as agency owner of that agency
   const ownerEmail = 'travel@globalguidesdmc.com';
-  const ownerPwd   = 'agent123';
-  const ownerHash = await bcrypt.hash(ownerPwd, 10);
   await db.user.upsert({
     where: { email: ownerEmail },
     update: {},
-    create: { email: ownerEmail, name: 'Bipin (Global Guides)', passwordHash: ownerHash, role: 'AGENCY_OWNER', agencyId: agency.id },
+    create: { email: ownerEmail, name: 'Bipin (Global Guides)', passwordHash: seedHash, role: 'AGENCY_OWNER', agencyId: agency.id },
   });
   console.log(`   • agency owner  ${ownerEmail}`);
 
@@ -89,7 +79,7 @@ async function main() {
   await db.user.upsert({
     where: { email: 'demo@wandermark.in' },
     update: {},
-    create: { email: 'demo@wandermark.in', name: 'Wandermark Owner', passwordHash: ownerHash, role: 'AGENCY_OWNER', agencyId: demoAgency.id },
+    create: { email: 'demo@wandermark.in', name: 'Wandermark Owner', passwordHash: seedHash, role: 'AGENCY_OWNER', agencyId: demoAgency.id },
   });
   console.log(`   • demo agency   ${demoAgency.name} [${demoAgency.code}]`);
 
@@ -115,7 +105,7 @@ async function main() {
       title: 'Best of Western Europe · 7N',
       region: 'EUROPE', category: 'LEISURE',
       totalNights: 7,
-      startingPricePaise: BigInt(15_50_000 * 100),
+      startingPricePaise: BigInt(1_55_000 * 100),
       blurb: 'Paris romance, Amsterdam canals, Zurich Alps — a sampler perfect for first-timers.',
       destinations: JSON.stringify([
         { cityCode: 'PAR', cityName: 'Paris',    countryCode: 'FR', nights: 3 },
