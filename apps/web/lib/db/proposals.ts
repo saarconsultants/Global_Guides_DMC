@@ -199,6 +199,7 @@ export async function listProposals(filter: ProposalListFilter = {}) {
     select: {
       id: true, code: true, name: true, status: true, version: true,
       travelDate: true, createdAt: true, pricePaise: true, netCostPaise: true, shareToken: true,
+      paidPaise: true, depositPaise: true,
       lead: { select: { customerName: true } },
     },
   });

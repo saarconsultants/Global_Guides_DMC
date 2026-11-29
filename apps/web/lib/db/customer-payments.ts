@@ -15,6 +15,21 @@ export function amountDue(p: { pricePaise: bigint; paidPaise: bigint; depositPai
   return due > 0n ? due : 0n;
 }
 
+/**
+ * The agent's deposit field ("25,000", "₹ 25000.50", blank = collect the full price) -> paise.
+ * A deposit must be below the trip price. Pure.
+ */
+export function parseDepositPaise(text: string, pricePaise: bigint): { ok: true; depositPaise: bigint | null } | { ok: false; error: string } {
+  const t = String(text ?? '').replace(/[₹,\s]/g, '');
+  if (!t) return { ok: true, depositPaise: null };
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, error: 'Enter the deposit in rupees, for example 25000.' };
+  const [whole, frac = ''] = t.split('.');
+  const paise = BigInt(whole!) * 100n + BigInt((frac + '00').slice(0, 2));
+  if (paise < 100n) return { ok: false, error: 'The deposit must be at least ₹1. Leave it blank to collect the full price.' };
+  if (paise >= pricePaise) return { ok: false, error: 'The deposit must be less than the trip price. Leave it blank to collect the full price.' };
+  return { ok: true, depositPaise: paise };
+}
+
 /** Statuses in which the customer may pay online: accepted (and still accepted once the agent books it). */
 export const PAYABLE = ['ACCEPTED', 'BOOKED'];
 

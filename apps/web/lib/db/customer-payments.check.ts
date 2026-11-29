@@ -3,7 +3,7 @@
 // Run from apps/web: ../../node_modules/.bin/tsx lib/db/customer-payments.check.ts
 import assert from 'node:assert';
 import { db } from './client';
-import { amountDue, creditCustomerPayment } from './customer-payments';
+import { amountDue, creditCustomerPayment, parseDepositPaise } from './customer-payments';
 
 (async () => {
   assert.equal(amountDue({ pricePaise: 10000n, paidPaise: 0n, depositPaise: null }), 10000n);
@@ -12,6 +12,14 @@ import { amountDue, creditCustomerPayment } from './customer-payments';
   assert.equal(amountDue({ pricePaise: 10000n, paidPaise: 1000n, depositPaise: 3000n }), 2000n);
   assert.equal(amountDue({ pricePaise: 10000n, paidPaise: 12000n, depositPaise: null }), 0n);
   assert.equal(amountDue({ pricePaise: 10000n, paidPaise: 0n, depositPaise: 15000n }), 10000n, 'a deposit above the price is ignored');
+
+  // The agent's deposit field.
+  assert.deepEqual(parseDepositPaise('', 10000n), { ok: true, depositPaise: null }, 'blank = full price');
+  assert.deepEqual(parseDepositPaise('₹ 25.50', 10000n), { ok: true, depositPaise: 2550n });
+  assert.deepEqual(parseDepositPaise('1,00', 1000000n), { ok: true, depositPaise: 10000n });
+  assert.equal(parseDepositPaise('100', 10000n).ok, false, 'not below the price');
+  assert.equal(parseDepositPaise('-5', 10000n).ok, false);
+  assert.equal(parseDepositPaise('12.345', 1000000n).ok, false);
 
   const tag = `paycheck${Date.now()}`;
   const agency = await db.agency.create({ data: { name: tag, code: tag.slice(-10).toUpperCase(), slug: tag } });
