@@ -83,11 +83,33 @@ async function loadForResponse(token: string) {
     where: { shareToken: token },
     select: {
       id: true, code: true, name: true, agencyId: true, ownerUserId: true, leadId: true, status: true, pricePaise: true,
-      validUntil: true, createdAt: true, travelDate: true,
+      validUntil: true, createdAt: true, travelDate: true, destinations: true,
       lead: { select: { customerName: true, status: true, assigneeId: true } },
       agency: { select: { status: true, quoteValidityDays: true } },
     },
   });
+}
+
+/**
+ * The proposal's lead, created now for a proposal that never had one (a ready-made package sent before
+ * its first save), so a customer's full message is always kept on a lead the agent can open.
+ */
+async function ensureLead(p: { id: string; agencyId: string; ownerUserId: string | null; leadId: string | null; travelDate: Date; destinations: string }): Promise<string> {
+  if (p.leadId) return p.leadId;
+  let dests: Array<{ cityCode?: string; nights?: number }> = [];
+  try { dests = JSON.parse(p.destinations); } catch { /* unreadable: lead without destinations */ }
+  const lead = await db.lead.create({
+    data: {
+      agencyId: p.agencyId, customerName: 'Unknown customer', createdById: p.ownerUserId, source: 'template', status: 'QUOTED',
+      destinations: dests.map((d) => d.cityCode).filter(Boolean).join(','), travelDate: p.travelDate,
+      nights: dests.reduce((s, d) => s + (Number(d.nights) || 0), 0),
+    },
+  });
+  // Only attach when still lead-less: a save at the same moment may have created one.
+  const r = await db.proposal.updateMany({ where: { id: p.id, leadId: null }, data: { leadId: lead.id } });
+  if (r.count === 1) return lead.id;
+  await db.lead.delete({ where: { id: lead.id } }).catch(() => {});
+  return (await db.proposal.findUnique({ where: { id: p.id }, select: { leadId: true } }))!.leadId!;
 }
 
 /** Who hears about a customer's response: the proposal owner, else the lead's assignee, else the owners (userId null). */
@@ -126,7 +148,7 @@ export async function recordProposalView(token: string) {
       kind: 'PROPOSAL_VIEWED',
       title: `${p.code} opened by ${customerName === 'Your customer' ? 'the customer' : customerName}`,
       body: 'They opened the proposal for the first time. A good moment to follow up.',
-      href: '/proposals',
+      href: `/proposals?q=${encodeURIComponent(p.code)}`,
     });
     await notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_viewed', data: { code: p.code, customerName, tripName: p.name, href: `/proposals?q=${encodeURIComponent(p.code)}` } });
   } catch (e) {
@@ -168,13 +190,12 @@ export async function recordProposalChangeRequest(token: string, message: string
   if (state === 'unavailable') return state;
   if (state !== 'open' && state !== 'expired') return 'closed';
   await db.proposal.update({ where: { id: p.id }, data: { changesRequestedAt: new Date() } });
-  if (p.leadId) {
-    await db.leadNote.create({ data: { leadId: p.leadId, authorId: null, kind: 'NOTE', body: `Customer asked for changes on ${p.code}:\n${message}` } });
-  }
-  await moveLead(p.leadId, 'FOLLOWUP', p.lead?.status);
-  const customerName = p.lead?.customerName ?? 'The customer';
+  const leadId = await ensureLead(p);
+  await db.leadNote.create({ data: { leadId, authorId: null, kind: 'NOTE', body: `Customer asked for changes on ${p.code}:\n${message}` } });
+  await moveLead(leadId, 'FOLLOWUP', p.lead?.status);
+  const customerName = p.lead?.customerName && p.lead.customerName !== 'Unknown customer' ? p.lead.customerName : 'The customer';
   const preview = message.length > 400 ? `${message.slice(0, 400)}…` : message;
-  const href = p.leadId ? `/leads/${p.leadId}` : `/proposals?q=${encodeURIComponent(p.code)}`;
+  const href = `/leads/${leadId}`;
   await emitNotification({ agencyId: p.agencyId, userId: staffFor(p), kind: 'PROPOSAL_CHANGES_REQUESTED', title: `${p.code}: ${customerName} asked for changes`, body: `"${preview}"`, href });
   await notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_changes_requested', data: { code: p.code, customerName, message, href } });
   return true;
@@ -191,11 +212,10 @@ export async function recordProposalDecline(token: string, reason?: string): Pro
   const why = reason?.trim() || null;
   const r = await db.proposal.updateMany({ where: { id: p.id, status: { in: ['DRAFT', 'SENT', 'VIEWED'] } }, data: { status: 'DECLINED', declinedAt: new Date(), declineReason: why } });
   if (r.count === 0) return 'closed';
-  if (p.leadId) {
-    await db.leadNote.create({ data: { leadId: p.leadId, authorId: null, kind: 'NOTE', body: `Customer declined ${p.code}${why ? `:\n${why}` : '.'}` } });
-  }
-  const customerName = p.lead?.customerName ?? 'The customer';
-  const href = p.leadId ? `/leads/${p.leadId}` : `/proposals?q=${encodeURIComponent(p.code)}`;
+  const leadId = await ensureLead(p);
+  await db.leadNote.create({ data: { leadId, authorId: null, kind: 'NOTE', body: `Customer declined ${p.code}${why ? `:\n${why}` : '.'}` } });
+  const customerName = p.lead?.customerName && p.lead.customerName !== 'Unknown customer' ? p.lead.customerName : 'The customer';
+  const href = `/leads/${leadId}`;
   await emitNotification({ agencyId: p.agencyId, userId: staffFor(p), kind: 'PROPOSAL_DECLINED', title: `${p.code} declined`, body: why ? `${customerName}: "${why.slice(0, 300)}"` : `${customerName} declined the proposal.`, href });
   await notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_declined', data: { code: p.code, customerName, reason: why ?? undefined, href } });
   return true;

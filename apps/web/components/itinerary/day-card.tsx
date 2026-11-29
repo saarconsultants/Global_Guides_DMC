@@ -16,6 +16,7 @@ import { formatWeekdayDate } from '@/lib/utils';
 interface Props {
   day: Day;
   hotelNameForOvernight?: string;
+  dayText?: string;                   // the day's text as the customer sees it (corrected for removed transfers / meals)
   hotelAtlasCode?: string;            // HB-#### → #### for live transfer search
   hotelCoords?: { address?: string; latitude: number; longitude: number };  // supplier lat/lng → Leamigo
   airportCode?: string;
@@ -40,7 +41,7 @@ const heading = (d: Day) => {
   return `Stay in ${d.cityName}`;
 };
 
-export function DayCard({ day, hotelNameForOvernight, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onSetArrivalDetails, onSetDepartureDetails, arrivalPrefill, departurePrefill }: Props) {
+export function DayCard({ day, hotelNameForOvernight, dayText = day.narrative, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onSetArrivalDetails, onSetDepartureDetails, arrivalPrefill, departurePrefill }: Props) {
   const money = useMoney();
   const [slotOpen, setSlotOpen] = useState<'morning'|'afternoon'|'evening' | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -108,8 +109,8 @@ export function DayCard({ day, hotelNameForOvernight, hotelAtlasCode, hotelCoord
             </div>
           )}
 
-          <p className={`text-[13.5px] text-[rgb(var(--text-secondary))] leading-relaxed ${expanded ? '' : 'line-clamp-2'}`}>{day.narrative}</p>
-          {day.narrative.length > 130 && (
+          <p className={`text-[13.5px] text-[rgb(var(--text-secondary))] leading-relaxed ${expanded ? '' : 'line-clamp-2'}`}>{dayText}</p>
+          {dayText.length > 130 && (
             <button className="mt-1 text-xs font-bold text-crimson-700 hover:underline inline-flex items-center gap-1" onClick={() => setExpanded(!expanded)}>
               {expanded ? 'Show less' : 'Show more'} <ChevronDown className={`w-3 h-3 transition-transform ${expanded ? 'rotate-180' : ''}`} />
             </button>

@@ -129,7 +129,11 @@ const contentOf = (it: Itinerary) => ({
   name: tripName(it),
   travelDate: new Date(it.intake.departureDate),
   nationality: it.intake.nationality,
-  travelers: JSON.stringify({ rooms: it.intake.rooms }),
+  // Trip inputs the builder needs when the proposal is reopened (departure city, star filter, transfers).
+  travelers: JSON.stringify({
+    rooms: it.intake.rooms, leavingFromCode: it.intake.leavingFromCode, leavingFromName: it.intake.leavingFromName,
+    starRating: it.intake.starRating, addTransfers: it.intake.addTransfers,
+  }),
   destinations: JSON.stringify(it.destinations),
   days: JSON.stringify(it.days),
   flights: it.flights ? JSON.stringify(it.flights) : null,
@@ -138,8 +142,26 @@ const contentOf = (it: Itinerary) => ({
 });
 
 /**
+ * Did a save change what the customer sees in an accepted quote? Contact-only edits (or a re-save with
+ * nothing changed) keep the acceptance. Rooms are compared, not the whole travelers JSON, so the extra
+ * intake fields stored since do not count as a change on older rows.
+ */
+export function tripChanged(
+  p: Pick<Prisma.ProposalGetPayload<object>, 'pricePaise' | 'travelers' | 'destinations' | 'days' | 'flights' | 'visa' | 'insurance' | 'nationality' | 'travelDate'>,
+  next: ReturnType<typeof contentOf>, total: bigint,
+): boolean {
+  let rooms = '';
+  try { rooms = JSON.stringify(JSON.parse(p.travelers).rooms); } catch { /* unreadable: counts as changed */ }
+  return total !== p.pricePaise
+    || rooms !== JSON.stringify(JSON.parse(next.travelers).rooms)
+    || next.destinations !== p.destinations || next.days !== p.days || next.flights !== p.flights
+    || next.visa !== p.visa || next.insurance !== p.insurance || next.nationality !== p.nationality
+    || next.travelDate.toISOString().slice(0, 10) !== p.travelDate.toISOString().slice(0, 10);
+}
+
+/**
  * Save edits to an existing proposal in place: same code, same customer link, same lead.
- * A proposal the customer already accepted goes back to SENT, because what they accepted has changed.
+ * An accepted proposal goes back to SENT only when the trip or price the customer accepted changed.
  */
 export async function updateProposal(args: SaveProposalArgs & { proposalId: string }): Promise<{ id: string; code: string; shareToken: string }> {
   const actor = await requirePermission('trip.build');
@@ -150,6 +172,8 @@ export async function updateProposal(args: SaveProposalArgs & { proposalId: stri
   if (p.status === 'SUPERSEDED' || p.status === 'DECLINED') throw new Error('This proposal is closed. Use Copy on the Proposals page to start a new one from it.');
   const price = await priceProposal(actor.agencyId, it, args.markupPct);
   const changedPrice = price.total !== p.pricePaise;
+  const next = contentOf(it);
+  const reopen = p.status === 'ACCEPTED' && tripChanged(p, next, price.total);
   // Proposals made from a ready-made package start with no lead: the first save creates it.
   let leadId = p.leadId;
   if (!leadId) {
@@ -158,10 +182,10 @@ export async function updateProposal(args: SaveProposalArgs & { proposalId: stri
   await db.proposal.update({
     where: { id: p.id },
     data: {
-      ...contentOf(it),
+      ...next,
       ...price.record,
       leadId,
-      ...(p.status === 'ACCEPTED' ? { status: 'SENT', acceptedAt: null } : {}),
+      ...(reopen ? { status: 'SENT', acceptedAt: null } : {}),
     },
   });
   if (p.leadId) {
@@ -177,7 +201,7 @@ export async function updateProposal(args: SaveProposalArgs & { proposalId: stri
         nights: it.destinations.reduce((s, d) => s + d.nights, 0),
       },
     });
-    await db.leadNote.create({ data: { leadId: p.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Updated ${p.code}${changedPrice ? ' with a new price' : ''}${p.status === 'ACCEPTED' ? '. The customer needs to accept it again.' : ''}` } });
+    await db.leadNote.create({ data: { leadId: p.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Updated ${p.code}${changedPrice ? ' with a new price' : ''}${reopen ? '. The customer needs to accept it again.' : ''}` } });
   }
   await computeAndRecordCommissions(p.id);
   return { id: p.id, code: p.code, shareToken: p.shareToken };
@@ -392,7 +416,21 @@ export async function markProposalSent(proposalId: string): Promise<boolean> {
   return true;
 }
 
-export interface LeadListFilter { q?: string; status?: string }
+export interface LeadListFilter { q?: string; status?: string; page?: number }
+
+export const LEADS_PAGE_SIZE = 50;
+
+/** Headline numbers for the leads page: every lead the actor may see, whatever the list filter. */
+export async function leadStats() {
+  const actor = await requireAgency();
+  const where: Prisma.LeadWhereInput = { AND: [{ agencyId: actor.agencyId }, leadScope(actor)] };
+  const [byStatus, last] = await Promise.all([
+    db.lead.groupBy({ by: ['status'], where, _count: { _all: true } }),
+    db.lead.findFirst({ where, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
+  ]);
+  const count = (s: string) => byStatus.find((r) => r.status === s)?._count._all ?? 0;
+  return { total: byStatus.reduce((n, r) => n + r._count._all, 0), booked: count('BOOKED'), lastAt: last?.createdAt ?? null };
+}
 
 export async function listLeads(filter: LeadListFilter = {}) {
   const actor = await requireAgency();
@@ -406,11 +444,18 @@ export async function listLeads(filter: LeadListFilter = {}) {
       ...cityCodesFor(q).map((code) => ({ destinations: { contains: code } })),
     ] });
   }
-  return db.lead.findMany({
-    where: { AND: and }, orderBy: { createdAt: 'desc' },
-    include: { proposals: { select: { id: true, code: true, pricePaise: true, status: true } } },
-    take: 200,
-  });
+  const where: Prisma.LeadWhereInput = { AND: and };
+  const page = Math.max(1, Math.floor(filter.page ?? 1) || 1);
+  const [rows, total] = await Promise.all([
+    db.lead.findMany({
+      where, orderBy: { createdAt: 'desc' },
+      // Newest first, so proposals[0] is the latest quote; all of them, for the quote count and delete lock.
+      include: { proposals: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, pricePaise: true, status: true } } },
+      take: LEADS_PAGE_SIZE, skip: (page - 1) * LEADS_PAGE_SIZE,
+    }),
+    db.lead.count({ where }),
+  ]);
+  return { rows, total, page, pageSize: LEADS_PAGE_SIZE };
 }
 
 // Convert a DB Proposal row back into a runtime Itinerary (best-effort)
@@ -422,12 +467,13 @@ export function proposalToItinerary(p: Awaited<ReturnType<typeof getProposal>>):
     createdAt: p.createdAt.toISOString(),
     intake: {
       destinations: (JSON.parse(p.destinations) as any[]).map((d) => ({ cityCode: d.cityCode, cityName: d.cityName, countryCode: d.countryCode ?? '', nights: d.nights })),
-      leavingFromCode: '',
-      leavingFromName: '',
+      leavingFromCode: travelers.leavingFromCode ?? '',
+      leavingFromName: travelers.leavingFromName || p.lead?.originCity || '',
       nationality: p.nationality,
       departureDate: p.travelDate.toISOString().slice(0, 10),
       rooms: travelers.rooms,
-      addTransfers: true,
+      starRating: travelers.starRating,
+      addTransfers: travelers.addTransfers ?? true,
     },
     destinations: JSON.parse(p.destinations),
     days: JSON.parse(p.days),

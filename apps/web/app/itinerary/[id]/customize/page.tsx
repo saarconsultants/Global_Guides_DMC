@@ -22,7 +22,7 @@ import { getTripMarkupPctAction } from '@/app/actions/trip-markup';
 import { toast } from '@/components/ui/toast';
 import { Plane, ShieldCheck, FileText, Check, Loader2, Plus } from 'lucide-react';
 import { formatDateShort, formatDayMonth } from '@/lib/utils';
-import { visaTitle, visaDetail, insuranceDetail } from '@/lib/itinerary/display';
+import { visaTitle, visaDetail, insuranceDetail, customerDayText } from '@/lib/itinerary/display';
 
 export default function CustomizePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -126,7 +126,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
         <h1 className="text-[20px] font-extrabold text-ink">We couldn&apos;t open this trip</h1>
         <p className="mt-2 text-sm text-[rgb(var(--text-secondary))]">It may have been deleted, or it was an unsaved trip from another tab or an earlier visit. Unsaved trips only stay in the tab they were built in.</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <ButtonLink href="/proposals">Go to My proposals</ButtonLink>
+          <ButtonLink href="/proposals">Go to Proposals</ButtonLink>
           <ButtonLink href="/itinerary/new" variant="secondary">New trip</ButtonLink>
         </div>
       </div>
@@ -169,6 +169,8 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
               <CardContent className="pt-5">
                 {(() => {
                   const fromIATA = resolveOriginIATA(itinerary.intake.leavingFromCode, itinerary.intake.leavingFromName);
+                  // Template copies and older saves may not know the departure city.
+                  const homeName = itinerary.intake.leavingFromName || 'home';
                   const lastDest = itinerary.destinations[itinerary.destinations.length - 1];
                   const firstDest = itinerary.destinations[0];
                   const toIATA   = airport(firstDest?.cityCode ?? '');
@@ -186,7 +188,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                   if (!itinerary.flights) {
                     return (
                       <>
-                        <p className="font-semibold text-ink text-sm mb-1">Add flights to my trip — {itinerary.intake.leavingFromName} to {firstDest?.cityName}</p>
+                        <p className="font-semibold text-ink text-sm mb-1">Add flights to my trip — {itinerary.intake.leavingFromName ? `${itinerary.intake.leavingFromName} to ` : 'to '}{firstDest?.cityName}</p>
                         <p className="text-crimson-700 text-sm mb-3">No flight included yet{!fromIATA && <span className="ml-1 text-[rgb(var(--text-secondary))]">(we'll let you type the origin airport on the next page)</span>}</p>
                         <ButtonLink href={outboundSearchHref as any} variant="secondary" className="gap-1.5"><Plane className="w-4 h-4" />Add outbound flight</ButtonLink>
                       </>
@@ -206,7 +208,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
 
                       {itinerary.flights.return ? (
                         <div className="pt-4 border-t border-border-subtle">
-                          <p className="label mb-2">Return · {lastDest?.cityName} → {itinerary.intake.leavingFromName}</p>
+                          <p className="label mb-2">Return · {lastDest?.cityName} → {homeName}</p>
                           <SelectedFlightCard
                             flight={{ ...itinerary.flights.return }}
                             searchHref={returnSearchHref}
@@ -216,7 +218,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                       ) : (
                         <div className="pt-4 border-t border-border-subtle">
                           <p className="text-sm text-[rgb(var(--text-secondary))] mb-2">
-                            <span className="font-semibold text-ink">Return flight not added yet</span> — {lastDest?.cityName} → {itinerary.intake.leavingFromName} on <span className="font-mono">{formatDateShort(returnDate)}</span>.
+                            <span className="font-semibold text-ink">Return flight not added yet</span> — {lastDest?.cityName} → {homeName} on <span className="font-mono">{formatDateShort(returnDate)}</span>.
                           </p>
                           <ButtonLink href={returnSearchHref as any} variant="secondary" className="gap-1.5"><Plane className="w-4 h-4 -scale-x-100" />Add return flight</ButtonLink>
                         </div>
@@ -265,6 +267,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                     key={d.dayNo}
                     day={d}
                     hotelNameForOvernight={overnight}
+                    dayText={customerDayText(d, hotel)}
                     hotelAtlasCode={hotel?.id.startsWith('HB-') ? hotel.id.replace('HB-', '') : undefined}
                     hotelCoords={typeof hotel?.latitude === 'number' && typeof hotel?.longitude === 'number' ? { address: hotel.address, latitude: hotel.latitude, longitude: hotel.longitude } : undefined}
                     airportCode={cityInfo(d.cityCode).airportCode}

@@ -3,11 +3,11 @@
 // Run from apps/web: ../../node_modules/.bin/tsx lib/db/proposals.check.ts
 import assert from 'node:assert';
 import { db } from './client';
-import { agencyTaxSettings, isOverseasTrip, quoteValidUntil, proposalValidUntil, genCode } from './proposals';
+import { agencyTaxSettings, isOverseasTrip, quoteValidUntil, proposalValidUntil, genCode, tripChanged } from './proposals';
 import { responseState, recordProposalAcceptance, recordProposalDecline, recordProposalChangeRequest, latestVersionToken } from './share';
 import { commissionBasis } from './commissions';
 import { customerDayText, stayFreeUntil, vehicleLabel } from '@/lib/itinerary/display';
-import { textOn } from '@/app/p/public-page';
+import { textOn, contrastRatio, readableBrand } from '@/app/p/public-page';
 
 const DAY = 86_400_000;
 
@@ -73,6 +73,23 @@ const DAY = 86_400_000;
   assert.equal(textOn('#0369A1'), '#ffffff');
   assert.equal(textOn('#FFE066'), '#081428');
   assert.equal(textOn('nonsense'), '#ffffff');
+  assert.ok(Math.abs(contrastRatio('#FFFFFF', '#000000') - 21) < 0.01);
+  assert.equal(readableBrand('#0369A1', '#000000'), '#0369A1');            // already readable: unchanged
+  assert.equal(readableBrand('#FFE066', '#000000'), '#FFE066');            // light: ink text reads fine
+  assert.equal(readableBrand('not-a-colour', '#0369A1'), '#0369A1');
+  for (const mid of ['#E07A00', '#3BA55C', '#8A8A8A', '#FF4D4D']) {        // mid tones get darkened until text reads
+    const c = readableBrand(mid, '#000000');
+    assert.ok(contrastRatio(c, textOn(c)) >= 4.5, `${mid} -> ${c}`);
+  }
+
+  // ── Re-saving an accepted quote reopens it only when the trip or price changed ──
+  const row = { pricePaise: 100n, travelers: '{"rooms":[{"adults":2}]}', destinations: '[1]', days: '[2]', flights: null, visa: '[]', insurance: '{}', nationality: 'IN', travelDate: new Date('2026-12-10T00:00:00Z') };
+  const same = { name: 'x', travelDate: new Date('2026-12-10'), nationality: 'IN', travelers: '{"rooms":[{"adults":2}],"leavingFromName":"Pune"}', destinations: '[1]', days: '[2]', flights: null, visa: '[]', insurance: '{}' };
+  assert.equal(tripChanged(row, same, 100n), false);                      // new intake fields alone are not a change
+  assert.equal(tripChanged(row, same, 101n), true);
+  assert.equal(tripChanged(row, { ...same, days: '[3]' }, 100n), true);
+  assert.equal(tripChanged(row, { ...same, travelers: '{"rooms":[{"adults":3}]}' }, 100n), true);
+  assert.equal(tripChanged(row, { ...same, travelDate: new Date('2026-12-11') }, 100n), true);
 
   // ── Customer responses against the database ──
   const agency = await db.agency.findFirst({ where: { status: 'ACTIVE' }, select: { id: true } });
@@ -108,11 +125,24 @@ const DAY = 86_400_000;
     assert.equal(await recordProposalAcceptance(declined.shareToken), 'closed');
 
     assert.equal(await recordProposalAcceptance('no-such-token'), 'not_found');
+
+    // A change request on a proposal with no lead keeps the whole message on a new lead.
+    const noLead = await mk('SENT');
+    const longMsg = 'Please change the hotel. '.repeat(40);
+    assert.equal(await recordProposalChangeRequest(noLead.shareToken, longMsg), true);
+    const withLead = (await db.proposal.findUnique({ where: { id: noLead.id }, select: { leadId: true } }))!;
+    assert.ok(withLead.leadId);
+    const note = await db.leadNote.findFirst({ where: { leadId: withLead.leadId! } });
+    assert.ok(note?.body.endsWith(longMsg));
+    assert.equal(await recordProposalChangeRequest(noLead.shareToken, 'And one more thing'), true);
+    assert.equal((await db.proposal.findUnique({ where: { id: noLead.id }, select: { leadId: true } }))!.leadId, withLead.leadId);   // same lead reused
   } finally {
-    const rows = await db.proposal.findMany({ where: { name: tag }, select: { code: true } });
+    const rows = await db.proposal.findMany({ where: { name: tag }, select: { code: true, leadId: true } });
+    const leadIds = rows.map((r) => r.leadId).filter((x): x is string => !!x);
     await db.notification.deleteMany({ where: { agencyId: agency.id, OR: rows.map((r) => ({ title: { contains: r.code } })) } });
     await db.emailLog.deleteMany({ where: { OR: rows.map((r) => ({ subject: { contains: r.code } })) } });
     await db.proposal.deleteMany({ where: { name: tag } });
+    if (leadIds.length) await db.lead.deleteMany({ where: { id: { in: leadIds } } });
     await db.$disconnect();
   }
   console.log('proposals self-check passed');
