@@ -19,13 +19,11 @@ For working on the code on your own computer, see [SETUP.md](./SETUP.md).
 | AI trip planner | **OpenRouter** | |
 | Online payments | **Razorpay** | Off until the keys are set. |
 
-**Region.** `vercel.json` runs the server code in **sin1 (Singapore)**, next to the Neon database. Every page
-and save talks to the database many times in a row, so being in the same region matters more than being
-close to the visitor. Check after a deploy: open `https://app.globalguidesdmc.com/api/health` twice while
-signed in as platform admin (or send the `x-health-key` header); the second answer's `dbLatencyMs` should
-be under about 10. If it is not (for example the database was moved
-to another region), change `"regions"` in `vercel.json` to the Vercel region nearest the database
-(`bom1` = Mumbai) and redeploy.
+**Region.** `vercel.json` runs the server code in **bom1 (Mumbai)**. The database (Neon) is in Singapore; a
+speed test on 2026-11-03 found running in sin1 (Singapore) no faster overall, so the owner chose to stay in
+bom1. To re-test: open `https://app.globalguidesdmc.com/api/health` twice while signed in as platform admin
+(or send the `x-health-key` header) and compare the second answer's `dbLatencyMs`; to move, change
+`"regions"` in `vercel.json` to `sin1` and redeploy.
 
 ---
 
