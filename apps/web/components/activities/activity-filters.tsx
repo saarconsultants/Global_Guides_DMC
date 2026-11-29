@@ -7,8 +7,6 @@ import { PriceViewToggle } from '@/components/search/price-view';
 type Sort = 'price_low' | 'price_high' | 'name';
 type Length = 'any' | 'short' | 'half' | 'long';
 
-const best = (a: Activity) => a.options?.find((o) => o.optionId === a.leamigo?.optionId) ?? a.options?.[0];
-
 /** Search, filter and sort over everything a supplier returned. Each is opt-in; nothing is hidden by default. */
 export function useActivityFilters(activities: Activity[]) {
   const [query, setQuery] = useState('');

@@ -7,7 +7,7 @@ import { ChangeHotelModal } from './change-hotel-modal';
 import { ChangeRoomModal } from './change-room-modal';
 import type { Hotel, Stay, Room } from '@/lib/itinerary/types';
 import { useMoney } from '@/components/providers/currency-provider';
-import { Star, Hotel as HotelIcon, Bed } from 'lucide-react';
+import { Star, Bed } from 'lucide-react';
 import { HotelPhoto } from '@/components/hotels/hotel-photo';
 import { formatWeekdayDate } from '@/lib/utils';
 import { stayFreeUntil } from '@/lib/itinerary/display';

@@ -1,7 +1,7 @@
 'use client';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Input, Label } from '@/components/ui/input';
+import { Label } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { buildTripAction } from '@/app/actions/compose-itinerary';
 import { loadItineraryByIdAction } from '@/app/actions/load-itinerary';

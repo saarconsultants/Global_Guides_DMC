@@ -1,7 +1,5 @@
 'use client';
 import { use, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Pill } from '@/components/ui/pill';

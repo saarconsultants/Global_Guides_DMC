@@ -39,9 +39,9 @@ export function AddRentalModal({ open, onClose, cityName, hotelName, hotel, city
       const r = await fetch('/api/search-rentals', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cityCode, hotel: { name: hotelName, ...hotel }, pickupDate: date, pickupTime: time, hours, passengers }) }).then((x) => x.json());
       setRentals(r.ok ? r.rentals : []);
-      const problem = r.ok ? r.warning : r.error;
-      if (problem) console.error('[rental-search]', problem);
-      setWarning(problem ? 'Live prices couldn\'t load. Try again in a minute.' : undefined);
+      // Only a failed call gets the banner; an empty result shows the "no options" text on its own.
+      if (!r.ok) console.error('[rental-search]', r.error);
+      setWarning(r.ok ? undefined : 'Live prices couldn\'t load. Try again in a minute.');
     } catch (e: any) {
       console.error('[rental-search]', e);
       setRentals([]); setWarning('Live prices couldn\'t load. Try again in a minute.');

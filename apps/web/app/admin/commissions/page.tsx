@@ -11,7 +11,7 @@ import { Percent, Info, Check } from 'lucide-react';
 import { AutoSubmitSelect, AutoSubmitNumber } from '@/components/admin/auto-submit';
 import { ActionForm } from '@/components/ui/action-form';
 import { AdminPage, GhostEmpty } from '@/components/admin/admin-ui';
-import { PRODUCT_TYPES, APPLIES_TO, productLabel, appliesToLabel } from '@/components/admin/commission-labels';
+import { PRODUCT_TYPES, APPLIES_TO, productLabel } from '@/components/admin/commission-labels';
 
 export const dynamic = 'force-dynamic';
 
@@ -103,7 +103,7 @@ function ProductField({ r }: { r: Rule }) {
   return (
     <ActionForm action={saveCommissionRuleAction} success="Rule saved" className="inline">
       <HiddenRule r={r} omit="productType" />
-      <AutoSubmitSelect name="productType" defaultValue={r.productType} options={PRODUCT_TYPES} ariaLabel={`Product, ${scopeName(r)} rule`} />
+      <AutoSubmitSelect name="productType" defaultValue={r.productType} options={PRODUCT_TYPES.some((p) => p.value === r.productType) ? PRODUCT_TYPES : [...PRODUCT_TYPES, { value: r.productType, label: productLabel(r.productType) }]} ariaLabel={`Product, ${scopeName(r)} rule`} />
     </ActionForm>
   );
 }

@@ -2,7 +2,7 @@
 // Lightweight toast — no deps. Triggered via `toast.success(...)`, `toast.error(...)`, etc.
 // Mount <Toaster /> once at the app root.
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Check, X, AlertTriangle, Info, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 

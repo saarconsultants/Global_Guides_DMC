@@ -8,7 +8,7 @@ import { RoomsGuestsPicker } from '@/components/common/rooms-guests-picker';
 import { encodeRooms } from '@/lib/hotels/occupancy';
 import type { Room } from '@/lib/itinerary/types';
 import { HeroCell, HeroSubmit, HeroDate, heroControl } from '@/components/ui/hero-search';
-import { findCity, CITIES } from '@/lib/cities';
+import { CITIES } from '@/lib/cities';
 import { cn, addDaysIso } from '@/lib/utils';
 import { todayIST } from '@/lib/format';
 
@@ -29,7 +29,7 @@ const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ classNam
 const CITY_LIST = CITIES.map((c) => ({ code: c.code, name: c.name, country: c.country }));
 
 /** The pass-shaped unified search on the agent home page. `flightsOn` comes from flightsEnabled() on the server. */
-export function DashboardSearch({ defaultTab, flightsOn = process.env.NEXT_PUBLIC_FLIGHTS_ENABLED === '1' }: { defaultTab?: Tab; flightsOn?: boolean } = {}) {
+export function DashboardSearch({ defaultTab, flightsOn }: { defaultTab?: Tab; flightsOn: boolean }) {
   const router = useRouter();
   const tabs = flightsOn ? TABS : TABS.filter((t) => t.id !== 'flights');
   const [tab, setTab] = useState<Tab>(defaultTab && tabs.some((t) => t.id === defaultTab) ? defaultTab : tabs[0]!.id);

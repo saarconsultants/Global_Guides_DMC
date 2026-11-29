@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { db } from '@/lib/db/client';
 import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { platformCommissionTotalPaise } from '@/lib/db/commissions';
-import { formatINR, formatDateShort } from '@/lib/utils';
+import { formatINR } from '@/lib/utils';
 import Link from 'next/link';
 import { ArrowRight, FileText } from 'lucide-react';
 import { statusLabel } from '@/lib/labels';

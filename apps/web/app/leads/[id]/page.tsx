@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import { db } from '@/lib/db/client';
 import { SendProposalLink } from '@/components/proposals/share-actions';
 import { Card, CardContent } from '@/components/ui/card';

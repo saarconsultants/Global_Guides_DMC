@@ -7,7 +7,7 @@ import { getWalletBalance, getCreditLimit, walletStatement, walletTxnsThisMonth,
 import { formatDateTimeIST, todayIST } from '@/lib/format';
 import { formatINR } from '@/lib/utils';
 import { statusLabel } from '@/lib/labels';
-import { Wallet, Download, Plus, Receipt } from 'lucide-react';
+import { Wallet, Download, Receipt } from 'lucide-react';
 import { RechargeButton } from '@/components/wallet/recharge-button';
 import { requireAgency } from '@/lib/auth/ctx';
 import { can, denyReason } from '@/lib/auth/permissions';

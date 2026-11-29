@@ -12,7 +12,7 @@ import { ActivityFilterBar, useActivityFilters, LoadMore, useLoadMore } from '@/
 import { ExpandableText } from '@/components/common/expandable-text';
 import type { Activity } from '@/lib/itinerary/types';
 import { useBuilderSettings } from './builder-context';
-import { Clock, Search, ArrowLeft, Tag, ChevronRight } from 'lucide-react';
+import { Clock, ArrowLeft, Tag, ChevronRight } from 'lucide-react';
 
 interface Props {
   open: boolean;

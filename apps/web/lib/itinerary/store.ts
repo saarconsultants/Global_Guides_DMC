@@ -1,5 +1,5 @@
 'use client';
-// In-memory itinerary store (Zustand). Will be replaced with Postgres persistence in task C.
+// In-memory itinerary store (Zustand); saved proposals live in Postgres.
 
 import { create } from 'zustand';
 import type { Itinerary, Hotel, Activity, FlightSelection, FlightLeg, Transfer, Day } from './types';

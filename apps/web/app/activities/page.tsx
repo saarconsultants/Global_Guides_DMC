@@ -7,7 +7,6 @@ import { Pill } from '@/components/ui/pill';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ActivitiesBrowser } from '@/components/activities/activities-browser';
 import { Sparkles } from 'lucide-react';
-import type { Activity } from '@/lib/itinerary/types';
 import { HeroBand } from '@/components/ui/hero-search';
 import { promoSrc } from '@/lib/promos';
 import { RouteCode } from '@/components/ui/pass';

@@ -65,7 +65,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </table>
       </Section>
 
-      <div className="grid gap-6 lg:grid-cols-2 items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start">
         <Section title="Quote to booking" csv={csv('funnel')} note="Quotes created in the period (replaced versions left out) and how far each one got.">
           <ol className="space-y-3 pt-2">
             {r.funnel.map((f) => (

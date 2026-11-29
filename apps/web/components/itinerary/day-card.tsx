@@ -5,7 +5,7 @@ import { Pill } from '@/components/ui/pill';
 import { useMoney } from '@/components/providers/currency-provider';
 import { toast } from '@/components/ui/toast';
 import type { Day, Activity } from '@/lib/itinerary/types';
-import { Bed, Check, X, Plus, ChevronDown, Plane, Car, Pencil } from 'lucide-react';
+import { Bed, X, Plus, ChevronDown, Plane, Car, Pencil } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
 import { NARRATIVE_MAX } from '@/lib/itinerary/store';
 import { AddActivityModal } from './add-activity-modal';

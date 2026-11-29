@@ -57,7 +57,9 @@ export async function POST(req: Request) {
     }
     // Counsellors get customer-level prices only (lib/itinerary/sell-view).
     const pcts = await counsellorSellPcts(actor);
-    return NextResponse.json({ ok: true, rentals: pcts ? rentals.map((t) => scaleTransfer(t, upBy(pcts.TRANSFER))) : rentals, warning: res.warning });
+    // The adapter's warning names the supplier and mostly means "no offers": log it, the empty list says the rest.
+    if (res.warning) console.warn('[search-rentals]', res.warning);
+    return NextResponse.json({ ok: true, rentals: pcts ? rentals.map((t) => scaleTransfer(t, upBy(pcts.TRANSFER))) : rentals });
   } catch (e: any) {
     console.error('[search-rentals]', e?.message ?? e);
     return NextResponse.json({ ok: false, error: 'Car-with-driver prices couldn\u2019t load. Try again in a minute.' });

@@ -6,7 +6,6 @@ export const PRODUCT_TYPES = [
   { value: 'TRANSFER', label: 'Transfers' },
   { value: 'ACTIVITY', label: 'Activities' },
   { value: 'VISA', label: 'Visa' },
-  { value: 'INSURANCE', label: 'Insurance' },
   { value: 'INVOICE_TOTAL', label: 'Whole invoice' },
 ];
 
