@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Pill } from '@/components/ui/pill';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -17,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
 import { CheckPriceButton, type PriceCheckStay } from './check-price';
+import { useLoadMore, LoadMore } from '@/components/activities/activity-filters';
 
 interface Props {
   hotels: Hotel[];
@@ -29,12 +31,22 @@ interface Props {
   stay?: PriceCheckStay;
   /** Why the list may be empty, so the empty state tells the truth. */
   empty?: 'none' | 'failed' | 'filtered' | 'sample';
+  /** Board, refundable and sort from the address, so a refresh keeps them. */
+  initialFilters?: { board?: string; refundable?: boolean; sort?: string };
+  /** The supplier sent a full page: say these are its top hotels, not every hotel in the city. */
+  capped?: boolean;
 }
+
+type Sort = 'price-asc' | 'price-desc' | 'stars-desc';
+/** BEST_BOARD in lib/hotels/unifystays (server-only): the board is known once rooms are opened. */
+const BEST_BOARD_LABEL = 'Best available rate';
+const BOARDS = ['Room Only', 'Breakfast Included', 'Half Board', 'Full Board', 'All Inclusive'];
+const selectCls = 'h-10 rounded-md border border-border bg-surface px-2 text-sm';
 
 const EMPTY_COPY: Record<NonNullable<Props['empty']>, { title: string; body: string }> = {
   none: { title: 'No live availability for these dates', body: 'The hotels we search have no rooms for this stay. Try shifting the dates by a day or changing the guests.' },
   failed: { title: 'Hotel prices couldn\u2019t load', body: 'Something went wrong while asking for live rates. Search again in a minute.' },
-  filtered: { title: 'No hotels match these filters', body: 'Widen the star, board or refundable filters and search again.' },
+  filtered: { title: 'No hotels at this star rating', body: 'Choose a wider star rating and search again.' },
   sample: { title: 'No hotels to show for this city', body: 'Live hotel rates aren\u2019t connected, and there are no sample hotels for this city.' },
 };
 
@@ -62,11 +74,48 @@ function freeUntil(policies?: Array<{ from: string }>): string | null {
   return `${m[2]} ${mon}, ${m[3]}:${m[4]}`;
 }
 
-export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none' }: Props) {
+export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none', initialFilters, capped }: Props) {
   const money = useMoney();
+  const sp = useSearchParams();
   const [checked, setChecked] = useState<Record<string, Hotel>>({});
-  const hotels = searched.map((h) => checked[h.id] ?? h);
+  const hotels = useMemo(() => searched.map((h) => checked[h.id] ?? h), [searched, checked]);
   const [q, setQ] = useState('');
+  const [board, setBoard] = useState(initialFilters?.board && BOARDS.includes(initialFilters.board) ? initialFilters.board : '');
+  const [refundable, setRefundable] = useState(!!initialFilters?.refundable);
+  const [sort, setSort] = useState<Sort>(initialFilters?.sort === 'price-desc' || initialFilters?.sort === 'stars-desc' ? initialFilters.sort : 'price-asc');
+  const query = q.trim().toLowerCase();
+  // Filtered and ordered on the search as it came in, so a card that is price-checked stays where it is.
+  const filtered = useMemo(() => {
+    const rows = searched.filter((h) => {
+      if (query && !h.name.toLowerCase().includes(query) && !h.address.toLowerCase().includes(query)) return false;
+      // Hotels whose board is only known once rooms are opened stay visible: their card says so.
+      if (board && h.mealPlan !== board && h.mealPlan !== BEST_BOARD_LABEL) return false;
+      if (refundable && !h.refundable) return false;
+      return true;
+    });
+    return rows.sort((a, b) => {
+      if (!!a.needsPriceCheck !== !!b.needsPriceCheck) return a.needsPriceCheck ? 1 : -1;   // unpriced always last
+      if (sort === 'price-desc') return b.pricePerNightPaise - a.pricePerNightPaise;
+      if (sort === 'stars-desc') return b.stars - a.stars || a.pricePerNightPaise - b.pricePerNightPaise;
+      return a.pricePerNightPaise - b.pricePerNightPaise;
+    }).map((h) => checked[h.id] ?? h);
+  }, [searched, checked, query, board, refundable, sort]);
+  // A price check updates one card in place; only a filter change goes back to the first batch.
+  const page = useLoadMore(filtered, `${query}|${board}|${refundable}|${sort}`);
+  const filtersOn = !!(query || board || refundable);
+  // Kept in the address without a new supplier search, so a refresh or a shared link keeps the view.
+  function setView(next: { board?: string; refundable?: boolean; sort?: Sort }) {
+    const p = new URLSearchParams(window.location.search);
+    const b = next.board ?? board, r = next.refundable ?? refundable, s = next.sort ?? sort;
+    if (b) p.set('board', b); else p.delete('board');
+    if (r) p.set('refundable', '1'); else p.delete('refundable');
+    if (s !== 'price-asc') p.set('sort', s); else p.delete('sort');
+    window.history.replaceState(window.history.state, '', `?${p}`);
+    if (next.board !== undefined) setBoard(next.board);
+    if (next.refundable !== undefined) setRefundable(next.refundable);
+    if (next.sort !== undefined) setSort(next.sort);
+  }
+  const clearFilters = () => { setQ(''); setView({ board: '', refundable: false }); };
   const [picked, setPicked] = useState<string[]>([]);
   const [sharing, setSharing] = useState(false);
   const [shared, setShared] = useState<{ token: string; markupPct: number } | null>(null);
@@ -87,11 +136,6 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
     return <EmptyState icon={<HotelIcon className="w-5 h-5" />} title={EMPTY_COPY[empty].title} body={EMPTY_COPY[empty].body} />;
   }
 
-  const query = q.trim().toLowerCase();
-  const filtered = query
-    ? hotels.filter((h) => h.name.toLowerCase().includes(query) || h.address.toLowerCase().includes(query))
-    : hotels;
-
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -99,12 +143,28 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[rgb(var(--text-tertiary))]" />
           <Input type="search" aria-label="Filter hotels by name or area" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by hotel name or area" className="pl-9" />
         </div>
-        <p className="text-sm text-[rgb(var(--text-secondary))]"><span className="font-bold text-ink tnum">{filtered.length}</span>{query ? ` of ${hotels.length}` : ''} properties · <span className="tnum">{nights}</span> night{nights !== 1 ? 's' : ''}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Board" className={selectCls} value={board} onChange={(e) => setView({ board: e.target.value })}>
+            <option value="">Any board</option>
+            {BOARDS.map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+          <select aria-label="Sort hotels" className={selectCls} value={sort} onChange={(e) => setView({ sort: e.target.value as Sort })}>
+            <option value="price-asc">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
+            <option value="stars-desc">Stars: high to low</option>
+          </select>
+          <button type="button" aria-pressed={refundable} onClick={() => setView({ refundable: !refundable })}
+            className={`h-10 px-3 rounded-md border text-sm font-medium transition-colors ${refundable ? 'border-crimson-700 bg-crimson-50 text-crimson-700' : 'border-border bg-surface text-ink-soft hover:border-border-strong'}`}>Refundable only</button>
+        </div>
       </div>
+      <p className="text-sm text-[rgb(var(--text-secondary))]" aria-live="polite">
+        <span className="font-bold text-ink tnum">{filtered.length}</span>{filtersOn ? ` of ${hotels.length}` : ''} properties · <span className="tnum">{nights}</span> night{nights !== 1 ? 's' : ''}
+        {capped && <span className="block text-xs">Showing the supplier&apos;s top recommended hotels in this city.</span>}
+      </p>
       {filtered.length === 0 && (
-        <EmptyState dense title={`Nothing matches “${q}”`} body="Try a shorter name or the neighbourhood." secondary={{ label: 'Clear filter', onClick: () => setQ('') }} />
+        <EmptyState dense title="No hotels match these filters" body="Try a shorter name, any board, or include non-refundable rates." secondary={{ label: 'Clear filters', onClick: clearFilters }} />
       )}
-      {filtered.map((h) => (
+      {page.visible.map((h) => (
         <Pass key={h.id} className="lift">
           <PassMain className="flex flex-col sm:flex-row gap-4 lg:gap-5">
             <div className="w-full h-[160px] sm:w-[128px] sm:h-[128px] lg:w-[150px] lg:h-[150px] shrink-0 rounded-md overflow-hidden">
@@ -113,7 +173,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 {share && (
-                  <label className={`order-last ml-auto inline-flex items-center gap-1.5 min-h-9 px-2 rounded-md border text-[12.5px] font-semibold cursor-pointer select-none ${picked.includes(h.id) ? 'border-crimson-700 bg-crimson-50 text-crimson-700' : 'border-border text-ink-soft hover:border-border-strong'} ${!picked.includes(h.id) && picked.length >= MAX_SHARED_HOTELS ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                  <label className={`order-last ml-auto inline-flex items-center gap-1.5 min-h-9 px-2 rounded-md border text-[12.5px] font-semibold cursor-pointer select-none ${picked.includes(h.id) ? 'border-crimson-700 bg-crimson-50 text-crimson-700' : 'border-border text-ink-soft hover:border-border-strong'} ${h.needsPriceCheck || (!picked.includes(h.id) && picked.length >= MAX_SHARED_HOTELS) ? 'opacity-50 cursor-not-allowed' : ''}`}>
                     <input type="checkbox" className="accent-crimson-700" checked={picked.includes(h.id)} disabled={h.needsPriceCheck || (!picked.includes(h.id) && picked.length >= MAX_SHARED_HOTELS)} onChange={() => toggle(h.id)} aria-label={`Compare ${h.name}`} />
                     Compare
                   </label>
@@ -122,7 +182,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
                 {isLiveHotelId(h.id) ? <Pill variant="live">Live</Pill> : <Pill variant="warning">Sample price</Pill>}
               </div>
               <h3 className="mt-1 text-[17px] font-bold text-ink tracking-[-0.01em] leading-tight">
-                {h.id.startsWith('HB-') ? <Link href={`/hotels/${h.id}` as any} className="hover:text-crimson-700">{h.name}</Link> : h.name}
+                {h.id.startsWith('HB-') ? <Link href={`/hotels/${h.id}?${new URLSearchParams({ from: `/hotels?${sp.toString()}` })}` as any} className="hover:text-crimson-700">{h.name}</Link> : h.name}
               </h3>
               <p className="mt-0.5 text-[12.5px] text-[rgb(var(--text-secondary))] truncate">
                 {h.address}
@@ -154,7 +214,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
                       <thead><tr><th>Room</th><th>Board</th><th>Cancellation</th><th className="text-right">Total</th></tr></thead>
                       <tbody>
                         {h.roomOptions.map((r, i) => (
-                          <tr key={i}><td>{r.roomName}{r.promotions?.length ? <span className="block text-[11.5px] text-crimson-700">{r.promotions.map((p) => p.name).filter(Boolean).join(' · ')}</span> : null}</td><td>{r.board}</td><td>{r.refundable ? <span className="text-success-600 font-semibold">{freeUntil(r.cancellationPolicies) ? `Free until ${freeUntil(r.cancellationPolicies)}` : 'Refundable'}</span> : <span className="text-[rgb(var(--text-tertiary))]">Non-refundable</span>}{r.promotions?.[0]?.name && <span className="ml-2"><Pill variant="live">{r.promotions[0].name}</Pill></span>}</td><td className="text-right money">{money(r.totalPaise)}</td></tr>
+                          <tr key={i}><td>{r.roomName}{r.promotions?.length ? <span className="block text-[11.5px] text-crimson-700">{r.promotions.map((p) => p.name).filter(Boolean).join(' · ')}</span> : null}</td><td>{r.board}</td><td>{r.refundable ? <span className="text-success-600 font-semibold">{freeUntil(r.cancellationPolicies) ? `Free until ${freeUntil(r.cancellationPolicies)}` : 'Refundable'}</span> : <span className="text-[rgb(var(--text-tertiary))]">Non-refundable</span>}</td><td className="text-right money">{money(r.totalPaise)}</td></tr>
                         ))}
                       </tbody>
                     </table>
@@ -183,6 +243,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
           </PassStub>
         </Pass>
       ))}
+      <LoadMore m={page} />
       {share && picked.length > 0 && (
         <div role="region" aria-label="Hotels to compare" className="sticky bottom-16 z-20 rounded-lg bg-ink text-white shadow-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm min-w-0"><span className="font-bold tnum">{picked.length}</span> of {MAX_SHARED_HOTELS} selected{picked.length < 2 ? '. Pick one more to share.' : ''}<span className="hidden sm:inline text-white/70"> · {chosen.map((h) => h.name).join(', ')}</span></p>
@@ -199,7 +260,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
             {chosen.some((h) => !isLiveHotelId(h.id)) && <p role="status" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">Some of these are sample prices, not live rates. Your customer sees them marked &ldquo;Indicative price&rdquo;. Check the live price before they commit.</p>}
             <div className="flex items-center gap-2">
               <Input value={shareUrl} readOnly aria-label="Customer link" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-              <Button size="sm" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl); toast.success('Link copied'); }}>Copy</Button>
+              <Button size="sm" variant="secondary" onClick={() => navigator.clipboard.writeText(shareUrl).then(() => toast.success('Link copied'), () => toast.error('Could not copy', 'Select the link and copy it.'))}>Copy</Button>
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               <a href={shareUrl} target="_blank" rel="noreferrer" className="inline-flex items-center min-h-10 px-4 rounded-md border border-border text-sm font-semibold text-ink hover:border-border-strong">Preview</a>

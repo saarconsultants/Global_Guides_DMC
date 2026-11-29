@@ -53,10 +53,11 @@ export function useActivityFilters(activities: Activity[]) {
 const STEP = 60;
 
 /** Big cities have hundreds of results: all are searchable and filterable, drawn in batches as the agent scrolls. */
-export function useLoadMore<T>(rows: T[]) {
+/** `resetOn`: back to the first batch when this changes (default: a new list). */
+export function useLoadMore<T>(rows: T[], resetOn: unknown = rows) {
   const [count, setCount] = useState(STEP);
   const sentinel = useRef<HTMLDivElement | null>(null);
-  useEffect(() => { setCount(STEP); }, [rows]);
+  useEffect(() => { setCount(STEP); }, [resetOn]);
   const more = rows.length > count;
   useEffect(() => {
     const el = sentinel.current;

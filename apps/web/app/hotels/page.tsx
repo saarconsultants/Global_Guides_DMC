@@ -4,7 +4,6 @@ import { HotelSearchForm } from '@/components/hotels/search-form';
 import { HotelResults } from '@/components/hotels/results';
 import { Suspense } from 'react';
 import { hotelsForCity, cityInfo } from '@/lib/itinerary/mock-inventory';
-import { BEST_BOARD } from '@/lib/hotels/unifystays';
 import { Pill } from '@/components/ui/pill';
 import { searchLiveHotels, anyHotelSupplierLive } from '@/lib/hotels/live';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
@@ -13,7 +12,9 @@ import type { Hotel } from '@/lib/itinerary/types';
 import { promoSrc } from '@/lib/promos';
 import Link from 'next/link';
 import { RouteCode } from '@/components/ui/pass';
-import { formatDateRange } from '@/lib/utils';
+import { formatDateRange, addDaysIso } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
+import type { StarRating } from '@/lib/itinerary/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +45,7 @@ export default async function HotelsPage({ searchParams }: PageProps) {
 
   return (
     <div className="pb-12">
-      <HotelSearchForm key={searchKey} heroImg={promoSrc('hero-hotels.jpg')} defaults={{ city, checkin, checkout, rooms: occupancy, nationality: sp.nationality, residence, star: sp.star, board: sp.board, refundable: sp.refundable, sort: sp.sort }} />
+      <HotelSearchForm key={searchKey} heroImg={promoSrc('hero-hotels.jpg')} defaults={{ city, checkin, checkout, rooms: occupancy, nationality: sp.nationality, residence, star: sp.star }} />
 
       <div className="shell pt-6 space-y-6">
         {dateInvalid && (
@@ -98,10 +99,13 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
   let hotels: Hotel[] = [];
   // live: supplier rates · none: suppliers answered with nothing · failed: a supplier errored · offline: no supplier connected
   let state: 'live' | 'none' | 'failed' | 'offline' = 'offline';
+  // Star rating is a search criterion (the supplier is asked for it); board, refundable and sort are applied in the list.
+  const starN = sp.star === '4plus' ? 4 : parseInt(sp.star ?? '', 10);
+  const minStars = starN >= 4 && starN <= 5 ? (starN as StarRating) : undefined;
 
   if (anyHotelSupplierLive()) {
     try {
-      const res = await searchLiveHotels({ cityCode: city, checkIn: checkin, checkOut: checkout, rooms: occupancy, market: residence, nationality: sp.nationality ?? residence, includeUnpriced: true });
+      const res = await searchLiveHotels({ cityCode: city, checkIn: checkin, checkOut: checkout, rooms: occupancy, market: residence, nationality: sp.nationality ?? residence, minStars, includeUnpriced: true });
       // Live or sample, never both. A normal "no hotels" answer is shown as such, not as an outage.
       if (res.source === 'live') { state = 'live'; hotels = res.hotels; }
       else if (res.failed) { state = 'failed'; hotels = hotelsForCity(city); }
@@ -116,22 +120,11 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
     hotels = hotelsForCity(city);
   }
 
-  // ── Apply filters + sort (client-chosen, applied server-side) ──
   const totalBeforeFilter = hotels.length;
   if (sp.star) {
     if (sp.star === '4plus') hotels = hotels.filter((h) => h.stars >= 4);
     else { const s = parseInt(sp.star, 10); if (s) hotels = hotels.filter((h) => h.stars === s); }
   }
-  // Hotels whose board is only known once rooms are opened stay visible: their card says "Best available rate".
-  if (sp.board) hotels = hotels.filter((h) => h.mealPlan === sp.board || h.mealPlan === BEST_BOARD);
-  if (sp.refundable === '1') hotels = hotels.filter((h) => h.refundable);
-  const sort = sp.sort ?? 'price-asc';
-  hotels = [...hotels].sort((a, b) => {
-    if (!!a.needsPriceCheck !== !!b.needsPriceCheck) return a.needsPriceCheck ? 1 : -1;   // unpriced always last
-    if (sort === 'price-desc')  return b.pricePerNightPaise - a.pricePerNightPaise;
-    if (sort === 'stars-desc')  return b.stars - a.stars || a.pricePerNightPaise - b.pricePerNightPaise;
-    return a.pricePerNightPaise - b.pricePerNightPaise; // price-asc default
-  });
   const filteredOut = totalBeforeFilter - hotels.length;
 
   const liveCount = hotels.filter((h) => isLiveHotelId(h.id) && !h.needsPriceCheck).length;
@@ -156,12 +149,14 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
       <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 text-sm text-[rgb(var(--text-secondary))]">
         <p className="min-w-0">
           Hotels in <span className="font-bold text-ink">{cityName}</span> · <span className="font-mono font-bold text-ink tnum whitespace-nowrap">{formatDateRange(checkin, checkout)}</span>
-          {filteredOut > 0 && <span className="text-xs ml-2 whitespace-nowrap">({filteredOut} hidden by filters)</span>}
+          {filteredOut > 0 && <span className="text-xs ml-2 whitespace-nowrap">({filteredOut} hidden by the star rating)</span>}
         </p>
         {(hotels.length > 0 || state === 'none') && <Pill variant={badge.variant} className="max-w-full whitespace-normal text-left leading-tight">{badge.label}</Pill>}
       </div>
       <HotelResults
         hotels={hotels} nights={nights} checkin={checkin} adults={adults}
+        initialFilters={{ board: sp.board, refundable: sp.refundable === '1', sort: sp.sort }}
+        capped={state === 'live' && hotels.length >= 150}
         empty={filteredOut > 0 ? 'filtered' : state === 'none' ? 'none' : state === 'failed' ? 'failed' : 'sample'}
         stay={{ checkIn: checkin, checkOut: checkout, rooms: occupancy, nationality: sp.nationality ?? residence }}
         share={{ cityName, checkIn: checkin, checkOut: checkout, rooms: occupancy.map((r) => ({ adults: r.adults, children: r.children })) }}
@@ -191,5 +186,5 @@ const HOTEL_CITIES = [
 ];
 
 function nextWeekIso(offset = 0) {
-  const d = new Date(); d.setDate(d.getDate() + 7 + offset); return d.toISOString().slice(0, 10);
+  return addDaysIso(todayIST(), 7 + offset);
 }

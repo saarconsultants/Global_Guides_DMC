@@ -78,7 +78,7 @@ export function RoomsGuestsPicker({ value, onChange }: { value: Room[]; onChange
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[14px] font-medium text-ink">Adults</span>
+                  <span className="text-[14px] font-medium text-ink">Adults<span className="block text-[12px] font-normal text-[rgb(var(--text-secondary))]">Up to {MAX_ADULTS} per room</span></span>
                   <Stepper label={`adults in room ${i + 1}`} value={r.adults} min={1} max={MAX_ADULTS} onChange={(v) => setRoom(i, { adults: v })} />
                 </div>
                 <div className="flex items-center justify-between gap-3">

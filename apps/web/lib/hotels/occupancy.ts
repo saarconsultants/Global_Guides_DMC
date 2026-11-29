@@ -4,7 +4,8 @@
 import type { Room } from '@/lib/itinerary/types';
 
 export const MAX_ROOMS = 5;
-export const MAX_ADULTS = 6;
+// The live hotel supplier prices at most 5 adults per room: a bigger party takes another room.
+export const MAX_ADULTS = 5;
 export const MAX_CHILDREN = 4;
 export const MAX_CHILD_AGE = 17;
 
