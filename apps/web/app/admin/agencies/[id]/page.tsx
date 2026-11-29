@@ -16,8 +16,28 @@ import { ActionForm } from '@/components/ui/action-form';
 import { statusLabel } from '@/lib/labels';
 import { AdminPage, PrintedDate } from '@/components/admin/admin-ui';
 import { PRODUCT_TYPES, APPLIES_TO, productLabel, appliesToLabel } from '@/components/admin/commission-labels';
+import { formatDateTimeIST } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
+
+// Plain names for AdminAuditLog actions; anything not listed shows its raw name.
+const AUDIT_LABELS: Record<string, string> = {
+  'agency.create': 'Agency onboarded', 'agency.status': 'Status changed', 'agency.markup': 'Default markup changed',
+  'agency.creditLimit': 'Credit limit changed', 'wallet.credit': 'Wallet credited', 'agency.viewAs.start': 'Started viewing as agency',
+  'agency.viewAs.end': 'Stopped viewing as agency', 'commission.rule.create': 'Commission rule added',
+  'commission.rule.update': 'Commission rule changed', 'commission.rule.delete': 'Commission rule deleted',
+};
+
+function auditDetail(reason: string | null, meta: string | null): string {
+  let m: Record<string, unknown> = {};
+  try { m = meta ? JSON.parse(meta) : {}; } catch { /* old or hand-written row */ }
+  const parts: string[] = [];
+  if (m.from !== undefined || m.to !== undefined) parts.push(`${statusLabel(String(m.from ?? '—'))} → ${statusLabel(String(m.to ?? '—'))}`);
+  if (typeof m.fromPaise === 'string') parts.push(`was ${formatINR(BigInt(m.fromPaise))}`);
+  if (typeof m.productType === 'string') parts.push(`${productLabel(m.productType)}${typeof m.percent === 'number' ? ` ${m.percent}%` : ''}`);
+  if (reason) parts.push(reason);
+  return parts.join(' · ') || '—';
+}
 
 const statusVariant: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
   ACTIVE: 'success', PENDING: 'warning', SUSPENDED: 'danger',
@@ -36,9 +56,10 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
   if (!agency) notFound();
 
   const totalRevenue = agency.commissionEntries.reduce((s, e) => s + Number(e.amountPaise), 0);
-  const [commissionRules, platformRules] = await Promise.all([
+  const [commissionRules, platformRules, auditRows] = await Promise.all([
     db.commissionRule.findMany({ where: { agencyId: agency.id }, orderBy: { productType: 'asc' } }),
     db.commissionRule.findMany({ where: { agencyId: null, active: true }, orderBy: { productType: 'asc' } }),
+    db.adminAuditLog.findMany({ where: { agencyId: agency.id }, orderBy: { createdAt: 'desc' }, take: 20 }),
   ]);
 
   return (
@@ -204,6 +225,33 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
                 <tbody>
                   {agency.proposals.map((p) => (
                     <tr key={p.id} className="border-b border-border-subtle hover:bg-surface-2"><td className="py-3 pr-4 font-mono text-[12.5px] font-bold text-crimson-700 whitespace-nowrap">{p.code}</td><td>{p.lead?.customerName ?? '—'}</td><td>{p.name}</td><td className="text-right money whitespace-nowrap pr-4">{formatINR(p.pricePaise)}</td><td><Pill variant={p.status === 'ACCEPTED' || p.status === 'BOOKED' ? 'success' : p.status === 'DECLINED' ? 'danger' : 'neutral'}>{statusLabel(p.status)}</Pill></td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent></Card>
+      </section>
+
+      <section>
+        <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-1">Admin activity</h2>
+        <p className="text-sm text-[rgb(var(--text-secondary))] mb-3">Changes made to this agency from the admin console, newest first (latest 20). Times are India time.</p>
+        <Card><CardContent className="pt-2">
+          {auditRows.length === 0 ? (
+            <EmptyState dense icon={<FileText className="w-7 h-7" />} title="No admin changes yet" body="Wallet credits, status, markup and credit-limit changes, commission overrides and View as agency show up here." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="text-left label border-b border-border"><th className="py-3 pr-4">When</th><th className="pr-4">Who</th><th className="pr-4">What</th><th className="text-right pr-4">Amount</th><th>Details</th></tr></thead>
+                <tbody>
+                  {auditRows.map((r) => (
+                    <tr key={r.id} className="border-b border-border-subtle">
+                      <td className="py-3 pr-4 whitespace-nowrap text-[rgb(var(--text-secondary))]">{formatDateTimeIST(r.createdAt)}</td>
+                      <td className="pr-4">{r.actorEmail ?? '—'}</td>
+                      <td className="pr-4 font-medium text-ink whitespace-nowrap">{AUDIT_LABELS[r.action] ?? r.action}</td>
+                      <td className="text-right money whitespace-nowrap pr-4">{r.amountPaise != null ? formatINR(r.amountPaise) : '—'}</td>
+                      <td className="text-[rgb(var(--text-secondary))] text-xs">{auditDetail(r.reason, r.meta)}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>

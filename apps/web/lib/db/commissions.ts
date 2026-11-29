@@ -49,25 +49,31 @@ function spendBreakdownFromProposal(p: { destinations: string; days: string; vis
   };
 }
 
-async function resolveRule(agencyId: string, productType: Category) {
-  // Specific (agency) > generic (platform-default null agencyId)
-  const specific = await db.commissionRule.findFirst({ where: { agencyId, productType, active: true } });
-  if (specific) return specific;
-  const fallback = await db.commissionRule.findFirst({ where: { agencyId: null, productType, active: true } });
-  return fallback;
+type Rule = { id: string; agencyId: string | null; productType: string; percent: number | null; flatPaise: bigint | null; updatedAt: Date };
+
+/** Per product: the agency's own rule beats the platform default; among duplicates the most recently edited wins. */
+export function pickRules(rules: Rule[], agencyId: string): Map<string, Rule> {
+  const best = new Map<string, Rule>();
+  const rank = (r: Rule) => (r.agencyId === agencyId ? 1 : 0);
+  for (const r of rules) {
+    if (r.agencyId !== agencyId && r.agencyId !== null) continue;
+    const cur = best.get(r.productType);
+    if (!cur || rank(r) > rank(cur) || (rank(r) === rank(cur) && r.updatedAt > cur.updatedAt)) best.set(r.productType, r);
+  }
+  return best;
 }
 
 export async function computeAndRecordCommissions(proposalId: string) {
   const p = await db.proposal.findUnique({ where: { id: proposalId } });
   if (!p) return;
   const breakdown = spendBreakdownFromProposal(p);
-
-  // Clear existing entries for idempotency
-  await db.commissionEntry.deleteMany({ where: { proposalId } });
+  // One read for every rule that can apply, then one transaction: 3 round trips instead of up to 23.
+  const rules = pickRules(await db.commissionRule.findMany({ where: { active: true, OR: [{ agencyId: p.agencyId }, { agencyId: null }] } }), p.agencyId);
 
   const cats: Category[] = ['FLIGHT', 'HOTEL', 'TRANSFER', 'ACTIVITY', 'VISA', 'INSURANCE', 'INVOICE_TOTAL'];
+  const rows = [];
   for (const cat of cats) {
-    const rule = await resolveRule(p.agencyId, cat);
+    const rule = rules.get(cat);
     if (!rule) continue;
     const basis = breakdown[cat];
     if (basis === 0n && !rule.flatPaise) continue;
@@ -75,14 +81,17 @@ export async function computeAndRecordCommissions(proposalId: string) {
     if (rule.percent) amount += BigInt(Math.round(Number(basis) * (rule.percent / 100)));
     if (rule.flatPaise) amount += BigInt(rule.flatPaise);
     if (amount === 0n) continue;
-    await db.commissionEntry.create({
-      data: {
-        agencyId: p.agencyId, proposalId: p.id, productType: cat,
-        basisPaise: basis, amountPaise: amount,
-        note: `Rule ${rule.id} · ${rule.percent ?? 0}%${rule.flatPaise ? ` + flat ${rule.flatPaise}` : ''}`,
-      },
+    rows.push({
+      agencyId: p.agencyId, proposalId: p.id, productType: cat,
+      basisPaise: basis, amountPaise: amount,
+      note: `Rule ${rule.id} · ${rule.percent ?? 0}%${rule.flatPaise ? ` + flat ${rule.flatPaise}` : ''}`,
     });
   }
+  // Replace the proposal's entries atomically (re-saves stay idempotent).
+  await db.$transaction([
+    db.commissionEntry.deleteMany({ where: { proposalId } }),
+    db.commissionEntry.createMany({ data: rows }),
+  ]);
 }
 
 export async function platformCommissionTotalPaise(opts: { from?: Date; to?: Date; agencyId?: string } = {}): Promise<bigint> {

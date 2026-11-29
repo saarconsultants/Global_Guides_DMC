@@ -2,18 +2,21 @@
 import { db } from '@/lib/db/client';
 import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { revalidatePath } from 'next/cache';
+import { adminAudit } from '@/lib/db/audit';
 
 export async function setAgencyStatusAction(agencyId: string, formData: FormData) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   const status = String(formData.get('status') ?? 'ACTIVE');
   if (!['ACTIVE', 'PENDING', 'SUSPENDED'].includes(status)) return;
+  const before = await db.agency.findUnique({ where: { id: agencyId }, select: { status: true } });
   await db.agency.update({ where: { id: agencyId }, data: { status } });
+  await adminAudit(actor, { action: 'agency.status', agencyId, meta: { from: before?.status, to: status } });
   revalidatePath('/admin/agencies');
   revalidatePath(`/admin/agencies/${agencyId}`);
 }
 
 export async function createAgencyManualAction(formData: FormData) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   const name    = String(formData.get('name') ?? '').trim();
   const email   = String(formData.get('email') ?? '').trim().toLowerCase();
   const contact = (formData.get('contact') as string) || null;
@@ -33,42 +36,50 @@ export async function createAgencyManualAction(formData: FormData) {
       primaryColor: '#0369A1', accentColor: '#C9A24A',
     },
   });
+  await adminAudit(actor, { action: 'agency.create', agencyId: agency.id, meta: { name, email, markupPct: markup } });
   revalidatePath('/admin/agencies');
   const { redirect } = await import('next/navigation');
   redirect(`/admin/agencies/${agency.id}`);
 }
 
 export async function updateAgencyMarkupAction(agencyId: string, formData: FormData) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   const markupPct = parseFloat(String(formData.get('markupPct') ?? '15'));
   if (isNaN(markupPct) || markupPct < 0 || markupPct > 100) return;
+  const before = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true } });
   await db.agency.update({ where: { id: agencyId }, data: { markupPct } });
+  await adminAudit(actor, { action: 'agency.markup', agencyId, meta: { from: before?.markupPct, to: markupPct } });
   revalidatePath(`/admin/agencies/${agencyId}`);
 }
 
 export async function setAgencyCreditLimitAction(agencyId: string, formData: FormData) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   const rupees = Number(String(formData.get('rupees') ?? ''));
   if (!Number.isFinite(rupees) || rupees < 0 || rupees > 1_00_00_00_000) return;
-  await db.agency.update({ where: { id: agencyId }, data: { creditLimitPaise: BigInt(Math.round(rupees)) * 100n } });
+  const creditLimitPaise = BigInt(Math.round(rupees)) * 100n;
+  const before = await db.agency.findUnique({ where: { id: agencyId }, select: { creditLimitPaise: true } });
+  await db.agency.update({ where: { id: agencyId }, data: { creditLimitPaise } });
+  await adminAudit(actor, { action: 'agency.creditLimit', agencyId, amountPaise: creditLimitPaise, meta: { fromPaise: before?.creditLimitPaise.toString() } });
   revalidatePath(`/admin/agencies/${agencyId}`);
 }
 
 export async function creditAgencyWalletAction(agencyId: string, formData: FormData) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   const rupees = parseInt(String(formData.get('rupees') ?? '0'), 10);
   if (!rupees || rupees < 0) return;
   const note = (formData.get('note') as string) || 'Admin manual credit';
   const paise = BigInt(rupees * 100);
   await db.$transaction(async (tx) => {
-    await tx.walletTxn.create({ data: { agencyId, type: 'CREDIT', amountPaise: paise, note, ref: 'admin-manual' } });
+    // ref stays 'admin-manual': the agency sees it on its statement, so no internal ids there.
+    await tx.walletTxn.create({ data: { agencyId, type: 'CREDIT', amountPaise: paise, note, ref: 'admin-manual', createdById: actor.userId } });
     await tx.agency.update({ where: { id: agencyId }, data: { walletPaise: { increment: paise } } });
+    await adminAudit(actor, { action: 'wallet.credit', agencyId, amountPaise: paise, reason: note }, tx);
   });
   revalidatePath(`/admin/agencies/${agencyId}`);
 }
 
 export async function saveCommissionRuleAction(formData: FormData) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   const id = String(formData.get('id') ?? '');
   // The UI collects the flat fee in rupees (`flatRupees`); storage stays in paise.
   // `flatPaise` is still accepted for any caller that already sends paise.
@@ -86,22 +97,27 @@ export async function saveCommissionRuleAction(formData: FormData) {
     active: formData.get('active') === 'on',
     note: (formData.get('note') as string) || null,
   };
-  if (id) await db.commissionRule.update({ where: { id }, data });
-  else await db.commissionRule.create({ data });
+  // One rule per agency + product, so the applied rate is never a coin toss between duplicates.
+  const clash = await db.commissionRule.findFirst({ where: { agencyId: data.agencyId, productType: data.productType, ...(id && { id: { not: id } }) } });
+  if (id && clash) return;   // changing a rule's product onto one that already has a rule: keep both as they are
+  const target = id || clash?.id;
+  const saved = target ? await db.commissionRule.update({ where: { id: target }, data }) : await db.commissionRule.create({ data });
+  await adminAudit(actor, { action: target ? 'commission.rule.update' : 'commission.rule.create', agencyId: data.agencyId, meta: { ruleId: saved.id, productType: data.productType, percent: data.percent, flatPaise: data.flatPaise?.toString() ?? null, active: data.active } });
   revalidatePath('/admin/commissions');
   if (data.agencyId) revalidatePath(`/admin/agencies/${data.agencyId}`);
 }
 
 export async function deleteCommissionRuleAction(id: string) {
-  await requireSuperAdmin();
-  const rule = await db.commissionRule.findUnique({ where: { id }, select: { agencyId: true } });
+  const actor = await requireSuperAdmin();
+  const rule = await db.commissionRule.findUnique({ where: { id }, select: { agencyId: true, productType: true, percent: true, flatPaise: true } });
   await db.commissionRule.delete({ where: { id } });
+  await adminAudit(actor, { action: 'commission.rule.delete', agencyId: rule?.agencyId, meta: { ruleId: id, productType: rule?.productType, percent: rule?.percent, flatPaise: rule?.flatPaise?.toString() ?? null } });
   revalidatePath('/admin/commissions');
   if (rule?.agencyId) revalidatePath(`/admin/agencies/${rule.agencyId}`);
 }
 
 export async function saveTemplateAction(formData: FormData) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   const id = String(formData.get('id') ?? '');
   const data: any = {
     code:          String(formData.get('code')          ?? `TPL-${Date.now().toString(36).toUpperCase()}`),
@@ -118,15 +134,16 @@ export async function saveTemplateAction(formData: FormData) {
     published:     formData.get('published') === 'on',
     hero:          (formData.get('hero') as string) || null,
   };
-  if (id) await db.itineraryTemplate.update({ where: { id }, data });
-  else await db.itineraryTemplate.create({ data });
+  const saved = id ? await db.itineraryTemplate.update({ where: { id }, data }) : await db.itineraryTemplate.create({ data });
+  await adminAudit(actor, { action: id ? 'template.update' : 'template.create', meta: { templateId: saved.id, code: data.code, startingPricePaise: data.startingPricePaise.toString(), published: data.published } });
   revalidatePath('/admin/templates');
   revalidatePath('/suggested');
 }
 
 export async function deleteTemplateAction(id: string) {
-  await requireSuperAdmin();
-  await db.itineraryTemplate.delete({ where: { id } });
+  const actor = await requireSuperAdmin();
+  const t = await db.itineraryTemplate.delete({ where: { id } });
+  await adminAudit(actor, { action: 'template.delete', meta: { templateId: id, code: t.code, title: t.title } });
   revalidatePath('/admin/templates');
   revalidatePath('/suggested');
 }
@@ -139,16 +156,17 @@ export async function deleteTemplateRedirectAction(id: string) {
 }
 
 export async function toggleTemplatePublishedAction(id: string) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   const t = await db.itineraryTemplate.findUnique({ where: { id }, select: { published: true } });
   if (!t) return;
   await db.itineraryTemplate.update({ where: { id }, data: { published: !t.published } });
+  await adminAudit(actor, { action: t.published ? 'template.unpublish' : 'template.publish', meta: { templateId: id } });
   revalidatePath('/admin/templates');
   revalidatePath('/suggested');
 }
 
 export async function saveTemplateRedirectAction(formData: FormData) {
-  await requireSuperAdmin();
+  const actor = await requireSuperAdmin();
   const id = String(formData.get('id') ?? '');
   const data: any = {
     code:          String(formData.get('code')          || `TPL-${Date.now().toString(36).toUpperCase()}`),
@@ -165,8 +183,8 @@ export async function saveTemplateRedirectAction(formData: FormData) {
     published:     formData.get('published') === 'on',
     hero:          (formData.get('hero') as string) || null,
   };
-  if (id) await db.itineraryTemplate.update({ where: { id }, data });
-  else    await db.itineraryTemplate.create({ data });
+  const saved = id ? await db.itineraryTemplate.update({ where: { id }, data }) : await db.itineraryTemplate.create({ data });
+  await adminAudit(actor, { action: id ? 'template.update' : 'template.create', meta: { templateId: saved.id, code: data.code, startingPricePaise: data.startingPricePaise.toString(), published: data.published } });
   revalidatePath('/admin/templates');
   revalidatePath('/suggested');
   const { redirect } = await import('next/navigation');

@@ -65,7 +65,7 @@ export default async function AdminCommissionsPage() {
       <Card>
         <CardContent className="pt-6">
           <h2 className="text-[17px] font-bold text-ink tracking-[-0.01em] mb-1">Add a rule</h2>
-          <p className="text-[13px] text-[rgb(var(--text-secondary))] mb-4">Choose who it applies to and the product, then a percent, a flat fee, or both.</p>
+          <p className="text-[13px] text-[rgb(var(--text-secondary))] mb-4">Choose who it applies to and the product, then a percent, a flat fee, or both. If that agency already has a rule for the product, it is replaced.</p>
           <RuleForm agencies={agencies} />
         </CardContent>
       </Card>
