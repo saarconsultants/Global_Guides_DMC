@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Pill } from '@/components/ui/pill';
 import { EmptyState } from '@/components/ui/empty-state';
-import { encodeRooms, MAX_ADULTS, MAX_CHILDREN } from '@/lib/hotels/occupancy';
+import { oneRoomOcc } from '@/lib/hotels/occupancy';
 import { Dialog } from '@/components/ui/dialog';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { ExpandableText } from '@/components/common/expandable-text';
@@ -53,7 +53,7 @@ export function ActivitiesBrowser({ activities, cityName, cityCode, travellers, 
   const party = travellers + childCount;
   const tripHref = cityCode && !cityCode.startsWith('LM-')
     ? `/itinerary/new?${new URLSearchParams({ dest: cityCode, ...(date ? { date } : {}), adults: String(travellers),
-        ...(travellers <= MAX_ADULTS && childCount > 0 && childCount <= MAX_CHILDREN ? { occ: encodeRooms([{ adults: travellers, children: childCount, childAges: Array.from({ length: childCount }, () => 8) }]) } : {}) })}`
+        ...(childCount > 0 && oneRoomOcc(travellers, childCount) ? { occ: oneRoomOcc(travellers, childCount)! } : {}) })}`
     : null;
   const open = (a: Activity) => setDetail({ key: keyOf.get(a) ?? a.id, a });
   const page = useLoadMore(filters.filtered);

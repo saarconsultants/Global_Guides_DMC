@@ -40,3 +40,13 @@ export function roomsSummary(rooms: Room[]): { rooms: string; guests: string } {
     guests: `${adults} Adult${adults !== 1 ? 's' : ''}${children ? `, ${children} Child${children !== 1 ? 'ren' : ''}` : ''}`,
   };
 }
+
+/**
+ * The `occ` URL value for a party that fits one room, when only head counts are known (flights,
+ * activities): children get age 8, the hotel search default, editable on the new-trip page.
+ * Null when the party doesn't fit one room; the caller then passes `adults` alone.
+ */
+export function oneRoomOcc(adults: number, children: number): string | null {
+  if (!(adults >= 1 && adults <= MAX_ADULTS && children >= 0 && children <= MAX_CHILDREN)) return null;
+  return encodeRooms([{ adults, children, childAges: Array.from({ length: children }, () => 8) }]);
+}

@@ -6,7 +6,7 @@ import { toast } from '@/components/ui/toast';
 import { Check } from 'lucide-react';
 import type { FlightOffer } from '@gg/tripjack';
 import type { FlightLeg, CabinClass } from '@/lib/itinerary/types';
-import { encodeRooms, MAX_ADULTS, MAX_CHILDREN } from '@/lib/hotels/occupancy';
+import { oneRoomOcc, MAX_CHILDREN } from '@/lib/hotels/occupancy';
 
 export const FLIGHT_HANDOFF_KEY = 'gg-pending-flight';
 export type FlightLegKind = 'outbound' | 'return';
@@ -45,8 +45,8 @@ export function SelectFlightButton({ offer, returnTo, cabin, leg = 'outbound' }:
       if (first.departureAt) qs.set('date', first.departureAt.slice(0, 10));
       const adults = parseInt(params.get('adults') ?? '', 10);
       const children = parseInt(params.get('children') ?? '', 10) || 0;
-      // Flights carry no child ages: the trip starts at age 8 (the hotel search default), editable on the next page.
-      if (adults > 0 && adults <= MAX_ADULTS) qs.set('occ', encodeRooms([{ adults, children: Math.min(MAX_CHILDREN, children), childAges: Array.from({ length: Math.min(MAX_CHILDREN, children) }, () => 8) }]));
+      const occ = oneRoomOcc(adults, Math.min(MAX_CHILDREN, children));
+      if (occ) qs.set('occ', occ);
       else if (adults > 0) qs.set('adults', String(adults));
       try { sessionStorage.setItem(FLIGHT_HANDOFF_KEY, JSON.stringify({ itineraryId: 'new', leg: 'outbound', selection })); } catch { /* add it from the trip's Flights section */ }
       setBusy(true);

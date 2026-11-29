@@ -14,6 +14,7 @@ import { RouteCode } from '@/components/ui/pass';
 import Link from 'next/link';
 import { formatDateShort, addDaysIso } from '@/lib/utils';
 import { todayIST } from '@/lib/format';
+import { oneRoomOcc } from '@/lib/hotels/occupancy';
 import { searchPriceView } from '@/lib/search/sell-markups';
 import { PriceViewProvider } from '@/components/search/price-view';
 
@@ -135,7 +136,7 @@ async function ActivityResults({ city, from, adults, children, name }: { city: s
           )}
           <p className="text-xs text-[rgb(var(--text-tertiary))] text-center pt-2">
             To add an activity to a customer trip, use <span className="font-bold">Add activity</span> on any day in the builder.
-            {!city.startsWith('LM-') && <> <Link href={`/itinerary/new?${new URLSearchParams({ dest: city, date: from, adults })}` as any} className="font-bold text-crimson-700 hover:underline">Plan a trip to {cityName}</Link></>}
+            {!city.startsWith('LM-') && <> <Link href={`/itinerary/new?${new URLSearchParams({ dest: city, date: from, adults, ...(nChildren > 0 && oneRoomOcc(nAdults, nChildren) ? { occ: oneRoomOcc(nAdults, nChildren)! } : {}) })}` as any} className="font-bold text-crimson-700 hover:underline">Plan a trip to {cityName}</Link></>}
           </p>
         </>
     </>
