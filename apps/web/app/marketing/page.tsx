@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { db } from '@/lib/db/client';
 import { TEMPLATE_CARD_SELECT, parseTemplateDestinations } from '@/lib/db/templates';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,11 +14,11 @@ import { requireAgency } from '@/lib/auth/ctx';
 import { WidgetSnippet } from '@/components/marketing/widget-snippet';
 
 export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Marketing' };
 
 export default async function MarketingPage() {
   const { fmt } = await getDisplayMoney();
   const actor = await requireAgency();
-  const agency = actor.agency ? { slug: actor.agency.slug } : null; // from the request-cached actor
   const h = await headers();
   const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000';
   const proto = h.get('x-forwarded-proto') ?? 'http';
@@ -32,7 +33,7 @@ export default async function MarketingPage() {
           title="Download branded flyers"
           description="Every Suggested itinerary is also a one-page PDF flyer in your brand colours, with your logo. Download and share via WhatsApp, email, or print for shop windows."
           actions={
-            <ButtonLink href="/suggested" variant="ghost" className="gap-1.5 px-0 sm:px-4 hover:bg-transparent sm:hover:bg-navy-50"><Eye className="w-4 h-4" />Customer-facing templates</ButtonLink>
+            <ButtonLink href="/suggested" variant="ghost" className="gap-1.5 px-0 sm:px-4 hover:bg-transparent sm:hover:bg-navy-50"><Eye className="w-4 h-4" aria-hidden />Browse packages</ButtonLink>
           }
         />
 
@@ -96,11 +97,8 @@ export default async function MarketingPage() {
               </div>
               <Pill variant="live">Live</Pill>
             </div>
-            {agency?.slug ? (
-              <WidgetSnippet slug={agency.slug} origin={origin} />
-            ) : (
-              <p className="text-xs text-danger-500">Agency slug missing — set it in Settings to enable the widget.</p>
-            )}
+            {/* slug is required and unique on every agency */}
+            <WidgetSnippet slug={actor.agency!.slug} origin={origin} />
           </CardContent>
         </Card>
       </div>

@@ -12,6 +12,10 @@ const nextConfig = {
     return [
       { source: '/promos/:path*', headers: cache },
       { source: '/brand/:path*', headers: cache },
+      // Nobody else may frame the app, customer pages or invites (clickjacking)...
+      { source: '/((?!widget/).*)', headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" }] },
+      // ...except the enquiry widget, which agencies embed on their own websites (Marketing page snippet).
+      { source: '/widget/:path*', headers: [{ key: 'Content-Security-Policy', value: 'frame-ancestors *' }] },
     ];
   },
   typedRoutes: true,
