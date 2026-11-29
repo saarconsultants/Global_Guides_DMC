@@ -91,7 +91,7 @@ function VoucherPdf({ agency, code, bookedAt, customerName, currency = 'INR', ra
         <View style={s.body}>
           <View style={s.refRow}>
             <View style={s.refBox}><Text style={s.refLabel}>Booking ref</Text><Text style={s.refValue}>{code}</Text></View>
-            <View style={s.refBox}><Text style={s.refLabel}>Booked on</Text><Text style={s.refValue}>{new Date(bookedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</Text></View>
+            <View style={s.refBox}><Text style={s.refLabel}>Booked on</Text><Text style={s.refValue}>{new Date(bookedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</Text></View>
             <View style={s.refBox}><Text style={s.refLabel}>Travel from</Text><Text style={s.refValue}>{new Date(it.intake.departureDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</Text></View>
             <View style={[s.refBox, s.refLast]}><Text style={s.refLabel}>Trip</Text><Text style={s.refValue}>{nights}N · {adults} pax</Text></View>
           </View>
