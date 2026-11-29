@@ -9,7 +9,8 @@ import { PassengerPicker } from './passenger-picker';
 import { AIRLINES } from '@/lib/airlines';
 import { AirportCombobox } from './airport-combobox';
 import { AirportCodeCell, AirportSwapButton } from './airport-code-cell';
-import { HeroBand, HeroTabs, HeroTab, HeroBar, HeroCell, HeroSubmit, HeroDate, HeroChip, heroControl } from '@/components/ui/hero-search';
+import { HeroBand, HeroTabs, HeroTab, HeroBar, HeroCell, HeroSubmit, HeroDate, HeroChip } from '@/components/ui/hero-search';
+import { addDaysIso, daysBetweenIso } from '@/lib/utils';
 
 interface Props {
   defaults: {
@@ -79,7 +80,20 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
     setTo(from);
   }
 
-  const setLeg = (i: number, patch: Partial<{ from: string; to: string; date: string }>) => setLegs((all) => all.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  // A flight moved past the next one's date pushes the later flights along by the same gap.
+  const setLeg = (i: number, patch: Partial<{ from: string; to: string; date: string }>) => setLegs((all) => {
+    const next = all.map((l, k) => (k === i ? { ...l, ...patch } : l));
+    for (let k = i + 1; patch.date && k < next.length; k++) {
+      if (next[k]!.date >= next[k - 1]!.date) break;
+      next[k] = { ...next[k]!, date: addDaysIso(next[k - 1]!.date, Math.max(0, daysBetweenIso(all[k - 1]!.date, all[k]!.date))) };
+    }
+    return next;
+  });
+  // Moving the departure past the return keeps the same trip length.
+  const changeDate = (v: string) => {
+    if (v && rdate && rdate < v) setRdate(addDaysIso(v, Math.max(0, daysBetweenIso(date, rdate))));
+    setDate(v); setDateError(null);
+  };
   const passengerPicker = (
     <PassengerPicker
       value={{ adults: parseInt(adults, 10) || 1, children, infants, cabin }}
@@ -138,7 +152,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
             <AirportCodeCell code={to} onPick={setTo} label="To" rotate />
           </HeroCell>
           <HeroCell eyebrow={roundTrip ? 'Depart' : 'Travel date'}>
-            <HeroDate value={date} onChange={setDate} label="Travel date" sub="Depart" />
+            <HeroDate value={date} onChange={changeDate} label="Travel date" sub="Depart" />
           </HeroCell>
           {roundTrip && (
             <HeroCell eyebrow="Return">
@@ -198,7 +212,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
           <AirportCombobox label="To" value={to} onChange={setTo} placeholder="City or airport" iconRotate />
           <div>
             <Label>{roundTrip && !returnTo ? 'Depart' : 'Travel date'}</Label>
-            <Input type="date" value={date} onChange={(e) => { setDate(e.target.value); setDateError(null); }} />
+            <Input type="date" value={date} onChange={(e) => changeDate(e.target.value)} />
           </div>
           {roundTrip && !returnTo && (
             <div>

@@ -9,7 +9,8 @@ import { RouteCode } from '@/components/ui/pass';
 import { PageHeader } from '@/components/ui/page-header';
 import { ButtonLink } from '@/components/ui/button';
 import { promoSrc } from '@/lib/promos';
-import { formatDateShort } from '@/lib/utils';
+import { formatDateShort, addDaysIso } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
 import { flightsEnabled } from '@/lib/flags';
 import type { CabinClass } from '@/lib/itinerary/types';
 
@@ -115,6 +116,7 @@ async function FlightSearchResults({ sp, multiLegs, isMulti, searchKey }: { sp: 
     return (
       <>
         {anySample && <SampleNotice />}
+        <OneWayNote />
         {multiLegs.map((l, i) => {
           const r = multiResults[i]!;
           return (
@@ -160,6 +162,7 @@ async function FlightSearchResults({ sp, multiLegs, isMulti, searchKey }: { sp: 
         <Pill variant={sample ? 'warning' : 'live'}>{sample ? 'Sample fares · not live' : 'Live fares'}</Pill>
       </div>
       {sample && <SampleNotice />}
+      {isRoundTrip && <OneWayNote />}
       <div className="space-y-3">
         {isRoundTrip && <h2 className="text-[18px] font-extrabold text-ink inline-flex items-center gap-3">Outbound <RouteCode codes={[sp.from!.toUpperCase(), sp.to!.toUpperCase()]} /><span className="font-mono text-sm font-bold text-[rgb(var(--text-secondary))] tnum">{formatDateShort(sp.date!)}</span></h2>}
         <FlightResults result={results} returnTo={sp.returnTo} cabin={cabin} leg={sp.leg} />
@@ -183,6 +186,11 @@ function SampleNotice() {
       Live fares aren&apos;t available right now. These sample fares show the layout only: they can&apos;t be quoted or added to a trip.
     </div>
   );
+}
+
+/** Round trips and multi-city are searched one flight at a time. */
+function OneWayNote() {
+  return <p className="text-xs text-[rgb(var(--text-secondary))]">Each flight is priced as a separate one-way fare. A return or multi-city ticket booked together can be cheaper.</p>;
 }
 
 function ResultsLoading() {
@@ -229,7 +237,5 @@ const POPULAR = [
 ];
 
 function nextMonthIso() {
-  const d = new Date();
-  d.setMonth(d.getMonth() + 1);
-  return d.toISOString().slice(0, 10);
+  return addDaysIso(todayIST(), 30);
 }

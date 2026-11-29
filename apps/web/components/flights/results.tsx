@@ -5,6 +5,7 @@ import { Pass, PassMain, PassStub, Perforation } from '@/components/ui/pass';
 import { getDisplayMoney } from '@/lib/money-server';
 import { Plane, Luggage } from 'lucide-react';
 import { SelectFlightButton, type FlightLegKind } from './select-flight-button';
+import { OfferSort } from './offer-sort';
 import type { CabinClass } from '@/lib/itinerary/types';
 
 /**
@@ -17,18 +18,25 @@ export async function FlightResults({ result, returnTo, cabin, leg, planTrip = t
     return <EmptyState icon={<Plane className="w-5 h-5" />} title="No fares on this route and date" body="Try the day before or after, or switch to a nearby airport." />;
   }
   const sample = result.source !== 'live';
-  const offers = [...result.offers].sort((a, b) => a.fare.totalPaise - b.fare.totalPaise);
+  const rows = result.offers.map((offer, i) => ({
+    id: offer.priceId || `offer-${i}`,
+    totalPaise: offer.fare.totalPaise,
+    durationMin: doorToDoorMin(offer),
+    departAt: offer.segments[0]?.departureAt ?? '',
+    stops: offer.segments.length - 1,
+    refundable: offer.refundable,
+    card: <OfferPass offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} fmt={fmt} sample={sample} planTrip={planTrip} />,
+  }));
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-[rgb(var(--text-secondary))]"><span className="font-bold text-ink tnum">{offers.length}</span> fares · cheapest first</p>
-        {returnTo && <Pill variant="info">Attaching {leg === 'return' ? 'return leg' : 'outbound leg'}</Pill>}
-      </div>
-      {offers.map((offer, i) => (
-        <OfferPass key={offer.priceId || `offer-${i}`} offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} fmt={fmt} sample={sample} planTrip={planTrip} />
-      ))}
-    </div>
+    <OfferSort rows={rows}>
+      {returnTo && <Pill variant="info">Attaching {leg === 'return' ? 'return leg' : 'outbound leg'}</Pill>}
+    </OfferSort>
   );
+}
+
+/** Door to door: flying time plus every connection. */
+function doorToDoorMin(offer: FlightOffer) {
+  return offer.segments.reduce((sum, s) => sum + s.durationMin, 0) + layoversOf(offer).reduce((sum, l) => sum + l.min, 0);
 }
 
 /** Connection airport and waiting time between consecutive segments. Times are local to that airport. */
@@ -43,8 +51,7 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt, sample, planTrip }: { off
   const first = offer.segments[0]!;
   const last = offer.segments[offer.segments.length - 1]!;
   const layovers = layoversOf(offer);
-  // Door to door: flying time plus every connection.
-  const totalDuration = offer.segments.reduce((sum, s) => sum + s.durationMin, 0) + layovers.reduce((sum, l) => sum + l.min, 0);
+  const totalDuration = doorToDoorMin(offer);
   const stops = offer.segments.length - 1;
   const travellers = offer.fare.travellers ?? 1;
   return (
@@ -55,6 +62,7 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt, sample, planTrip }: { off
           <span className="font-bold text-ink text-[14px]">{first.airlineName}</span>
           <span className="font-mono text-[12px] text-[rgb(var(--text-secondary))] tnum">{offer.segments.map((s) => `${s.airlineCode} ${s.flightNumber}`).join(' · ')}</span>
           <span className="ml-auto flex items-center gap-1.5">
+            {offer.fareType && offer.fareType !== 'REGULAR' && <Pill>{fareFamily(offer.fareType)}</Pill>}
             {offer.refundable ? <Pill variant="success">Refundable</Pill> : <Pill>Non-refundable</Pill>}
             {first.isLcc && <Pill>LCC</Pill>}
             {sample && <Pill variant="warning">Sample fare</Pill>}
@@ -100,6 +108,12 @@ function Endpoint({ label, when, airport, city, terminal, align }: { label: stri
       <p className="text-[12px] text-[rgb(var(--text-secondary))] tnum">{d}{terminal && ` · T${terminal}`}</p>
     </div>
   );
+}
+
+/** "SPECIAL_RETURN" -> "Special return": the supplier's fare family, in words. */
+function fareFamily(t: string) {
+  const w = t.replace(/_/g, ' ').toLowerCase();
+  return w.charAt(0).toUpperCase() + w.slice(1);
 }
 
 function minutesToHM(m: number) {
