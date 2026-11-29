@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { Bell, Check, Sparkles, Send, Eye, PartyPopper, Undo2, Clock, CheckCircle2, Users } from 'lucide-react';
-import { markAllReadAction } from '@/app/actions/notifications';
-import { cn } from '@/lib/utils';
+import { markReadAction, getNotificationsAction } from '@/app/actions/notifications';
+import { cn, formatDayMonth, formatTimeIST } from '@/lib/utils';
 import Link from 'next/link';
 
 interface NotifItem {
@@ -36,10 +36,24 @@ export function NotificationBell({ initialUnread, initialItems }: Props) {
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(initialUnread);
   const [items, setItems] = useState(initialItems);
-  const [pending, start] = useTransition();
+  const [, start] = useTransition();
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  // New data from a server render (e.g. after a save) replaces what the bell holds.
+  useEffect(() => { setUnread(initialUnread); setItems(initialItems); }, [initialUnread, initialItems[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Light poll: once a minute while the tab is visible and the panel is closed.
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.visibilityState !== 'visible' || openRef.current) return;
+      getNotificationsAction().then((r) => { setUnread(r.unread); setItems(r.items); }).catch(() => {});
+    }, 60_000);
+    return () => clearInterval(t);
+  }, []);
 
   // close on outside click
   useEffect(() => {
@@ -52,11 +66,12 @@ export function NotificationBell({ initialUnread, initialItems }: Props) {
 
   function openAndMarkRead() {
     setOpen((o) => !o);
-    if (!open && unread > 0) {
-      // Optimistic
-      setUnread(0);
+    // Mark read only what the panel shows; older unread items stay unread.
+    const ids = items.filter((n) => !n.readAt).map((n) => n.id);
+    if (!open && ids.length) {
+      setUnread((u) => Math.max(0, u - ids.length));
       setItems((cur) => cur.map((n) => n.readAt ? n : ({ ...n, readAt: new Date().toISOString() })));
-      start(() => markAllReadAction());
+      start(() => markReadAction(ids));
     }
   }
 
@@ -84,7 +99,7 @@ export function NotificationBell({ initialUnread, initialItems }: Props) {
       </button>
 
       {open && (
-        <div id={panelId} className="absolute right-0 mt-2 w-[360px] max-w-[calc(100vw-2rem)] z-50 bg-surface text-[rgb(var(--text-primary))] rounded-lg shadow-xl border border-border-subtle overflow-hidden gg-pop origin-top-right">
+        <div id={panelId} className="fixed left-4 right-4 top-[68px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[360px] z-50 bg-surface text-[rgb(var(--text-primary))] rounded-lg shadow-xl border border-border-subtle overflow-hidden gg-pop origin-top-right">
           <header className="px-4 py-3 border-b border-border-subtle flex items-center justify-between">
             <p className="font-bold text-sm">Notifications</p>
             {items.length > 0 && unread === 0 && <span className="text-xs text-success-500 inline-flex items-center gap-1"><Check className="w-3 h-3" />All caught up</span>}
@@ -106,7 +121,7 @@ export function NotificationBell({ initialUnread, initialItems }: Props) {
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-navy-900 leading-snug">{n.title}</p>
                         {n.body && <p className="text-xs text-[rgb(var(--text-secondary))] mt-0.5 leading-snug line-clamp-2">{n.body}</p>}
-                        <p className="text-[10px] text-[rgb(var(--text-tertiary))] mt-1">{new Date(n.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                        <p className="text-[10px] text-[rgb(var(--text-tertiary))] mt-1">{formatDayMonth(n.createdAt)}, {formatTimeIST(n.createdAt)}</p>
                       </div>
                       {!n.readAt && <><span className="w-2 h-2 rounded-full bg-amber-500 mt-2 flex-shrink-0" aria-hidden /><span className="sr-only">Unread</span></>}
                     </div>

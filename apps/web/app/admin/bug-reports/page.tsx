@@ -31,6 +31,8 @@ function href(status?: string, severity?: string) {
   return `/admin/bug-reports${q ? `?${q}` : ''}`;
 }
 
+export const metadata = { title: 'Bug reports' };
+
 export default async function AdminBugReportsPage({ searchParams }: Props) {
   await requireSuperAdmin();
   const sp = await searchParams;

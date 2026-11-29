@@ -104,8 +104,8 @@ export function BrandingForm({ initial, readOnly }: Props) {
         if (!r.ok) { toast.error('Not saved', r.error); return; }
         setDirty(false);
         toast.success('Settings saved', 'Your branding will appear on every new proposal share link.');
-      } catch (e: any) {
-        toast.error('Save failed', e?.message ?? 'Try again');
+      } catch {
+        toast.error('Save failed', 'Please try again.');
       }
     });
   }
@@ -141,7 +141,7 @@ export function BrandingForm({ initial, readOnly }: Props) {
                       : <span className="text-[10px] text-[rgb(var(--text-tertiary))] text-center px-1">No logo</span>}
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label className="inline-flex items-center gap-1.5 min-h-6 text-sm font-medium text-crimson-700 hover:underline cursor-pointer rounded-sm focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-crimson-700">
+                    <label className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-6 text-sm font-medium text-crimson-700 hover:underline cursor-pointer rounded-sm focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-crimson-700">
                       <Upload className="w-3.5 h-3.5" /> Upload logo
                       <input type="file" accept={LOGO_TYPES.join(',')} onChange={onLogoFile} className="sr-only" />
                     </label>

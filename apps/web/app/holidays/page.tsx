@@ -36,6 +36,8 @@ const SECTIONS = [
   },
 ];
 
+export const metadata = { title: 'Holidays' };
+
 export default function HolidaysPage() {
   return (
     <div className="shell py-8 lg:py-10 space-y-6">

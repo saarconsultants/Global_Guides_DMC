@@ -12,13 +12,17 @@ import { requireAgency } from '@/lib/auth/ctx';
 import { db } from '@/lib/db/client';
 import { Prisma } from '@prisma/client';
 import { TEMPLATE_CARD_SELECT } from '@/lib/db/templates';
-import { formatDateShort, formatDayMonth } from '@/lib/utils';
+import { formatDateShort, formatDayMonth, formatINR } from '@/lib/utils';
+import { hourIST } from '@/lib/format';
+import { flightsEnabled } from '@/lib/flags';
+import { can } from '@/lib/auth/permissions';
 import { getDisplayMoney } from '@/lib/money-server';
 import { StatCard } from '@/components/ui/stat-card';
 import { cloneAndRedirectAction } from '@/app/actions/clone-template';
 import { ArrowRight, Eye, MessageCircleQuestion, Clock, CheckCircle2 } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Home' };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -97,13 +101,14 @@ export default async function DashboardPage() {
   const bookedCount = Number(pc?.booked ?? 0), bookedPrev = Number(pc?.bookedPrev ?? 0);
   const totalProposals = Number(pc?.total ?? 0), viewedAny = Number(pc?.viewed ?? 0);
   const wallet = { walletPaise: actor.agency?.walletPaise ?? 0n };
+  const canWallet = can(actor.role, 'wallet.view');
   const agency = { logoUrl: actor.agency?.logoUrl ?? null };
 
   const showWelcome = !user?.welcomeDismissedAt;
   const convRate = propCount > 0 ? Math.round((bookedCount / propCount) * 100) : 0;
 
   const greeting = (() => {
-    const h = new Date().getHours();
+    const h = hourIST();
     if (h < 12) return 'Good morning';
     if (h < 17) return 'Good afternoon';
     return 'Good evening';
@@ -157,7 +162,7 @@ export default async function DashboardPage() {
         {/* ── Shop window + the pass ── */}
         <PromoCarousel banners={banners} />
       </div>
-      <DashboardSearch />
+      <DashboardSearch flightsOn={flightsEnabled()} />
 
       <div className="shell py-10 lg:py-12 space-y-12">
         {/* ── Ready to sell + your desk ── */}
@@ -311,13 +316,14 @@ export default async function DashboardPage() {
         <section>
           <div className="flex items-end justify-between mb-4">
             <h2 className="text-[20px] font-extrabold tracking-[-0.01em] text-ink">Last 30 days</h2>
-            <Link href="/statement" className="hit-area text-sm text-crimson-700 hover:underline font-bold inline-flex items-center gap-1">Statement <ArrowRight className="w-3.5 h-3.5" /></Link>
+            {canWallet && <Link href="/statement" className="hit-area text-sm text-crimson-700 hover:underline font-bold inline-flex items-center gap-1">Statement <ArrowRight className="w-3.5 h-3.5" /></Link>}
           </div>
-          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+          <div className={`grid gap-4 grid-cols-2 ${canWallet ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
             <StatCard label="Leads"     value={String(leadCount)}   delta={trend(leadCount, leadPrev)}     sub="enquiries" />
             <StatCard label="Proposals" value={String(propCount)}   delta={trend(propCount, propPrev)}     sub="quotes sent" />
             <StatCard label="Converted" value={String(bookedCount)} delta={trend(bookedCount, bookedPrev)} sub={`${convRate}% win rate`} />
-            <StatCard label="Wallet"    value={fmt(wallet?.walletPaise ?? 0n)} sub="recharge for instant bookings" mono />
+            {/* Counsellors never see the wallet; it is kept in rupees whatever the selling currency. */}
+            {canWallet && <StatCard label="Wallet" value={formatINR(wallet.walletPaise)} sub="recharge for instant bookings" mono />}
           </div>
         </section>
       </div>

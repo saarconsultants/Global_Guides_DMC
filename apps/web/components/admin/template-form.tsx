@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
@@ -11,6 +11,7 @@ import { findCity } from '@/lib/cities';
 import { Sparkles, Eye, Save, Trash2, Plus, MapPin, AlertTriangle, Check } from 'lucide-react';
 import { statusLabel } from '@/lib/labels';
 import { Disclosure } from '@/components/admin/admin-ui';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 interface DestRow { cityCode: string; nights: number }
 function parseDestRows(json?: string): DestRow[] {
@@ -51,6 +52,8 @@ export interface TemplateFormValues {
 
 export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
   const isEdit = !!initial.id;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, startDelete] = useTransition();
   const [title, setTitle]               = useState(initial.title ?? '');
   const [code, setCode]                 = useState(initial.code ?? '');
   const [hero, setHero]                 = useState(initial.hero ?? '');
@@ -227,14 +230,21 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
               {isEdit && (
                 // formAction, not a nested <form> (forms can't nest; the old inner form was dropped by the browser).
                 <Button
-                  type="submit"
-                  formAction={deleteTemplateRedirectAction.bind(null, initial.id!)}
-                  formNoValidate
-                  data-skip-validate=""
-                  onClick={(e) => { if (!confirm("Delete this template? This can't be undone.")) e.preventDefault(); }}
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(true)}
                   variant="ghost"
                   className="text-danger-500 gap-1.5"
-                ><Trash2 className="w-4 h-4" />Delete</Button>
+                ><Trash2 className="w-4 h-4" />{deleting ? 'Deleting…' : 'Delete'}</Button>
+              )}
+              {isEdit && (
+                <ConfirmDialog
+                  open={confirmDelete}
+                  message="Delete this template? Agencies will no longer see it in Suggested. This can't be undone."
+                  confirmLabel="Delete template"
+                  onCancel={() => setConfirmDelete(false)}
+                  onConfirm={() => { setConfirmDelete(false); startDelete(() => deleteTemplateRedirectAction(initial.id!)); }}
+                />
               )}
               <ButtonLink href="/admin/templates" variant="ghost">Cancel</ButtonLink>
               <SubmitButton isEdit={isEdit} />

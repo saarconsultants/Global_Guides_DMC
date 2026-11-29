@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
-import { useMoney } from '@/components/providers/currency-provider';
+import { formatINR } from '@/lib/utils';
 import { statusLabel } from '@/lib/labels';
 import { Settings2, Loader2 } from 'lucide-react';
 
@@ -25,7 +25,7 @@ export interface SupplierRow {
 }
 
 export function SupplierItems({ bookingId, code, items }: { bookingId: string; code: string; items: SupplierRow[] }) {
-  const money = useMoney();
+  const money = formatINR;   // wallet amounts are rupees, whatever the selling currency
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);

@@ -27,6 +27,8 @@ const SETUP: { name: string; keys: string[] }[] = [
   { name: 'Hotels · Unifystays', keys: ['UNIFYSTAYS_API_KEY', 'UNIFYSTAYS_BASE_URL (optional, defaults to the sandbox; production is https://api.unifystays.com)'] },
 ];
 
+export const metadata = { title: 'Inventory' };
+
 export default async function AdminInventoryPage() {
   await requireSuperAdmin();
   const apis = inventoryStatus();

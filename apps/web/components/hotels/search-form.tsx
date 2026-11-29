@@ -9,6 +9,7 @@ import { COUNTRIES } from '@/lib/countries';
 import { encodeRooms } from '@/lib/hotels/occupancy';
 import type { Room } from '@/lib/itinerary/types';
 import { HeroBand, HeroBar, HeroCell, HeroSubmit, HeroChip, HeroDate, heroControl } from '@/components/ui/hero-search';
+import { todayIST } from '@/lib/format';
 
 interface Props {
   defaults: {
@@ -123,7 +124,7 @@ export function HotelSearchForm({ defaults, heroImg }: Props) {
             <CitySearchCombobox bare label="Going to" value={city} onChange={setCity} placeholder="Search destination" />
           </HeroCell>
           <HeroCell eyebrow="Check-in" className="lg:flex-[1.25]">
-            <HeroDate value={checkin} onChange={(v) => { setCheckin(v); setDateError(null); }} label="Check-in" sub="Arrive" />
+            <HeroDate value={checkin} min={todayIST()} onChange={(v) => { setCheckin(v); setDateError(null); }} label="Check-in" sub="Arrive" />
           </HeroCell>
           <HeroCell eyebrow="Check-out" className="lg:flex-[1.25]">
             <HeroDate value={checkout} min={checkin} onChange={(v) => { setCheckout(v); setDateError(null); }} label="Check-out" sub="Depart" />

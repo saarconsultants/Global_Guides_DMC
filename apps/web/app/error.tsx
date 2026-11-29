@@ -1,9 +1,11 @@
 'use client';
 import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { AlertTriangle } from 'lucide-react';
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const inAdmin = (usePathname() ?? '').startsWith('/admin');
   useEffect(() => {
     console.error('[GlobalError]', error);
     // Auto-file a BugReport so the platform team sees every uncaught client error
@@ -25,16 +27,16 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   }, [error]);
   return (
     <div className="min-h-[80vh] flex items-center justify-center px-6">
-      <div className="text-center max-w-md">
+      <div role="alert" className="text-center max-w-md">
         <div className="mx-auto inline-flex items-center justify-center w-12 h-12 rounded-md bg-danger-100 text-danger-500 mb-5">
           <AlertTriangle className="w-6 h-6" />
         </div>
         <h1 className="text-[28px] font-extrabold tracking-[-0.02em] leading-[1.1] text-ink">Something went wrong on this page.</h1>
-        <p className="mt-2 text-sm text-[rgb(var(--text-secondary))]">This one is on us, and our team has been told automatically. Please try again, or go back to your dashboard.</p>
+        <p className="mt-2 text-sm text-[rgb(var(--text-secondary))]">This one is on us, and our team has been told automatically. Please try again, or go back to the start.</p>
         {error.digest && <p className="mt-1 text-xs font-mono text-[rgb(var(--text-tertiary))]">Ref: {error.digest}</p>}
         <div className="mt-6 flex items-center justify-center gap-2">
           <Button onClick={reset}>Try again</Button>
-          <Button variant="ghost" onClick={() => (window.location.href = '/dashboard')}>Back to dashboard</Button>
+          <Button variant="ghost" onClick={() => (window.location.href = inAdmin ? '/admin' : '/dashboard')}>{inAdmin ? 'Back to admin' : 'Back to dashboard'}</Button>
         </div>
       </div>
     </div>

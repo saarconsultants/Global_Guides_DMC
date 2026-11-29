@@ -24,10 +24,11 @@ const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ classNam
   { id: 'ai', label: 'Plan with AI', icon: Sparkles },
 ];
 
-/** The pass-shaped unified search on the agent home page. */
-export function DashboardSearch() {
+/** The pass-shaped unified search on the agent home page. Flights shows only when the flag is on. */
+export function DashboardSearch({ flightsOn = false }: { flightsOn?: boolean }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>('flights');
+  const tabs = flightsOn ? TABS : TABS.filter((t) => t.id !== 'flights');
+  const [tab, setTab] = useState<Tab>(flightsOn ? 'flights' : 'hotels');
   // flights
   const [from, setFrom] = useState('DEL');
   const [to, setTo] = useState('CDG');
@@ -67,11 +68,11 @@ export function DashboardSearch() {
 
   return (
     <form onSubmit={submit} className="relative shell -mt-[124px]">
-      <div className="flex flex-wrap items-center gap-2 mb-3 pl-1" role="tablist" aria-label="Search type">
-        {TABS.map((t) => {
+      <div className="flex flex-wrap items-center gap-2 mb-3 pl-1" role="group" aria-label="Search type">
+        {tabs.map((t) => {
           const Icon = t.icon; const on = tab === t.id;
           return (
-            <button key={t.id} type="button" role="tab" aria-selected={on} onClick={() => setTab(t.id)}
+            <button key={t.id} type="button" aria-pressed={on} onClick={() => setTab(t.id)}
               className={cn('inline-flex items-center gap-1.5 h-11 sm:h-9 px-4 rounded-full text-[13px] font-bold border transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97]',
                 on ? 'bg-amber-500 text-ink border-amber-500' : 'bg-white/12 text-white border-white/25 hover:bg-white/22 backdrop-blur-sm')}>
               <Icon className="w-3.5 h-3.5" />{t.label}
@@ -81,7 +82,7 @@ export function DashboardSearch() {
       </div>
 
       <div className="relative z-20 bg-surface rounded-lg shadow-md flex flex-col lg:flex-row lg:items-stretch">
-        {tab === 'flights' && (
+        {tab === 'flights' && flightsOn && (
           <>
             <HeroCell eyebrow="From" grow>
               <AirportCodeCell code={from} onPick={setFrom} label="From" />
@@ -92,7 +93,7 @@ export function DashboardSearch() {
             </HeroCell>
             <HeroCell eyebrow="Depart"><HeroDate value={date} min={iso(0)} onChange={setDate} label="Departure date" sub="One-way" /></HeroCell>
             <HeroCell eyebrow="Travellers">{adultsCell}</HeroCell>
-            <HeroSubmit caption="Live fares">Search flights</HeroSubmit>
+            <HeroSubmit caption="One-way fares">Search flights</HeroSubmit>
           </>
         )}
         {tab === 'hotels' && (

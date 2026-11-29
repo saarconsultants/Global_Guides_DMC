@@ -87,8 +87,7 @@ export function WidgetForm({ slug }: { slug: string }) {
       <Button type="submit" disabled={busy} className="w-full">
         {busy ? 'Sending…' : 'Request a proposal'}
       </Button>
-      <p className="text-[12.5px] text-center text-[rgb(var(--text-secondary))]">We’ll reply within 24 hours. No payment needed.</p>
-      <p className="text-[10.5px] text-center text-[rgb(var(--text-tertiary))]">Powered by Global Guides DMC</p>
+      <p className="text-[12.5px] text-center text-[rgb(var(--text-secondary))]">We’ll get back to you. No payment needed.</p>
     </form>
   );
 }

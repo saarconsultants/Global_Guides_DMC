@@ -1,16 +1,32 @@
+import type { Metadata } from 'next';
+import { cache } from 'react';
 import { db } from '@/lib/db/client';
+import { customerMeta } from '@/lib/customer-meta';
 import { notFound } from 'next/navigation';
 import { WidgetForm } from './widget-form';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 
 export const dynamic = 'force-dynamic';
 
+// One query per request, shared by the page and its metadata.
+const loadAgency = cache((slug: string) => db.agency.findUnique({
+  where: { slug },
+  select: { id: true, name: true, slug: true, logoUrl: true, primaryColor: true, accentColor: true, tagline: true, status: true },
+}));
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const agency = await loadAgency((await params).slug);
+  if (!agency || agency.status !== 'ACTIVE') return customerMeta({ title: 'Page not available', description: '' });
+  return customerMeta({
+    title: `Plan your trip — ${agency.name}`,
+    description: agency.tagline || `Tell ${agency.name} about your trip and they will send you a proposal.`,
+    agency,
+  });
+}
+
 export default async function WidgetPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const agency = await db.agency.findUnique({
-    where: { slug },
-    select: { id: true, name: true, slug: true, logoUrl: true, primaryColor: true, accentColor: true, tagline: true, status: true },
-  });
+  const agency = await loadAgency(slug);
   if (!agency || agency.status !== 'ACTIVE') notFound();
 
   const initials = (agency.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');

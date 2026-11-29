@@ -68,7 +68,7 @@ export function HeroBar({ children, className }: { children: React.ReactNode; cl
 /** One label-grid cell. */
 export function HeroCell({ eyebrow, grow, children, className }: { eyebrow: string; grow?: boolean; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('relative min-w-0 px-5 py-4 border-b lg:border-b-0 lg:border-r border-border-subtle', grow ? 'lg:flex-[1.35]' : 'lg:flex-1', className)}>
+    <div className={cn('relative min-w-0 px-5 py-4 border-b lg:border-b-0 lg:border-r border-border-subtle focus-within:ring-2 focus-within:ring-inset focus-within:ring-crimson-500 lg:first:rounded-l-lg', grow ? 'lg:flex-[1.35]' : 'lg:flex-1', className)}>
       <p className="label">{eyebrow}</p>
       <div className="mt-1.5">{children}</div>
     </div>
@@ -118,13 +118,14 @@ export function HeroChip({ active, onClick, children }: { active?: boolean; onCl
 export function HeroDate({ value, min, onChange, label, sub }: { value: string; min?: string; onChange: (v: string) => void; label: string; sub?: string }) {
   const d = value ? new Date(value + 'T00:00:00') : null;
   return (
-    <div className="relative rounded-md -m-1 p-1 focus-within:ring-2 focus-within:ring-crimson-700/25 focus-within:bg-crimson-50/40 transition-colors">
+    <div className="relative rounded-md -m-1 p-1 focus-within:bg-crimson-50/40 transition-colors">
       <div className="font-mono text-[19px] font-bold leading-none text-ink tnum">
         {d ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase() : '—'}
       </div>
       {sub && <div className="mt-1 text-[12px] text-[rgb(var(--text-secondary))]">{sub}{d ? ` · ${d.toLocaleDateString('en-GB', { weekday: 'long' })}` : ''}</div>}
       <input
         type="date"
+        required
         value={value}
         min={min}
         onChange={(e) => onChange(e.target.value)}

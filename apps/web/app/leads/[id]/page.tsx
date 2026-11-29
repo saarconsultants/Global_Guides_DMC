@@ -5,7 +5,8 @@ import { statusLabel } from '@/lib/labels';
 import { Button, ButtonLink, buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
-import { requireAgency } from '@/lib/auth/ctx';
+import { requireAgency, getActor } from '@/lib/auth/ctx';
+import { leadScope } from '@/lib/auth/permissions';
 import { formatDateShort, formatDayMonth } from '@/lib/utils';
 import { getDisplayMoney } from '@/lib/money-server';
 import { setLeadStatusAction } from '@/app/actions/leads';
@@ -25,6 +26,13 @@ const statusVariant: Record<string, 'info' | 'neutral' | 'warning' | 'success' |
 const proposalStatusVariant: Record<string, 'info' | 'neutral' | 'success' | 'danger'> = {
   DRAFT: 'neutral', SENT: 'info', VIEWED: 'info', ACCEPTED: 'success', BOOKED: 'success', DECLINED: 'danger',
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const actor = await getActor();
+  if (!actor?.agencyId) return { title: 'Lead' };
+  const lead = await db.lead.findFirst({ where: { id: (await params).id, agencyId: actor.agencyId, ...leadScope(actor) }, select: { customerName: true } }).catch(() => null);
+  return { title: lead?.customerName ? `${lead.customerName} · Lead` : 'Lead' };
+}
 
 export default async function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { fmt } = await getDisplayMoney();

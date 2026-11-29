@@ -92,8 +92,11 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
             return (
               <button
                 key={String(opt)}
+                type="button"
+                aria-pressed={active}
+                aria-label={opt === 'Any' ? 'Any star rating' : `${opt} star`}
                 onClick={() => setStarFilter(opt === 'Any' ? undefined : (opt as StarRating))}
-                className={`px-3 h-8 rounded-full text-xs font-medium border transition-colors cursor-pointer ${active ? 'bg-navy-900 text-white border-navy-900' : 'bg-surface text-navy-700 border-border hover:bg-navy-50'}`}
+                className={`px-3 h-11 sm:h-8 rounded-full text-xs font-medium border transition-colors cursor-pointer ${active ? 'bg-navy-900 text-white border-navy-900' : 'bg-surface text-navy-700 border-border hover:bg-navy-50'}`}
               >
                 {opt === 'Any' ? 'Any' : `${opt}★`}
               </button>
@@ -125,7 +128,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1 text-amber-500 text-sm" role="img" aria-label={`${h.stars} star`}>{Array.from({ length: h.stars }).map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-amber-500" />)}</div>
+                <div className="flex items-center gap-1 text-amber-700 text-sm" role="img" aria-label={`${h.stars} star`}>{Array.from({ length: h.stars }).map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-amber-700" />)}</div>
                 <h4 className="font-semibold text-ink mt-1 flex items-center gap-2 flex-wrap">
                   {h.name}
                   {isLiveHotelId(h.id) && <Pill variant="success">LIVE</Pill>}

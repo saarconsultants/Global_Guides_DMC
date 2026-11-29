@@ -12,6 +12,8 @@ const toDraft = (rooms: Room[]): DraftRoom[] => rooms.map((r) => ({
   adults: r.adults,
   ages: Array.from({ length: r.children }, (_, i) => r.childAges?.[i] ?? null),
 }));
+const toRooms = (d: DraftRoom[]): Room[] => d.map((r) => ({ adults: r.adults, children: r.ages.length, childAges: r.ages as number[] }));
+const hasMissingAge = (d: DraftRoom[]) => d.some((r) => r.ages.some((a) => a === null));
 
 function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
   const btn = 'w-11 h-11 inline-flex items-center justify-center text-ink hover:bg-surface-2 disabled:text-[rgb(var(--text-tertiary))] disabled:hover:bg-transparent transition-colors';
@@ -32,22 +34,34 @@ export function RoomsGuestsPicker({ value, onChange }: { value: Room[]; onChange
   const wrap = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const summary = roomsSummary(value);
+  // The outside-click handler reads the latest draft through refs (it is registered once per open).
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   const close = (refocus = false) => { setOpen(false); if (refocus) trigger.current?.focus(); };
 
   useEffect(() => {
     if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) close(); };
+    // Clicking outside (e.g. on Search) keeps the edits instead of silently dropping them.
+    const onDoc = (e: MouseEvent) => {
+      if (wrap.current?.contains(e.target as Node)) return;
+      const d = draftRef.current;
+      if (hasMissingAge(d)) { setShowErrors(true); return; }
+      onChangeRef.current(toRooms(d));
+      close();
+    };
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
 
   const setRoom = (i: number, patch: Partial<DraftRoom>) => setDraft((d) => d.map((r, k) => (k === i ? { ...r, ...patch } : r)));
-  const missingAge = draft.some((r) => r.ages.some((a) => a === null));
+  const missingAge = hasMissingAge(draft);
 
   function apply() {
     if (missingAge) { setShowErrors(true); return; }
-    onChange(draft.map((r) => ({ adults: r.adults, children: r.ages.length, childAges: r.ages as number[] })));
+    onChange(toRooms(draft));
     close(true);
   }
 

@@ -73,7 +73,7 @@ export function FilterBar({
           aria-label={searchLabel ?? searchPlaceholder}
           placeholder={searchPlaceholder}
           enterKeyHint="search"
-          className="h-11 w-full rounded-md border border-border bg-surface pl-10 pr-3.5 text-[15px] font-medium text-ink placeholder:text-[rgb(var(--text-tertiary))] placeholder:font-normal transition-colors duration-150 ease-standard hover:border-border-strong focus:border-crimson-700 focus:outline-none focus:ring-2 focus:ring-crimson-700/15"
+          className="h-11 w-full rounded-md border border-border-control bg-surface pl-10 pr-3.5 text-[15px] font-medium text-ink placeholder:text-[rgb(var(--text-tertiary))] placeholder:font-normal transition-colors duration-150 ease-standard hover:border-navy-500 focus:border-crimson-700 focus:outline-none focus:ring-2 focus:ring-crimson-700/15"
         />
       </div>
 

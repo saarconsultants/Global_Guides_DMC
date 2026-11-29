@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { after } from 'next/server';
 import type { Metadata } from 'next';
+import { customerMeta } from '@/lib/customer-meta';
 import { getProposalByToken, proposalToItinerary, recordProposalView } from '@/lib/db/share';
 import { formatDateShort, formatWeekdayDate, formatDayMonth } from '@/lib/utils';
 import { displayMoneyFor } from '@/lib/money-server';
@@ -16,11 +17,12 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
   const p = await getProposalByToken(token);
-  if (!p) return { title: 'Proposal not found' };
-  return {
+  if (!p) return customerMeta({ title: 'Link not valid', description: '' });
+  return customerMeta({
     title: `${p.name} — ${p.agency.name}`,
-    description: `Trip proposal: ${p.name}. Total ${(await displayMoneyFor(p.agency.currency)).fmt(p.pricePaise)}.`,
-  };
+    description: `Trip proposal from ${p.agency.name}: ${p.name}. Total ${(await displayMoneyFor(p.agency.currency)).fmt(p.pricePaise)}.`,
+    agency: p.agency,
+  });
 }
 
 export default async function ProposalPublicPage({ params }: { params: Promise<{ token: string }> }) {
@@ -146,7 +148,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                 )}
                 <p className="label">{d.nights} night{d.nights !== 1 ? 's' : ''} in</p>
                 <p className="text-lg font-bold text-ink">{d.cityName}</p>
-                <p className="text-sm text-[rgb(var(--text-secondary))] mt-1 inline-flex items-center gap-1.5"><span className="inline-flex items-center gap-0.5 text-amber-500" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3 h-3 fill-amber-500" />)}</span>{d.stay.hotel.name}</p>
+                <p className="text-sm text-[rgb(var(--text-secondary))] mt-1 inline-flex items-center gap-1.5"><span className="inline-flex items-center gap-0.5 text-amber-700" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3 h-3 fill-amber-700" />)}</span>{d.stay.hotel.name}</p>
               </div>
             ))}
           </div>
@@ -235,7 +237,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2">
-                      <span className="inline-flex items-center gap-0.5 text-amber-500" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-amber-500" />)}</span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-700" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-amber-700" />)}</span>
                       <p className="font-bold text-ink">{d.stay.hotel.name}</p>
                     </div>
                     <p className="text-xs text-[rgb(var(--text-secondary))]">{d.stay.hotel.address}</p>

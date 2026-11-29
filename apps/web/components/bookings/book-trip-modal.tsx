@@ -13,7 +13,7 @@ import { useRouter } from 'next/navigation';
 import { Dialog } from '@/components/ui/dialog';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
-import { useMoney } from '@/components/providers/currency-provider';
+import { formatINR } from '@/lib/utils';
 import { CheckCircle2, Wallet, AlertTriangle, Briefcase, Loader2, Info } from 'lucide-react';
 import { COUNTRIES } from '@/lib/countries';
 
@@ -52,7 +52,7 @@ type Step = 'check' | 'review' | 'guests' | 'booking' | 'done';
 const fmtDate = (s: string) => new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export function BookTripModal({ proposalId, code, tripName, customerName, netCostPaise, balancePaise, creditLimitPaise = 0, accepted, variant = 'button' }: Props) {
-  const money = useMoney();
+  const money = formatINR;   // wallet amounts are rupees, whatever the selling currency
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>('check');

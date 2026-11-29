@@ -8,12 +8,23 @@ import { Star, MapPin, Mail, Phone, Globe, Check, ArrowLeft } from 'lucide-react
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireAgency } from '@/lib/auth/ctx';
+import { cache } from 'react';
 
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ code: string }>;
   searchParams: Promise<{ from?: string }>;
+}
+
+// One supplier call per request, shared by the page and its title.
+const loadHotel = cache((code: number) => getHotelDetail(code));
+
+export async function generateMetadata({ params }: { params: Promise<{ code: string }> }) {
+  const code = parseInt((await params).code.replace(/^HB-/, ''), 10);
+  if (!isLive('hotels') || !Number.isFinite(code)) return { title: 'Hotel' };
+  const hotel = await loadHotel(code).catch(() => null);
+  return { title: hotel?.name ?? 'Hotel' };
 }
 
 export default async function HotelDetailPage({ params, searchParams }: PageProps) {
@@ -32,7 +43,7 @@ export default async function HotelDetailPage({ params, searchParams }: PageProp
   }
 
   if (!Number.isFinite(code)) notFound();
-  const hotel = await getHotelDetail(code);
+  const hotel = await loadHotel(code);
   if (!hotel) notFound();
 
   // Only go back to a page on this site (searchParams are already decoded).
@@ -49,8 +60,8 @@ export default async function HotelDetailPage({ params, searchParams }: PageProp
       <div>
         <div className="flex items-center gap-2 mb-1">
           {hotel.stars && (
-            <span className="inline-flex items-center gap-0.5 text-amber-500" role="img" aria-label={`${hotel.stars} star`}>
-              {Array.from({ length: hotel.stars }).map((_, i) => <Star key={i} className="w-4 h-4 fill-amber-500" />)}
+            <span className="inline-flex items-center gap-0.5 text-amber-700" role="img" aria-label={`${hotel.stars} star`}>
+              {Array.from({ length: hotel.stars }).map((_, i) => <Star key={i} className="w-4 h-4 fill-amber-700" />)}
             </span>
           )}
           <Pill variant="live">Live</Pill>

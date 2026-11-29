@@ -1,6 +1,8 @@
 // Public page: hotel options an agent shared for the customer to choose from.
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
+import { cache } from 'react';
+import { customerMeta } from '@/lib/customer-meta';
 import { Star, Check } from 'lucide-react';
 import { db } from '@/lib/db/client';
 import { displayMoneyFor } from '@/lib/money-server';
@@ -9,14 +11,26 @@ import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import type { SharedHotel } from '@/lib/hotels/share';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Hotel options', robots: { index: false } };
+
+// One query per request, shared by the page and its metadata.
+const loadShare = cache((token: string) => db.hotelShare.findUnique({
+  where: { token },
+  include: { agency: { select: { name: true, tagline: true, logoUrl: true, primaryColor: true, supportEmail: true, supportPhone: true, email: true, footerText: true, currency: true } } },
+}));
+
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const share = await loadShare((await params).token);
+  if (!share) return customerMeta({ title: 'Link not valid', description: '' });
+  return customerMeta({
+    title: `Hotel options for ${share.cityName} — ${share.agency.name}`,
+    description: `${share.agency.name} picked hotel options for your stay in ${share.cityName}.`,
+    agency: share.agency,
+  });
+}
 
 export default async function HotelOptionsPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const share = await db.hotelShare.findUnique({
-    where: { token },
-    include: { agency: { select: { name: true, tagline: true, logoUrl: true, primaryColor: true, supportEmail: true, supportPhone: true, email: true, footerText: true, currency: true } } },
-  });
+  const share = await loadShare(token);
   if (!share) notFound();
   const hotels = JSON.parse(share.hotels) as SharedHotel[];
   const { fmt } = await displayMoneyFor(share.agency.currency);
@@ -60,8 +74,8 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
                   <p className="label">Option {i + 1}{h.totalPaise === cheapest && hotels.some((x) => x.totalPaise !== cheapest) ? ' · lowest price' : ''}</p>
                   <h2 className="mt-1 text-[17px] font-bold text-ink leading-snug">{h.name}</h2>
                   {h.stars > 0 && (
-                    <p className="mt-1 inline-flex items-center gap-0.5 text-amber-500" role="img" aria-label={`${h.stars} star hotel`}>
-                      {Array.from({ length: h.stars }).map((_, k) => <Star key={k} className="w-3.5 h-3.5 fill-amber-500" />)}
+                    <p className="mt-1 inline-flex items-center gap-0.5 text-amber-700" role="img" aria-label={`${h.stars} star hotel`}>
+                      {Array.from({ length: h.stars }).map((_, k) => <Star key={k} className="w-3.5 h-3.5 fill-amber-700" />)}
                     </p>
                   )}
                   {h.address && <p className="mt-1 text-[13px] text-[rgb(var(--text-secondary))]">{h.address}</p>}

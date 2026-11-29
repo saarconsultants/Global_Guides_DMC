@@ -6,7 +6,9 @@ import { Toaster } from '@/components/ui/toast';
 import { BugReportButton } from '@/components/feedback/bug-report-button';
 import { ScrollCalm } from '@/components/layout/scroll-calm';
 import { getActor } from '@/lib/auth/ctx';
-import { formatMoney } from '@/lib/money';
+import { formatINR } from '@/lib/utils';
+import { can } from '@/lib/auth/permissions';
+import { flightsEnabled } from '@/lib/flags';
 import { getDisplayRate } from '@/lib/fx-display';
 import { CurrencyProvider } from '@/components/providers/currency-provider';
 import { exitImpersonationAction } from '@/app/actions/impersonation';
@@ -19,6 +21,7 @@ import { preconnect } from 'react-dom';
 const archivo = Archivo({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-sans', display: 'swap' });
 const b612 = B612_Mono({ subsets: ['latin'], weight: ['400', '700'], variable: '--font-mono', display: 'swap' });
 
+// Customer pages (/p, /widget) set an absolute, agency-branded title of their own.
 export const metadata: Metadata = {
   title: { default: 'Global Guides DMC', template: '%s · Global Guides' },
   description: 'B2B travel agent platform — itinerary builder, leads, proposals, bookings',
@@ -29,11 +32,14 @@ export const metadata: Metadata = {
 export const viewport = { themeColor: '#FFFFFF', colorScheme: 'light' as const };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Supplier photo hosts: open the connection early so hotel and tour images start sooner.
-  preconnect('https://photos.hotelbeds.com');
-  preconnect('https://images.pexels.com');
   const actor = await getActor();
-  let walletLabel = '₹ 0';
+  if (actor) {
+    // Supplier photo hosts: open the connection early so hotel and tour images start sooner.
+    // Staff only: customer pages must not name the supplier in their headers.
+    preconnect('https://photos.hotelbeds.com');
+    preconnect('https://images.pexels.com');
+  }
+  let walletLabel = '₹0';
   let currency = 'INR';
   let rate = 1;
   let notif: { unread: number; items: any[] } | undefined = undefined;
@@ -41,13 +47,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // Wallet + currency come with the (request-cached) actor lookup; FX rate and
     // the bell run in parallel instead of after one another.
     currency = actor.agency?.currency ?? 'INR';
+    // The bell degrades to empty rather than taking the whole page down if its query fails.
     const [r, unread, items] = await Promise.all([
       getDisplayRate(currency),
-      countUnread(actor.agencyId, actor.userId),
-      listNotifications(actor.agencyId, actor.userId, 15),
+      countUnread(actor.agencyId, actor.userId).catch(() => 0),
+      listNotifications(actor.agencyId, actor.userId, 15).catch(() => []),
     ]);
     rate = r;
-    walletLabel = formatMoney(actor.agency?.walletPaise ?? 0n, currency, rate);
+    // The wallet is kept in rupees, whatever currency the agency sells in.
+    walletLabel = formatINR(actor.agency?.walletPaise ?? 0n);
     notif = { unread, items: items.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, href: n.href, readAt: n.readAt?.toISOString() ?? null, createdAt: n.createdAt.toISOString() })) };
   }
 
@@ -67,9 +75,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <TopNav
             walletLabel={walletLabel}
             actor={actor ? { name: actor.name ?? actor.email, role: actor.role, agencyName: actor.agency?.name ?? 'Platform', logoUrl: actor.agency?.logoUrl ?? null } : null}
+            perms={{
+              wallet: can(actor?.role, 'wallet.view'),
+              topup: can(actor?.role, 'wallet.topup'),
+              settings: can(actor?.role, 'settings.branding'),
+              team: can(actor?.role, 'team.manage'),
+            }}
+            flightsOn={flightsEnabled()}
             notif={notif}
           />
-          <main id="main-content" className="min-h-screen">{children}</main>
+          <main id="main-content">{children}</main>
           {actor && <BugReportButton />}
           <ScrollCalm />
         </CurrencyProvider>

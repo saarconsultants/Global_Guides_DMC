@@ -12,6 +12,7 @@ import { promoSrc } from '@/lib/promos';
 import Link from 'next/link';
 import { RouteCode } from '@/components/ui/pass';
 import { formatDateRange } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,11 +20,14 @@ interface PageProps {
   searchParams: Promise<{ city?: string; checkin?: string; checkout?: string; adults?: string; rooms?: string; children?: string; occ?: string; nationality?: string; residence?: string; star?: string; board?: string; refundable?: string; sort?: string }>;
 }
 
+export const metadata = { title: 'Hotels' };
+
 export default async function HotelsPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const city = (sp.city ?? 'PAR').toUpperCase();
-  const checkin = sp.checkin ?? nextWeekIso();
-  const checkout = sp.checkout ?? nextWeekIso(3);
+  // `||` not `??`: a cleared date field arrives as an empty string.
+  const checkin = sp.checkin || nextWeekIso();
+  const checkout = sp.checkout || nextWeekIso(3);
   // Room-by-room guests; the older flat params still work for saved links.
   const legacyRooms = Math.max(1, Math.min(4, parseInt(sp.rooms ?? '1', 10) || 1));
   const legacyChildren = Math.max(0, Math.min(3, parseInt(sp.children ?? '0', 10) || 0));
@@ -35,14 +39,15 @@ export default async function HotelsPage({ searchParams }: PageProps) {
   const hasQuery = !!sp.city;
 
   const cityName = CITY_BANK[city]?.name ?? city;
-  const nights = Math.max(1, Math.round((new Date(checkout).getTime() - new Date(checkin).getTime()) / 86_400_000));
+  const nights = Math.max(1, Math.round((new Date(checkout).getTime() - new Date(checkin).getTime()) / 86_400_000) || 1);
 
   let hotels: Hotel[] = [];
   let source: 'live' | 'mock' | 'unsupported-city' = 'mock';
   let warning: string | undefined;
 
-  // Guard invalid date ranges before hitting Hotelbeds (which 400s on checkout ≤ checkin).
-  const dateInvalid = hasQuery && new Date(checkout) <= new Date(checkin);
+  // Guard bad dates before calling a supplier (past check-in, or check-out not after check-in).
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  const dateInvalid = hasQuery && (!ISO.test(checkin) || !ISO.test(checkout) || checkin < todayIST() || checkout <= checkin);
 
   if (hasQuery && !dateInvalid) {
     if (anyHotelSupplierLive()) {
@@ -100,7 +105,7 @@ export default async function HotelsPage({ searchParams }: PageProps) {
       <div className="shell pt-6 space-y-6">
         {dateInvalid && (
           <div className="rounded-md border border-danger-500/40 bg-danger-100 text-danger-500 px-4 py-3 text-sm" role="alert">
-            Check-out must be after check-in. Please adjust the dates and search again.
+            Pick a check-in from today onwards and a check-out after it, then search again.
           </div>
         )}
 

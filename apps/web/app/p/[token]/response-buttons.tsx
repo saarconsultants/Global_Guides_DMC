@@ -64,7 +64,7 @@ export function ResponseButtons({ token, accent = '#C9A24A' }: { token: string; 
         {errorBox}
         <div className="flex gap-2 justify-end">
           <button type="button" disabled={submitting} onClick={() => { setMode(null); setError(null); }} className="px-4 py-2 rounded-md text-sm text-navy-100 hover:text-white disabled:opacity-50">Cancel</button>
-          <button type="button" disabled={submitting} onClick={() => send({ action: 'ACCEPT' })} className="px-5 py-2 rounded-md text-sm font-semibold bg-success-500 hover:bg-success-500/90 text-white inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+          <button type="button" autoFocus disabled={submitting} onClick={() => send({ action: 'ACCEPT' })} className="px-5 py-2 rounded-md text-sm font-semibold bg-success-500 hover:bg-success-500/90 text-white inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
             {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} {submitting ? 'Confirming…' : 'Confirm acceptance'}
           </button>
         </div>

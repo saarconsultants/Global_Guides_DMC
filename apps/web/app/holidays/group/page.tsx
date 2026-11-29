@@ -16,6 +16,8 @@ const DEPARTURES = [
   { code: 'GIT-DUBAI-JAN',  dest: 'Dubai + Abu Dhabi', nights: 5, date: '11 Jan 2027', seats: 18, sold: 4,  price: 5950000 },
 ];
 
+export const metadata = { title: 'Group tours' };
+
 export default async function GroupToursPage() {
   const { fmt } = await getDisplayMoney();
   return (

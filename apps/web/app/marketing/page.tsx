@@ -14,6 +14,8 @@ import { WidgetSnippet } from '@/components/marketing/widget-snippet';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Marketing flyers' };
+
 export default async function MarketingPage() {
   const { fmt } = await getDisplayMoney();
   const actor = await requireAgency();
@@ -29,7 +31,7 @@ export default async function MarketingPage() {
       <div className="shell py-8 lg:py-10 space-y-6">
         <PageHeader
           eyebrow="Marketing"
-          title="Download branded flyers"
+          title="Marketing flyers"
           description="Every Suggested itinerary is also a one-page PDF flyer in your brand colours, with your logo. Download and share via WhatsApp, email, or print for shop windows."
           actions={
             <ButtonLink href="/suggested" variant="ghost" className="gap-1.5 px-0 sm:px-4 hover:bg-transparent sm:hover:bg-navy-50"><Eye className="w-4 h-4" />Customer-facing templates</ButtonLink>
@@ -92,7 +94,7 @@ export default async function MarketingPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-[18px] font-extrabold text-ink mb-1 tracking-[-0.01em]">Lead-capture widget</h2>
-                <p className="text-sm text-[rgb(var(--text-secondary))]">An embeddable form for your own website. Drops captured enquiries straight into your <Link href="/leads" className="text-crimson-700 hover:underline font-medium">My Leads</Link> with the bell ringing in real-time.</p>
+                <p className="text-sm text-[rgb(var(--text-secondary))]">An embeddable form for your own website. Drops captured enquiries straight into your <Link href="/leads" className="text-crimson-700 hover:underline font-medium">My Leads</Link> and the bell shows them within a minute.</p>
               </div>
               <Pill variant="live">Live</Pill>
             </div>

@@ -8,30 +8,55 @@ import { RouteCode } from '@/components/ui/pass';
 import { PageHeader } from '@/components/ui/page-header';
 import { promoSrc } from '@/lib/promos';
 import { formatDateShort } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
+import { flightsEnabled } from '@/lib/flags';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Plane } from 'lucide-react';
 
 interface PageProps {
   searchParams: Promise<{ from?: string; legs?: string; children?: string; infants?: string; airline?: string; fare?: string; to?: string; date?: string; adults?: string; cabin?: string; directOnly?: string; returnTo?: string; leg?: 'outbound' | 'return'; rdate?: string }>;
 }
 
+export const metadata = { title: 'Flights' };
+
+const CABINS = ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST'] as const;
+
 export default async function FlightsPage({ searchParams }: PageProps) {
   const sp = await searchParams;
+  // FLIGHTS_ENABLED off (DECISIONS): a calm page instead of searches that can only fail.
+  if (!flightsEnabled()) {
+    return (
+      <div className="shell py-10">
+        <EmptyState
+          icon={<Plane className="w-7 h-7" />}
+          title="Flights are coming back soon"
+          body="Flight search is switched off for now. Hotels, activities and transfers work as usual."
+          primary={sp.returnTo ? { label: 'Back to the trip', href: `/itinerary/${sp.returnTo}/customize` } : { label: 'Search hotels', href: '/hotels' }}
+          secondary={sp.returnTo ? undefined : { label: 'Plan a trip', href: '/itinerary/new' }}
+        />
+      </div>
+    );
+  }
+  const today = todayIST();
   // Multi-city: "DEL-CDG-2027-01-10|CDG-AMS-2027-01-15". Each flight is priced on its own.
   const multiLegs = sp.returnTo ? [] : (sp.legs ?? '').split('|').map((part) => {
     const m = part.match(/^([A-Za-z]{3})-([A-Za-z]{3})-(\d{4}-\d{2}-\d{2})$/);
     return m ? { from: m[1]!.toUpperCase(), to: m[2]!.toUpperCase(), date: m[3]! } : null;
   }).filter((l): l is { from: string; to: string; date: string } => !!l).slice(0, 5);
   const isMulti = multiLegs.length > 1;
-  const hasQuery = !isMulti && !!(sp.from && sp.to && sp.date);
+  // A past date (e.g. an old bookmarked link) is refused before any supplier call.
+  const pastDate = !isMulti && !!sp.date && sp.date < today;
+  const hasQuery = !isMulti && !!(sp.from && sp.to && sp.date) && !pastDate;
   // Round-trip only for standalone browsing (not when attaching a single leg).
   const isRoundTrip = !!sp.rdate && !sp.returnTo;
 
   const common = {
-    adults: parseInt(sp.adults ?? '1', 10),
+    adults: Math.min(9, Math.max(1, parseInt(sp.adults ?? '1', 10) || 1)),
     children: parseInt(sp.children ?? '0', 10) || 0,
     infants: parseInt(sp.infants ?? '0', 10) || 0,
     preferredAirlines: sp.airline ? [sp.airline] : undefined,
     fareType: sp.fare,
-    cabin: (sp.cabin as any) ?? 'ECONOMY',
+    cabin: (CABINS as readonly string[]).includes(sp.cabin ?? '') ? (sp.cabin as (typeof CABINS)[number]) : 'ECONOMY',
     directOnly: sp.directOnly === '1',
   };
   const travellers = common.adults + common.children + common.infants;
@@ -76,6 +101,12 @@ export default async function FlightsPage({ searchParams }: PageProps) {
             />
             {searchForm}
           </>
+        )}
+
+        {pastDate && (
+          <div className="rounded-md border border-danger-500/40 bg-danger-100 text-danger-500 px-4 py-3 text-sm" role="alert">
+            Pick a travel date from today onwards, then search again.
+          </div>
         )}
 
         {!hasQuery && !isMulti && !sp.returnTo && (

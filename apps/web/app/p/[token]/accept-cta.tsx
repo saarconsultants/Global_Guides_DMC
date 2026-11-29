@@ -9,7 +9,7 @@ export const ACCEPT_EVENT = 'proposal:accept';
 
 function goAccept(e: React.MouseEvent<HTMLAnchorElement>) {
   e.preventDefault();
-  document.getElementById('respond')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('respond')?.scrollIntoView({ block: 'center' });   // html scroll-behavior: smooth, instant under reduced motion
   window.dispatchEvent(new Event(ACCEPT_EVENT));
 }
 

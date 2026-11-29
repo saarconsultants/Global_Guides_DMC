@@ -20,6 +20,8 @@ const WINDOWS = [
 
 interface PageProps { searchParams: Promise<{ d?: string }> }
 
+export const metadata = { title: 'Performance' };
+
 export default async function AdminPerformancePage({ searchParams }: PageProps) {
   await requireSuperAdmin();
   const sp = await searchParams;
