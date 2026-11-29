@@ -17,7 +17,6 @@ const PRODUCTS = [
   { key: 'TRANSFER', label: 'Transfers' },
   { key: 'ACTIVITY', label: 'Activities' },
   { key: 'VISA', label: 'Visa' },
-  { key: 'INSURANCE', label: 'Insurance' },
 ];
 
 export function MarginCalculator({ defaultMarkupPct, overrides }: Props) {

@@ -7,9 +7,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { BrandingPreview } from './branding-preview';
 import { saveAgencyBrandingAction } from '@/app/actions/branding';
-import { Eye, Copy, Upload, X } from 'lucide-react';
+import { Copy, Upload, X } from 'lucide-react';
 
 const MAX_LOGO_BYTES = 250_000; // ~250 KB — keep the stored data URL small
+// The formats the proposal PDF and voucher can draw (WebP/GIF would leave a blank brand slot there).
+const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml'];
 
 interface Props {
   initial: {
@@ -21,11 +23,12 @@ interface Props {
     footerText: string | null;
     supportEmail: string | null;
     supportPhone: string | null;
-    markupPct: number;
   };
+  /** Look-only (platform admin viewing as the agency): fields disabled, no Save. */
+  readOnly?: boolean;
 }
 
-export function BrandingForm({ initial }: Props) {
+export function BrandingForm({ initial, readOnly }: Props) {
   // Controlled fields so the live preview updates as you type.
   const [name, setName] = useState(initial.name);
   const [tagline, setTagline] = useState(initial.tagline ?? '');
@@ -37,14 +40,13 @@ export function BrandingForm({ initial }: Props) {
   const [footerText, setFooterText] = useState(initial.footerText ?? '');
   const [supportEmail, setSupportEmail] = useState(initial.supportEmail ?? '');
   const [supportPhone, setSupportPhone] = useState(initial.supportPhone ?? '');
-  const [markupPct, setMarkupPct] = useState(String(initial.markupPct));
   const [pending, start] = useTransition();
 
   function onLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = ''; // allow re-selecting the same file
     if (!file) return;
-    if (!file.type.startsWith('image/')) { toast.error('Invalid file', 'Choose an image (PNG, JPG, or SVG).'); return; }
+    if (!LOGO_TYPES.includes(file.type)) { toast.error('Use a PNG, JPG or SVG logo', 'Other formats don\u2019t show on PDFs and vouchers.'); return; }
     if (file.size > MAX_LOGO_BYTES) { toast.error('Image too large', 'Please use a logo under 250 KB (a 256×256 PNG is plenty).'); return; }
     const reader = new FileReader();
     reader.onload = () => { setLogoUrl(String(reader.result)); setLogoLink(''); toast.success('Logo loaded', 'Click Save settings to apply it.'); };
@@ -58,10 +60,10 @@ export function BrandingForm({ initial }: Props) {
     fd.set('name', name); fd.set('tagline', tagline); fd.set('logoUrl', logoUrl);
     fd.set('primaryColor', primaryColor); fd.set('accentColor', accentColor);
     fd.set('footerText', footerText); fd.set('supportEmail', supportEmail); fd.set('supportPhone', supportPhone);
-    fd.set('markupPct', markupPct);
     start(async () => {
       try {
-        await saveAgencyBrandingAction(fd);
+        const r = await saveAgencyBrandingAction(fd);
+        if (!r.ok) { toast.error('Not saved', r.error); return; }
         toast.success('Settings saved', 'Your branding will appear on every new proposal share link.');
       } catch (e: any) {
         toast.error('Save failed', e?.message ?? 'Try again');
@@ -72,7 +74,7 @@ export function BrandingForm({ initial }: Props) {
   return (
     // Phone order: fields → preview → Save. Desktop: fields + Save left, preview right.
     <form onSubmit={submit} className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6">
-      <div className="space-y-6 min-w-0 lg:col-start-1 lg:row-start-1">
+      <fieldset disabled={readOnly} className="space-y-6 min-w-0 lg:col-start-1 lg:row-start-1">
         <Card>
           <CardContent className="pt-6 space-y-4">
             <h2 className="text-lg font-semibold text-ink">Agency profile</h2>
@@ -81,7 +83,7 @@ export function BrandingForm({ initial }: Props) {
               <div><Label>Tagline</Label><Input value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="Smarter outbound trips, faster." /></div>
               <div><Label>Support email</Label><Input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} /></div>
               <div><Label>Support phone</Label><Input value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} /></div>
-              <div className="sm:col-span-2"><Label>Footer text (shown on customer proposal)</Label><Input value={footerText} onChange={(e) => setFooterText(e.target.value)} placeholder="Powered by Global Guides · GST 27XXXXXX" /></div>
+              <div className="sm:col-span-2"><Label>Footer text (shown on customer proposal)</Label><Input value={footerText} onChange={(e) => setFooterText(e.target.value)} maxLength={300} placeholder="e.g. Thank you for planning your trip with us" /></div>
             </div>
           </CardContent>
         </Card>
@@ -100,9 +102,9 @@ export function BrandingForm({ initial }: Props) {
                       : <span className="text-[10px] text-[rgb(var(--text-tertiary))] text-center px-1">No logo</span>}
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label className="inline-flex items-center gap-1.5 text-sm font-medium text-crimson-700 hover:underline cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 min-h-6 text-sm font-medium text-crimson-700 hover:underline cursor-pointer rounded-sm focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-crimson-700">
                       <Upload className="w-3.5 h-3.5" /> Upload logo
-                      <input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={onLogoFile} className="hidden" />
+                      <input type="file" accept={LOGO_TYPES.join(',')} onChange={onLogoFile} className="sr-only" />
                     </label>
                     {logoUrl && (
                       <button type="button" onClick={() => { setLogoUrl(''); setLogoLink(''); }} className="hit-area inline-flex items-center gap-1 text-xs text-[rgb(var(--text-secondary))] hover:text-danger-500">
@@ -113,7 +115,7 @@ export function BrandingForm({ initial }: Props) {
                 </div>
                 {/* Only a pasted web link is shown here — uploaded images and built-in paths stay hidden. */}
                 <Input aria-label="Logo image link" type="url" value={logoLink} onChange={(e) => { setLogoLink(e.target.value); setLogoUrl(e.target.value); }} placeholder="…or paste an image link (https://)" className="mt-2" />
-                <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">Square PNG/JPG, 256×256+ recommended (under 250 KB). Uploads are stored with your branding.</p>
+                <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">PNG, JPG or SVG, square, 256×256 or larger (under 250 KB). Uploads are stored with your branding.</p>
               </div>
               <div className="grid grid-cols-1 gap-4">
                 <ColorField label="Primary colour" hint="Price stub, buttons and day markers" value={primaryColor} onChange={setPrimaryColor} />
@@ -123,31 +125,19 @@ export function BrandingForm({ initial }: Props) {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="pt-6 space-y-4">
-            <h2 className="text-lg font-semibold text-ink">Markup default</h2>
-            <div className="grid sm:grid-cols-3 gap-4">
-              <div>
-                <Label>Default markup %</Label>
-                <Input value={markupPct} onChange={(e) => setMarkupPct(e.target.value)} type="number" step="0.1" min="0" max="100" />
-                <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">Applied automatically over net cost. You can override per proposal at save time.</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-      </div>
+      </fieldset>
 
       <aside className="space-y-4 min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2">
         <BrandingPreview agency={{ name, tagline, logoUrl, primaryColor, accentColor }} />
       </aside>
 
-      <div className="flex flex-wrap items-center justify-end gap-3 lg:col-start-1 lg:row-start-2">
-        <Button type="button" variant="ghost" onClick={() => window.open('/p/preview', '_blank')} className="gap-1.5"><Eye className="w-4 h-4" />Preview as customer</Button>
-        <Button type="submit" disabled={pending} className="gap-2">
-          {pending ? <><Spinner size="sm" className="text-white" />Saving…</> : 'Save settings'}
-        </Button>
-      </div>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center justify-end gap-3 lg:col-start-1 lg:row-start-2">
+          <Button type="submit" disabled={pending} className="gap-2">
+            {pending ? <><Spinner size="sm" className="text-white" />Saving…</> : 'Save settings'}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
