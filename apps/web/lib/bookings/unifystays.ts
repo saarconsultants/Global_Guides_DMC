@@ -14,6 +14,7 @@ import { db } from '@/lib/db/client';
 import { claimOnce } from '@/lib/db/idempotency';
 import { emitNotification } from '@/lib/db/notifications';
 import type { SupplierItem } from './confirm';
+import { settledStatus, pnrsOf } from './status';
 import { BEST_ROOM, UNIFY_PREFIX, boardLabel, roomLabel, unifyRooms } from '@/lib/hotels/unifystays';
 import type { Itinerary, Room } from '@/lib/itinerary/types';
 import type { HotelQuote, GuestsInput, GuestName, QuotedPolicy } from './hotelbeds';
@@ -219,8 +220,6 @@ export function statusFields(s: UnifyStatus): Pick<SupplierUnifyBooking, 'status
 
 const LOOKUP_GRACE_MS = 15 * 60_000;   // a booking still unknown by key after this never reached the supplier
 
-const tag = (h: SupplierItem) => `${h.supplier === 'HOTELBEDS' ? 'HB' : h.supplier === 'UNIFYSTAYS' ? 'US' : 'LM'} ${h.reference}`;
-
 /**
  * Ask Unifystays where one pending hotel stands and record it: from the "Check status" button, the
  * Bookings page and the daily job. The write only lands if nobody changed the booking meanwhile, and a
@@ -248,16 +247,11 @@ export async function refreshUnifyBooking(bookingId: string, find: { reference?:
 
   const failed = now === 'FAILED';
   const refund = failed && !booking.isTest && entry.netPaise > 0 ? BigInt(entry.netPaise) : 0n;
-  const allSettled = items.every((h) => h.status !== 'PENDING');
-  const anyConfirmed = items.some((h) => h.status === 'CONFIRMED');
+  const status = settledStatus(items);
   const changed = await db.$transaction(async (tx) => {
     const claimed = await tx.booking.updateMany({
       where: { id: booking.id, supplierJson: booking.supplierJson },
-      data: {
-        supplierJson: JSON.stringify(items),
-        ...(allSettled ? { status: anyConfirmed && items.every((h) => h.status === 'CONFIRMED' || h.status === 'CANCELLED') ? 'CONFIRMED' : anyConfirmed ? 'PENDING' : 'CANCELLED' } : {}),
-        pnrs: items.filter((h) => h.status === 'CONFIRMED').map(tag).join(', ') || null,
-      },
+      data: { supplierJson: JSON.stringify(items), ...(status ? { status } : {}), pnrs: pnrsOf(items) },
     });
     if (claimed.count === 0) return false;   // changed meanwhile: the other run recorded it
     if (refund > 0n && (await claimOnce(tx, `refund:${booking.id}:UNIFYSTAYS:${entry.idempotencyKey}`))) {
