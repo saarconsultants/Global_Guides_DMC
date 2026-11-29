@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { changeOwnPasswordAction } from '@/app/actions/auth';
 
-export function ChangePasswordForm() {
+/** `needsCurrent` is false for 15 minutes after an email-code sign-in (forgot-password path). */
+export function ChangePasswordForm({ needsCurrent = true }: { needsCurrent?: boolean }) {
   const ref = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -23,17 +24,19 @@ export function ChangePasswordForm() {
             const r = await changeOwnPasswordAction(fd);
             if (!r.ok) { setError(r.error ?? 'Something went wrong. Please try again.'); return; }
             ref.current?.reset();
-            toast.success('Password changed', 'Use your new password next time you sign in.');
+            toast.success('Password changed', 'Use your new password next time you sign in. Other devices were signed out.');
           } catch {
             setError('Something went wrong. Please try again.');
           }
         });
       }}
     >
-      <div>
-        <Label htmlFor="pw-current" required>Current password</Label>
-        <Input id="pw-current" name="current" type="password" autoComplete="current-password" required />
-      </div>
+      {needsCurrent && (
+        <div>
+          <Label htmlFor="pw-current" required>Current password</Label>
+          <Input id="pw-current" name="current" type="password" autoComplete="current-password" required />
+        </div>
+      )}
       <div>
         <Label htmlFor="pw-new" required>New password</Label>
         <Input id="pw-new" name="password" type="password" autoComplete="new-password" minLength={8} required />

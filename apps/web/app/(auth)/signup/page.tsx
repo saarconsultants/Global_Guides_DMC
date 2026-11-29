@@ -6,13 +6,13 @@ import { AuthShell } from '@/components/auth/auth-shell';
 import { Input, Label } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { signupAgencyAction } from '@/app/actions/auth';
+import { requestSignupCodeAction, signupAgencyAction } from '@/app/actions/auth';
 import { Route, Palette, ReceiptText, CircleCheck } from 'lucide-react';
 
 const PERKS = [
   { icon: Route, text: 'Multi-city trip builder with AI suggestions' },
   { icon: Palette, text: 'Proposals branded with your logo and colours' },
-  { icon: ReceiptText, text: 'Live price summary, refund rules and a day-by-day plan' },
+  { icon: ReceiptText, text: 'Price summary, refund rules and a day-by-day plan' },
   { icon: CircleCheck, text: 'Turn an accepted proposal into a booking in one click' },
 ];
 
@@ -23,16 +23,36 @@ export default function SignupPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [website, setWebsite] = useState('');   // honeypot: hidden from people, bots fill it
+  // Step 1 sends a 6-digit code to the email; step 2 checks it and creates the agency.
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const details = { agencyName, contact, name, email, password, website };
+
+  async function sendCode() {
+    setError(null);
+    setBusy(true);
+    const r = await requestSignupCodeAction(details).catch(() => ({ ok: false as const, error: 'The code could not be sent. Check your connection and try again.' }));
+    setBusy(false);
+    if (r.ok) { setCodeSent(true); setCode(''); } else setError(r.error);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!codeSent) return sendCode();
     setError(null);
-    const r = await signupAgencyAction({ agencyName, contact, name, email, password });
-    if (r.ok) start(() => router.push('/dashboard'));
+    setBusy(true);
+    const r = await signupAgencyAction({ ...details, code }).catch(() => ({ ok: false as const, error: 'Something went wrong. Check your connection and try again.' }));
+    setBusy(false);
+    if (r.ok) start(() => router.push(r.redirectTo as any));
     else setError(r.error);
   }
+
+  // Changing a detail after the code was sent goes back to step 1.
+  const edit = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value); if (codeSent) setCodeSent(false); };
 
   return (
     <AuthShell
@@ -50,19 +70,34 @@ export default function SignupPage() {
       footer={<>Already have an account? <Link href="/login" className="text-crimson-700 hover:underline font-medium">Sign in</Link></>}
     >
       <form onSubmit={submit} className="space-y-4">
-        <div><Label required>Agency name</Label><Input value={agencyName} onChange={(e) => setAgencyName(e.target.value)} required autoComplete="organization" placeholder="e.g. Wandermark Travels Pvt Ltd" /></div>
+        <div><Label required>Agency name</Label><Input value={agencyName} onChange={edit(setAgencyName)} required maxLength={120} autoComplete="organization" placeholder="e.g. Wandermark Travels Pvt Ltd" /></div>
         <div>
           <Label>Agency phone <span className="font-normal text-[rgb(var(--text-tertiary))]">(optional)</span></Label>
-          <Input type="tel" value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="tel" placeholder="+91 98765 43210" />
+          <Input type="tel" value={contact} onChange={edit(setContact)} maxLength={30} autoComplete="tel" placeholder="+91 98765 43210" />
         </div>
         <hr className="border-border-subtle" />
-        <div><Label required>Your name</Label><Input value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" /></div>
-        <div><Label required>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" placeholder="you@agency.com" /></div>
-        <div><Label required>Password</Label><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /></div>
+        <div><Label required>Your name</Label><Input value={name} onChange={edit(setName)} required maxLength={80} autoComplete="name" /></div>
+        <div><Label required>Email</Label><Input type="email" value={email} onChange={edit(setEmail)} required autoComplete="email" placeholder="you@agency.com" /></div>
+        <div><Label required>Password</Label><Input type="password" value={password} onChange={edit(setPassword)} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /></div>
+        {/* Honeypot: off-screen and skipped by keyboard and screen readers. */}
+        <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
+          <label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} /></label>
+        </div>
+        {codeSent && (
+          <div>
+            <p role="status" className="mb-3 text-[13px] text-[rgb(var(--text-secondary))]">We&apos;ve emailed a 6-digit code to <span className="font-semibold text-ink">{email}</span>. It works for 10 minutes.</p>
+            <div className="flex items-center justify-between">
+              <Label required>Code from the email</Label>
+              <button type="button" onClick={sendCode} disabled={busy} className="text-xs font-bold text-crimson-700 hover:underline mb-1.5 min-h-6 disabled:opacity-50">Send a new code</button>
+            </div>
+            <Input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus placeholder="6-digit code" className="font-mono tracking-[0.3em] text-lg" />
+          </div>
+        )}
         {error && <div role="alert" className="rounded-md bg-danger-100 text-danger-500 px-3 py-2 text-sm">{error}</div>}
-        <Button type="submit" disabled={pending} size="lg" className="w-full gap-2">
-          {pending ? <><Spinner size="sm" />Creating your agency…</> : 'Create agency & sign in'}
+        <Button type="submit" disabled={pending || busy} size="lg" className="w-full gap-2">
+          {pending ? <><Spinner size="sm" />Opening your workspace…</> : busy ? <><Spinner size="sm" />{codeSent ? 'Creating your agency…' : 'Sending code…'}</> : codeSent ? 'Create agency & sign in' : 'Email me a code'}
         </Button>
+        {!codeSent && <p className="text-xs text-[rgb(var(--text-secondary))]">We email you a code to confirm the address before your agency is created.</p>}
       </form>
     </AuthShell>
   );

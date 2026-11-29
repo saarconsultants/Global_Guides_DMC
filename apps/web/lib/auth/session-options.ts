@@ -15,6 +15,9 @@ export interface SessionPayload {
   // Copy of User.sessionVersion when the session started; getActor() refuses a mismatch.
   // Set it wherever a session starts (s.sv = user.sessionVersion); missing reads as 0.
   sv?: number;
+  // When this session started from an email code (ms). For 15 minutes after that, Change password
+  // does not ask for the current one: the code already proved the email (forgot-password path).
+  codeLoginAt?: number;
 }
 
 const SESSION_PASSWORD = process.env.SESSION_PASSWORD ?? 'dev-only-please-change-min-32-chars-long-secret';
