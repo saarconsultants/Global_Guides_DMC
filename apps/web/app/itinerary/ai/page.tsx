@@ -385,7 +385,7 @@ function Review({ trip, money, onOpen, onRebuild, onEdit }: {
                   <div className="min-w-0">
                     <p className="font-bold text-ink">{d.stay.hotel.name}</p>
                     <p className="text-xs text-[rgb(var(--text-secondary))] inline-flex items-center gap-1.5">
-                      <span className="inline-flex text-amber-500" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3 h-3 fill-amber-500" />)}</span>
+                      <span className="inline-flex text-amber-700" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3 h-3 fill-amber-700" />)}</span>
                       {d.stay.hotel.room.name} · {d.stay.hotel.mealPlan}
                     </p>
                   </div>

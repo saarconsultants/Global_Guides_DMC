@@ -180,8 +180,9 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
                 <button
                   key={t}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setRoundTrip(t === 'round')}
-                  className={`px-3 h-8 rounded-full text-xs font-medium border transition-colors ${active ? 'bg-crimson-700 text-white border-crimson-900' : 'bg-surface text-navy-700 border-border hover:bg-navy-50'}`}
+                  className={`px-3 h-11 sm:h-8 rounded-full text-xs font-medium border transition-colors ${active ? 'bg-crimson-700 text-white border-crimson-900' : 'bg-surface text-navy-700 border-border hover:bg-navy-50'}`}
                 >
                   {t === 'round' ? 'Round-trip' : 'One-way'}
                 </button>

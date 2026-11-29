@@ -39,7 +39,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
     <div className="shell py-8 lg:py-10 space-y-6">
       <PageHeader
         title="My proposals"
-        description="Proposals you've prepared. Click a row to open it. Customer views update status automatically."
+        description="Proposals you've prepared. Open one by its number. Customer views update status automatically."
         actions={<ButtonLink href="/itinerary/new">New trip</ButtonLink>}
       />
 

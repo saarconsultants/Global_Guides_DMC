@@ -129,11 +129,11 @@ function DestinationPicker({ codes, onChange }: { codes: string[]; onChange: (co
   return (
     <div ref={wrapRef} className="relative">
       <label className="block text-[11px] font-medium text-[rgb(var(--text-secondary))] mb-1 inline-flex items-center gap-1"><MapPin className="w-3 h-3" />Destinations <span className="text-[rgb(var(--text-tertiary))] font-normal">(leave empty for all)</span></label>
-      <div className="flex flex-wrap items-center gap-1.5 rounded-sm border border-border bg-surface px-2 py-1.5 min-h-9">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-sm border border-border-control bg-surface px-2 py-1.5 min-h-9">
         {codes.map((code) => (
           <span key={code} className="inline-flex items-center gap-1 rounded bg-crimson-50 text-crimson-900 text-xs px-2 py-0.5">
             {cityByCode(code)?.name ?? code}
-            <button type="button" onClick={() => onChange(codes.filter((c) => c !== code))} aria-label={`Remove ${code}`} className="hover:text-crimson-700">
+            <button type="button" onClick={() => onChange(codes.filter((c) => c !== code))} aria-label={`Remove ${cityByCode(code)?.name ?? code}`} className="w-6 h-6 -mr-1 inline-flex items-center justify-center rounded hover:text-crimson-700">
               <X className="w-3 h-3" />
             </button>
           </span>

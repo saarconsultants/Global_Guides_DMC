@@ -14,7 +14,7 @@ const items = [
 export function QuickNavRail() {
   function jump(key: string) {
     const el = document.getElementById(`section-${key}`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (el) el.scrollIntoView({ block: 'start' });   // html scroll-behavior: smooth, instant under reduced motion
   }
   return (
     // Visible labels, only where there is room beside the content column

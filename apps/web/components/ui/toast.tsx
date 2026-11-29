@@ -25,7 +25,8 @@ function emit() { for (const l of listeners) l(); }
 export const toast = {
   show(args: Omit<Toast, 'id' | 'duration'> & { duration?: number }): string {
     const id = `t${++counter}`;
-    const t: Toast = { duration: args.duration ?? 4000, ...args, id };
+    // Errors and warnings often carry the only explanation of a failure: give them time to be read.
+    const t: Toast = { ...args, duration: args.duration ?? (args.variant === 'error' || args.variant === 'warning' ? 10000 : 4000), id };
     toasts = [...toasts, t];
     emit();
     if (t.duration > 0 && t.variant !== 'loading') {
@@ -77,9 +78,9 @@ export function Toaster() {
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold leading-tight">{t.title}</p>
             {t.description && <p className="text-xs text-[rgb(var(--text-secondary))] mt-0.5 leading-snug">{t.description}</p>}
-            {t.action && <button onClick={t.action.onClick} className="mt-1.5 text-xs font-semibold text-action-500 hover:underline">{t.action.label}</button>}
+            {t.action && <button type="button" onClick={t.action.onClick} className="mt-1.5 min-h-8 text-xs font-semibold text-action-500 hover:underline">{t.action.label}</button>}
           </div>
-          <button onClick={() => toast.dismiss(t.id)} aria-label="Dismiss" className="text-[rgb(var(--text-tertiary))] hover:text-navy-900 cursor-pointer">
+          <button type="button" onClick={() => toast.dismiss(t.id)} aria-label="Dismiss" className="inline-flex items-center justify-center w-8 h-8 -mr-2 -mt-1.5 rounded-md text-[rgb(var(--text-tertiary))] hover:text-navy-900 hover:bg-navy-50 cursor-pointer">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>

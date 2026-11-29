@@ -1,7 +1,8 @@
 import { cn } from '@/lib/utils';
 
 export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div role="status" aria-label="Loading" className={cn('animate-pulse rounded-md bg-navy-100/70', className)} {...props} />;
+  // Decorative: the page shows one "Loading…" status for screen readers (PageLoading), not one per bar.
+  return <div aria-hidden="true" className={cn('animate-pulse rounded-md bg-navy-100/70', className)} {...props} />;
 }
 
 export function SkeletonText({ lines = 3, className }: { lines?: number; className?: string }) {

@@ -31,7 +31,7 @@ export default async function MarketingPage() {
       <div className="shell py-8 lg:py-10 space-y-6">
         <PageHeader
           eyebrow="Marketing"
-          title="Download branded flyers"
+          title="Marketing flyers"
           description="Every Suggested itinerary is also a one-page PDF flyer in your brand colours, with your logo. Download and share via WhatsApp, email, or print for shop windows."
           actions={
             <ButtonLink href="/suggested" variant="ghost" className="gap-1.5 px-0 sm:px-4 hover:bg-transparent sm:hover:bg-navy-50"><Eye className="w-4 h-4" />Customer-facing templates</ButtonLink>

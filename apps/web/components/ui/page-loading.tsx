@@ -61,6 +61,7 @@ function CardGrid({ n = 6 }: { n?: number }) {
 export function PageLoading({ variant = 'list' }: { variant?: 'list' | 'search' | 'dashboard' }) {
   return (
     <div className="shell py-10 space-y-6" aria-busy="true">
+      <span role="status" className="sr-only">Loading…</span>
       <Header />
       {variant === 'dashboard' && <><StatsRow /><div className="grid gap-6 lg:grid-cols-2"><TableBlock rows={4} /><TableBlock rows={4} /></div></>}
       {variant === 'list' && <><StatsRow /><TableBlock /></>}

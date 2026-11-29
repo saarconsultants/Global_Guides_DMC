@@ -74,8 +74,8 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
                   <p className="label">Option {i + 1}{h.totalPaise === cheapest && hotels.some((x) => x.totalPaise !== cheapest) ? ' · lowest price' : ''}</p>
                   <h2 className="mt-1 text-[17px] font-bold text-ink leading-snug">{h.name}</h2>
                   {h.stars > 0 && (
-                    <p className="mt-1 inline-flex items-center gap-0.5 text-amber-500" role="img" aria-label={`${h.stars} star hotel`}>
-                      {Array.from({ length: h.stars }).map((_, k) => <Star key={k} className="w-3.5 h-3.5 fill-amber-500" />)}
+                    <p className="mt-1 inline-flex items-center gap-0.5 text-amber-700" role="img" aria-label={`${h.stars} star hotel`}>
+                      {Array.from({ length: h.stars }).map((_, k) => <Star key={k} className="w-3.5 h-3.5 fill-amber-700" />)}
                     </p>
                   )}
                   {h.address && <p className="mt-1 text-[13px] text-[rgb(var(--text-secondary))]">{h.address}</p>}
