@@ -14,7 +14,7 @@ import { AddTransferModal } from './add-transfer-modal';
 import { AddRentalModal } from './add-rental-modal';
 import type { Transfer } from '@/lib/itinerary/types';
 import { formatWeekdayDate } from '@/lib/utils';
-import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeTransfer, pickupBeforeFlight } from '@/lib/itinerary/display';
+import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeTransfer, pickupBeforeFlight, vehicleLabel } from '@/lib/itinerary/display';
 
 interface Props {
   day: Day;
@@ -336,8 +336,4 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.n
       )}
     </>
   );
-}
-
-function vehicleLabel(v: string) {
-  return v === 'PRIVATE_PREMIUM' ? 'Private Premium' : v === 'PRIVATE' ? 'Private' : 'Shared';
 }

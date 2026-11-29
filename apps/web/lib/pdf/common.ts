@@ -2,29 +2,11 @@
 // Self-check: ../../node_modules/.bin/tsx lib/pdf/common.check.ts
 
 import { findCity } from '@/lib/cities';
-import { isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer } from '@/lib/itinerary/display';
+import { isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer, vehicleLabel as displayVehicleLabel } from '@/lib/itinerary/display';
 import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
 
-export const INK = '#10182B';
-
-const HEX = /^#([0-9a-fA-F]{6})$/;
-
-/** WCAG relative luminance of a #rrggbb colour (0 black … 1 white); null for anything else. */
-export function luminance(hex: string): number | null {
-  const m = HEX.exec(hex);
-  if (!m) return null;
-  const n = parseInt(m[1]!, 16);
-  const lin = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
-  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
-}
-
-/** Readable text colour (white or ink) on a brand-colour background. */
-export function onColor(hex: string): string {
-  const l = luminance(hex);
-  if (l === null) return INK;
-  // White wins when it contrasts better than ink does.
-  return (1.05 / (l + 0.05)) >= ((l + 0.05) / (luminance(INK)! + 0.05)) ? '#FFFFFF' : INK;
-}
+export { INK, luminance, onColor } from '@/lib/color';
+import { INK, luminance } from '@/lib/color';
 
 /** The brand colour when it is dark enough to read as text on white (about 4.5:1), else ink. */
 export function inkFor(hex: string): string {
@@ -69,9 +51,9 @@ export function coverFirstName(name?: string | null): string {
   return /^[\p{Script=Latin}\p{M}'-]{2,}$/u.test(first) ? first : '';
 }
 
-const VEHICLE: Record<string, string> = { PRIVATE_PREMIUM: 'Private premium car', PRIVATE: 'Private car', SHARED: 'Shared shuttle' };
 const KIND: Record<string, string> = { arrival: 'Airport pickup', departure: 'Airport drop', 'inter-city': 'City to city', rental: 'Car with driver' };
-export const vehicleLabel = (v?: string) => (v ? VEHICLE[v] ?? sentence(v) : '');
+// Same customer wording as the share page and the builder.
+export const vehicleLabel = (v?: string) => displayVehicleLabel(v) || (v ? sentence(v) : '');
 export const transferKindLabel = (k?: string) => (k ? KIND[k] ?? sentence(k) : '');
 export const cabinLabel = (c?: string) => (c ? sentence(c) : '');
 function sentence(s: string) {
@@ -100,11 +82,6 @@ export function gstSplit(gstPaise: number, sellerState?: string | null, buyerSta
   if (!same) return { cgst: 0, sgst: 0, igst: gstPaise };
   const cgst = Math.floor(gstPaise / 2);
   return { cgst, sgst: gstPaise - cgst, igst: 0 };
-}
-
-/** Quote expiry: the stored validUntil, else createdAt + the agency's validity days (legacy rows). */
-export function quoteValidUntil(p: { validUntil?: Date | null; createdAt: Date }, validityDays: number): Date {
-  return p.validUntil ?? new Date(p.createdAt.getTime() + Math.max(1, validityDays || 7) * 864e5);
 }
 
 /** Flyer "From" price: the template's per-person starting price plus the agency markup

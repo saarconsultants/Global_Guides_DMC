@@ -16,12 +16,13 @@ import type { SupplierItem } from '@/lib/bookings/confirm';
 import type { SupplierUnifyBooking } from '@/lib/bookings/unifystays';
 import { changeSupplierItems, announceCancellation, refundBase, feeChanged, type ChangeResult } from '@/lib/bookings/settle';
 import { notifyPlatform } from '@/lib/email/notify';
+import { hideSupplierNames } from '@/lib/labels';
 
 /** Adapter errors are plain sentences; anything else (database, bug) gets a fixed one. */
 function failure(e: any) {
   console.error('[cancel-hotel]', errSummary(e));
   const plain = e?.name === 'UnifyError' || e?.name === 'HotelbedsHttpError' || e?.name === 'HotelbedsBookingError';
-  return NextResponse.json({ ok: false, error: plain ? e.message : 'Cancellation failed. Try again, or contact support.' }, { status: 502 });
+  return NextResponse.json({ ok: false, error: plain ? hideSupplierNames(e.message) : 'Cancellation failed. Try again, or contact support.' }, { status: 502 });
 }
 
 export const runtime = 'nodejs';

@@ -48,7 +48,7 @@ flightsEnabled(): boolean                 // FLIGHTS_ENABLED or NEXT_PUBLIC_FLIG
 supplierIsTest(s: 'HOTELBEDS'|'UNIFYSTAYS'|'LEAMIGO'|'TRIPJACK'): boolean   // from the adapter base URL host
 supplierBookingMode(s): 'LIVE' | 'TEST' | 'BLOCKED'
 testBookingsAllowed(): boolean            // dev always; production only with BOOKINGS_ALLOW_TEST_SUPPLIERS=1
-TEST_BOOKING_LABEL                        // "TEST BOOKING - not a real reservation"
+TEST_BOOKING_LABEL                        // "TEST BOOKING - not a real reservation" (lives in @/lib/labels, client-safe)
 platformAlertEmail(): string              // PLATFORM_ALERT_EMAIL or travel@globalguidesdmc.com
 fxBufferPct(): number                     // FX_BUFFER_PCT, default 0, clamped 0..20
 razorpayEnabled(): boolean                // same keys check as wallet top-up
@@ -160,3 +160,18 @@ WALLET_BANK_NAME, WALLET_ACCOUNT_NAME, WALLET_ACCOUNT_NUMBER, WALLET_IFSC, HEALT
 - `computeTax({gstPct, gstBasis, tcsPct}, {sellPaise, netPaise, overseas}) -> {gstPaise, gstBasePaise, tcsPaise, totalPaise}`.
   Pass the Agency row's fields. TCS only when `overseas` (any destination outside India). 0% = line off.
 - `taxIsOn(settings)`; `DEFAULT_TAX_NOTE` (wording to show when rates are not set; never invent a rate).
+
+## Shared display helpers (one copy each; import, never re-implement)
+
+```ts
+// @/lib/labels (client-safe)
+TEST_BOOKING_LABEL; statusLabel(); leadSourceLabel(); regionLabel()
+hideSupplierNames(msg)        // every supplier error text an agent sees: "Leamigo timed out" → "The supplier timed out"
+// @/lib/itinerary/display (client-safe)
+INDICATIVE_LABEL; isIndicativeHotel/Transfer/Activity()   // builder, customer page and PDFs label sample prices alike
+vehicleLabel(); freeUntil(); stayFreeUntil(); perHead(); customerDayText()
+// @/lib/color (client-safe): luminance(), contrastRatio(), onColor(), isLightColor(), INK
+// @/lib/db/proposals: proposalValidUntil(p, days) is the one quote-expiry rule (pages, PDF, emails)
+// @/lib/cron: cronAuthorised(req) first thing in every /api/cron/* route (proxy lets them through unsigned)
+```
+

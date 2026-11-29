@@ -4,6 +4,8 @@ import { proposalMoney } from '@/lib/db/share';
 import { db } from '@/lib/db/client';
 import { checkPermission, proposalScope } from '@/lib/auth/permissions';
 import { sendNotification } from '@/lib/email/notify';
+import { emailIsLive } from '@/lib/email/resend';
+import { renderProposalPdf } from '@/lib/pdf/documents';
 import { hit } from '@/lib/rate-limit';
 import { appUrl } from '@/lib/flags';
 import type { Itinerary } from '@/lib/itinerary/types';
@@ -53,38 +55,46 @@ export async function markProposalSentAction(proposalId: string): Promise<{ ok: 
   }
 }
 
-/** "Email to customer": sends the proposal link from the agency (reply-to the agency) and marks it Sent. */
-export async function emailProposalToCustomerAction(proposalId: string): Promise<{ ok: true; to: string } | { ok: false; error: string }> {
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** "Email to customer" (proposals list and the builder's save dialog): sends the proposal link, with the
+ *  PDF attached when it renders in time, from the agency (reply-to the agency), marks it Sent and notes it
+ *  on the lead. `to` defaults to the lead's email. */
+export async function emailProposalToCustomerAction(proposalId: string, toArg?: string): Promise<{ ok: true; to: string } | { ok: false; error: string }> {
   const perm = await checkPermission('trip.build');
   if (!perm.ok) return { ok: false, error: perm.error };
   const actor = perm.actor;
-  const p = await db.proposal.findFirst({
-    where: { id: proposalId, agencyId: actor.agencyId, ...proposalScope(actor) },
-    select: {
-      id: true, code: true, name: true, status: true, shareToken: true, pricePaise: true, currency: true, fxRate: true, validUntil: true, createdAt: true,
-      lead: { select: { customerName: true, customerEmail: true } },
-      agency: { select: { id: true, name: true, logoUrl: true, primaryColor: true, supportEmail: true, email: true, supportPhone: true, quoteValidityDays: true, status: true, currency: true } },
-    },
-  });
+  if (!emailIsLive()) return { ok: false, error: 'Email sending is not set up yet. Copy the link or use WhatsApp instead.' };
+  const p = await db.proposal.findFirst({ where: { id: String(proposalId), agencyId: actor.agencyId, ...proposalScope(actor) }, include: { lead: true, agency: true } });
   if (!p) return { ok: false, error: 'Proposal not found.' };
   if (p.status === 'SUPERSEDED') return { ok: false, error: 'This version was replaced. Email the latest version instead.' };
   if (p.status === 'DECLINED') return { ok: false, error: 'The customer declined this proposal. Use Copy to send them a new one.' };
-  const to = p.lead?.customerEmail?.trim();
+  const to = (toArg ?? p.lead?.customerEmail ?? '').trim();
   if (!to) return { ok: false, error: 'Add the customer’s email on the lead first.' };
-  if (!(await hit(`email:agency:${actor.agencyId}`, 100, 3600)).ok) return { ok: false, error: 'Too many emails sent in the last hour. Try again later.' };
+  if (!EMAIL_RE.test(to) || to.length > 200) return { ok: false, error: 'Enter a valid email address for the customer.' };
+  // The platform's sending domain must not become a way to mail anyone at volume.
+  if (!(await hit(`proposal-email:user:${actor.userId}`, 30, 3600)).ok || !(await hit(`email:agency:${actor.agencyId}`, 100, 3600)).ok) {
+    return { ok: false, error: 'Too many emails sent in the last hour. Try again later, or copy the link.' };
+  }
   const { fmt } = await proposalMoney(p);
   const customerName = p.lead?.customerName && p.lead.customerName !== 'Unknown customer' ? p.lead.customerName : 'traveller';
   const validUntil = proposalValidUntil(p, p.agency.quoteValidityDays);
+  // The PDF is a bonus: if it can't be built (fonts or photos slow), the link alone still goes out.
+  const pdf = await Promise.race([renderProposalPdf(p, p.agency, appUrl()), new Promise<null>((res) => setTimeout(() => res(null), 12_000))])
+    .catch((e) => { console.warn('[emailProposal] PDF skipped:', errSummary(e)); return null; });
   const r = await sendNotification({
     template: 'proposal_to_customer',
     to,
     agency: p.agency,
     replyTo: p.agency.supportEmail ?? p.agency.email ?? actor.email,
     data: { customerName, agencyName: p.agency.name, tripName: p.name, totalText: fmt(p.pricePaise), validUntil: validUntil > new Date() ? validUntil : null, href: `${appUrl()}/p/${p.shareToken}` },
+    ...(pdf ? { attachments: [{ filename: pdf.filename, content: pdf.buffer.toString('base64') }] } : {}),
   });
   if (r.status === 'SKIPPED') return { ok: false, error: 'Email sending is not set up yet. Copy the link or use WhatsApp instead.' };
   if (r.status === 'FAILED') return { ok: false, error: 'The email could not be sent. Check the address and try again.' };
   await markProposalSent(p.id);
+  if (p.leadId) await db.leadNote.create({ data: { leadId: p.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Emailed ${p.code} to ${to}` } });
   revalidatePath('/proposals');
+  if (p.leadId) revalidatePath(`/leads/${p.leadId}`);
   return { ok: true, to };
 }

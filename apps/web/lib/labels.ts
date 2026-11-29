@@ -2,6 +2,9 @@
 // (leads, proposals, bookings, supplier items, agencies). The stored value
 // never changes; only what agents see does.
 
+/** Banner on every test-supplier booking (screens, voucher, alerts). Client-safe, re-exported by lib/flags. */
+export const TEST_BOOKING_LABEL = 'TEST BOOKING - not a real reservation';
+
 /** Lead stages, in pipeline order. The stored value; show it with statusLabel(). */
 export const LEAD_STATUSES = ['NEW', 'QUOTED', 'FOLLOWUP', 'ACCEPTED', 'BOOKED', 'LOST'] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
@@ -88,4 +91,13 @@ const REGION_LABELS: Record<string, string> = {
 /** "SE_ASIA" → "South-East Asia" (template regions). */
 export function regionLabel(region: string | null | undefined): string {
   return region ? REGION_LABELS[region.toUpperCase()] ?? statusLabel(region) : '';
+}
+
+const SUPPLIER_NAMES = /\b(?:Hotelbeds(?: \(HBX Group\))?|HBX(?: Group)?|Unify ?stays|Leamigo|Tripjack|RezLive)(?![a-z])/gi;
+
+/** Supplier error text is shown to agents, but supplier names never are (DECISIONS): "Leamigo did not
+ *  respond in time." → "The supplier did not respond in time." Use on every supplier message an agent sees. */
+export function hideSupplierNames(message: string): string {
+  const s = message.replace(SUPPLIER_NAMES, 'the supplier');
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }

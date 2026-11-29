@@ -16,6 +16,7 @@ import { productOf } from '@/lib/bookings/leamigo';
 import type { SupplierItem } from '@/lib/bookings/confirm';
 import { changeSupplierItems, announceCancellation, refundBase, feeChanged } from '@/lib/bookings/settle';
 import { notifyPlatform } from '@/lib/email/notify';
+import { hideSupplierNames } from '@/lib/labels';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -88,6 +89,6 @@ export async function POST(req: Request) {
   } catch (e: any) {
     console.error('[cancel-transfer]', errSummary(e));
     // Adapter errors are already plain sentences; anything else (database, bug) gets a fixed one.
-    return NextResponse.json({ ok: false, error: e?.name === 'LeamigoError' ? e.message : 'Cancellation failed. Try again, or contact support.' }, { status: 502 });
+    return NextResponse.json({ ok: false, error: e?.name === 'LeamigoError' ? hideSupplierNames(e.message) : 'Cancellation failed. Try again, or contact support.' }, { status: 502 });
   }
 }

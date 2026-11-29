@@ -49,3 +49,6 @@ coverage/
 
 # Design review screenshots (local only)
 apps/web/.impeccable/review/
+
+# Written by `next dev` on every start; not part of the project
+apps/web/AGENTS.md

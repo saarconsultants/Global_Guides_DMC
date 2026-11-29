@@ -28,6 +28,8 @@ const BOOKABLE = ['SENT', 'VIEWED', 'ACCEPTED'];
 const OPEN = ['DRAFT', 'SENT', 'VIEWED'];
 
 export const dynamic = 'force-dynamic';
+// "Email to customer" renders the proposal PDF inside its server action.
+export const maxDuration = 30;
 
 const statusVariant: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = {
   DRAFT: 'neutral', SENT: 'info', VIEWED: 'info', ACCEPTED: 'success', BOOKED: 'success', DECLINED: 'danger', SUPERSEDED: 'neutral',

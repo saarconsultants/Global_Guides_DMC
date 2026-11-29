@@ -23,6 +23,7 @@ export interface NavPerms {
   topup: boolean;      // recharge the wallet
   settings: boolean;   // agency settings pages (owner only; others get Team and My account)
   team: boolean;       // manage the team
+  sales: boolean;      // whole-team performance (Monthly sales)
 }
 
 /** Wallet stub, support menu and account menu for the top bar (white ground). */
@@ -147,7 +148,7 @@ export function NavAccount({ actor, walletLabel, perms, compact }: { actor: Acto
             {perms.settings && <Link href="/settings" onClick={() => setProfileOpen(false)} className={item}><Settings className="w-4 h-4 text-navy-500" /> Agency settings</Link>}
             {perms.team && <Link href="/settings/team" onClick={() => setProfileOpen(false)} className={item}><Users className="w-4 h-4 text-navy-500" /> Team</Link>}
             {perms.wallet && <Link href="/statement" onClick={() => setProfileOpen(false)} className={item}><Wallet className="w-4 h-4 text-navy-500" /> Wallet &amp; statement</Link>}
-            {actor.role !== 'COUNSELLOR' && <Link href="/team/sales" onClick={() => setProfileOpen(false)} className={item}><TrendingUp className="w-4 h-4 text-navy-500" /> Monthly sales</Link>}
+            {perms.sales && <Link href="/team/sales" onClick={() => setProfileOpen(false)} className={item}><TrendingUp className="w-4 h-4 text-navy-500" /> Monthly sales</Link>}
             <Link href="/settings/account" onClick={() => setProfileOpen(false)} className={item}><KeyRound className="w-4 h-4 text-navy-500" /> My account</Link>
             {actor.role === 'SUPER_ADMIN' && (
               <Link href="/admin" onClick={() => setProfileOpen(false)} className={item}><ShieldCheck className="w-4 h-4 text-crimson-700" /> Platform admin</Link>

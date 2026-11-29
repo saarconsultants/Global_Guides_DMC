@@ -64,9 +64,9 @@ delete process.env.RESEND_API_KEY;   // the response checks notify staff: never 
   assert.equal(stayFreeUntil({ ...h, roomOptions: [] }), null);
 
   // ── Brand text colour ──
-  assert.equal(textOn('#0369A1'), '#ffffff');
-  assert.equal(textOn('#FFE066'), '#081428');
-  assert.equal(textOn('nonsense'), '#ffffff');
+  assert.equal(textOn('#0369A1'), '#FFFFFF');
+  assert.equal(textOn('#FFE066'), '#10182B');
+  assert.equal(textOn('nonsense'), '#FFFFFF');
   assert.ok(Math.abs(contrastRatio('#FFFFFF', '#000000') - 21) < 0.01);
   assert.equal(readableBrand('#0369A1', '#000000'), '#0369A1');            // already readable: unchanged
   assert.equal(readableBrand('#FFE066', '#000000'), '#FFE066');            // light: ink text reads fine

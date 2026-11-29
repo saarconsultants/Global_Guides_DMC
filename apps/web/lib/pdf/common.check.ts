@@ -1,7 +1,7 @@
 // Self-check for the pure PDF helpers and the tax-invoice numbers (no DB, no network).
 // Run: cd apps/web && ../../node_modules/.bin/tsx lib/pdf/common.check.ts
 import assert from 'node:assert/strict';
-import { coverFirstName, flyerPricePaise, gstSplit, inkFor, invoiceNumber, isOverseasTrip, onColor, pdfFileName, pdfText, printableName, quoteValidUntil, indicative, INK } from './common';
+import { coverFirstName, flyerPricePaise, gstSplit, inkFor, invoiceNumber, isOverseasTrip, onColor, pdfFileName, pdfText, printableName, indicative, INK } from './common';
 import { pdfLogoUrl } from './logo';
 import { isSafeImageUrl as isPublicHttpUrl } from '@/lib/safe-url';
 import { buildInvoiceSnapshot, invoiceAmounts, invoiceAvailable } from './invoice-data';
@@ -55,11 +55,6 @@ assert.equal(pdfLogoUrl('/brand/ggdmc-logo.svg', 'https://app.x'), 'https://app.
 assert.equal(pdfLogoUrl('https://x.com/logo.svg', 'https://app.x'), null);
 assert.equal(pdfLogoUrl('http://169.254.169.254/logo.png', 'https://app.x'), null);
 assert.equal(pdfLogoUrl('https://cdn.x.com/logo.png', 'https://app.x'), 'https://cdn.x.com/logo.png');
-
-// Quote validity
-const created = new Date('2026-09-02T10:00:00Z');
-assert.equal(quoteValidUntil({ createdAt: created }, 7).toISOString(), '2026-09-09T10:00:00.000Z');
-assert.equal(quoteValidUntil({ createdAt: created, validUntil: new Date('2026-09-30T00:00:00Z') }, 7).toISOString(), '2026-09-30T00:00:00.000Z');
 
 // Flyer price: starting price plus markup (default, or a matching destination rule)
 assert.equal(flyerPricePaise(100000n, { markupPct: 15 }, ['PAR']), 115000);

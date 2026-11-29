@@ -68,6 +68,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         topup: can(actor?.role, 'wallet.topup'),
         settings: can(actor?.role, 'settings.branding'),
         team: can(actor?.role, 'team.manage'),
+        sales: can(actor?.role, 'performance.viewAll'),
       }}
       flightsOn={flightsEnabled()}
       notif={notif}

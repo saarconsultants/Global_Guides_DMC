@@ -7,13 +7,12 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import type { Day } from '@/lib/itinerary/types';
 import type { Agency, Booking, Invoice, ItineraryTemplate, Lead, Proposal } from '@prisma/client';
 import { db } from '@/lib/db/client';
-import { proposalToItinerary } from '@/lib/db/proposals';
+import { proposalToItinerary, proposalValidUntil } from '@/lib/db/proposals';
 import { proposalMoney } from '@/lib/db/share';
 import { proposalScope, LOOK_ONLY } from '@/lib/auth/permissions';
 import type { ActorContext } from '@/lib/auth/ctx';
 import { claimOnce } from '@/lib/db/idempotency';
 import { getDisplayRate } from '@/lib/fx-display';
-import { TEST_BOOKING_LABEL } from '@/lib/flags';
 import { promoSrc, regionSrc } from '@/lib/promos';
 import { leamigoBookingLive } from '@gg/leamigo';
 import { productOf } from '@/lib/bookings/leamigo';
@@ -26,7 +25,7 @@ import { isSafeImageUrl } from '@/lib/safe-url';
 import { resolvePdfLogo } from './logo';
 import { embedItineraryImages, toDataUrl } from './embed-images';
 import { registerPdfDisplayFont } from './fonts';
-import { flyerPricePaise, invoiceNumber, pdfFileName, printableName, quoteValidUntil } from './common';
+import { flyerPricePaise, invoiceNumber, pdfFileName, printableName } from './common';
 
 export class PdfError extends Error {
   constructor(message: string, public status: number) { super(message); this.name = 'PdfError'; }
@@ -80,7 +79,7 @@ export async function renderProposalPdf(p: ProposalRow, agency: Agency, origin: 
     currency, rate, rateLocked: !!p.fxRate,
     shareUrl: `${origin}/p/${p.shareToken}`,
     quotedAt: p.createdAt.toISOString(),
-    validUntil: quoteValidUntil(p, agency.quoteValidityDays).toISOString(),
+    validUntil: proposalValidUntil(p, agency.quoteValidityDays).toISOString(),
     tax: { gstPaise: Number(p.gstPaise), tcsPaise: Number(p.tcsPaise), gstPct: taxUsed.gstPct, tcsPct: taxUsed.tcsPct, breakdown: agency.showTaxBreakdown },
     itinerary: withImages,
   };
@@ -139,7 +138,6 @@ export async function renderVoucherPdf(booking: Booking & { proposal: ProposalRo
     bookedAt: booking.bookedAt.toISOString(),
     status: booking.status,
     isTest: booking.isTest,
-    testLabel: TEST_BOOKING_LABEL,
     customerName: booking.proposal.lead?.customerName ?? null,
     pnrs: booking.pnrs,
     guests: parse(booking.guestsJson),

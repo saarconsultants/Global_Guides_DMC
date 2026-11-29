@@ -23,6 +23,7 @@ import { findCityCodeByName } from '@/lib/cities';
 import { cityInfo } from '@/lib/itinerary/mock-inventory';
 import { CurrencyProvider, useCurrency, useMoney } from '@/components/providers/currency-provider';
 import { saveProposalAction } from '@/app/actions/save-proposal';
+import { leadContactAction } from '@/app/actions/leads';
 import { loadItineraryByIdAction } from '@/app/actions/load-itinerary';
 import { duplicateProposalAction } from '@/app/actions/duplicate-proposal';
 import { toast } from '@/components/ui/toast';
@@ -118,6 +119,15 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   }, [itinerary?.flights, settings.flightsOn, id, setFlight]);
 
   const saved = itinerary?.proposal;
+  // A new trip started from a lead: fetch the lead's contact once, to fill the save dialog.
+  const leadId = !saved ? itinerary?.intake.leadId : undefined;
+  const [leadContact, setLeadContact] = useState<{ name: string; email: string; phone: string } | null>(null);
+  useEffect(() => {
+    if (!leadId) return;
+    let live = true;
+    leadContactAction(leadId).then((c) => { if (live) setLeadContact(c); }).catch(() => { /* the agent types the details */ });
+    return () => { live = false; };
+  }, [leadId]);
   const locked = saved?.status === 'BOOKED' || saved?.status === 'SUPERSEDED' || saved?.status === 'DECLINED';
   const lockedNote = !locked ? undefined : saved!.status === 'BOOKED'
     ? 'This trip is booked, so it can’t be changed. Copy it to quote a new trip from it.'
@@ -467,6 +477,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
         canViewCost={settings.canViewCost}
         sampleCount={sampleCount}
         editing={saved}
+        prefill={leadContact}
         onSave={async ({ customer, markupPct }) => {
           // Untouched markup: a saved proposal keeps its own %, a new one follows the agency's rules.
           const pct = markupPct ?? (settings.canViewCost && saved ? saved.markupPct : undefined);

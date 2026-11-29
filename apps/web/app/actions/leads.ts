@@ -10,6 +10,7 @@ import { calendarDate, leadSource, parseLeadFields } from '@/lib/leads/form';
 import { emitNotification, later } from '@/lib/db/notifications';
 import { notifyStaff } from '@/lib/email/notify';
 import { formatTripDate } from '@/lib/format';
+import { requireAgency } from '@/lib/auth/ctx';
 
 type Result = { ok: true } | { ok: false; error: string };
 type Actor = Extract<Awaited<ReturnType<typeof checkPermission>>, { ok: true }>['actor'];
@@ -205,4 +206,15 @@ export async function deleteLeadAction(leadId: string): Promise<Result> {
   ]);
   for (const path of ['/leads', '/proposals', '/dashboard', '/reports']) revalidatePath(path);
   return { ok: true };
+}
+
+/** Read-only: the lead's contact details, to prefill the builder's save dialog for a trip started from a lead. */
+export async function leadContactAction(leadId: string): Promise<{ name: string; email: string; phone: string } | null> {
+  const actor = await requireAgency();
+  const lead = await db.lead.findFirst({
+    where: { id: String(leadId), agencyId: actor.agencyId, ...leadScope(actor) },
+    select: { customerName: true, customerEmail: true, customerPhone: true },
+  });
+  if (!lead) return null;
+  return { name: lead.customerName === 'Unknown customer' ? '' : lead.customerName, email: lead.customerEmail ?? '', phone: lead.customerPhone ?? '' };
 }

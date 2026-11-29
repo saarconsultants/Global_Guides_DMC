@@ -15,6 +15,7 @@ import { emitNotification } from '@/lib/db/notifications';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { isCustomerVisit, NotAvailable, textOn, readableBrand } from '../../public-page';
 import type { SharedHotel } from '@/lib/hotels/share';
+import { INDICATIVE_LABEL } from '@/lib/itinerary/display';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,7 +128,7 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
                   <div className="mt-auto pt-4">
                     <p className="money text-[22px] text-ink leading-none">{fmt(h.totalPaise)}</p>
                     <p className="text-[12px] text-[rgb(var(--text-secondary))] mt-1 tnum">for {nights} night{nights !== 1 ? 's' : ''} · {fmt(h.perNightPaise)} per night</p>
-                    {h.sample && <p className="mt-1.5"><span className="inline-block rounded-sm bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-px text-[10.5px] font-bold uppercase tracking-[0.04em]">Indicative price</span></p>}
+                    {h.sample && <p className="mt-1.5"><span className="inline-block rounded-sm bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-px text-[10.5px] font-bold uppercase tracking-[0.04em]">{INDICATIVE_LABEL}</span></p>}
                     {href && !expired && (
                       <a href={href} target="_blank" rel="noreferrer" className="mt-3 inline-flex w-full items-center justify-center min-h-11 rounded-md px-4 text-sm font-bold" style={{ background: primary, color: onPrimary }}>I prefer this one</a>
                     )}

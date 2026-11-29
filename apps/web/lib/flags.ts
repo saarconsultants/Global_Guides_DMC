@@ -48,7 +48,7 @@ export function testBookingsAllowed(): boolean {
   return process.env.NODE_ENV !== 'production' || process.env.BOOKINGS_ALLOW_TEST_SUPPLIERS === '1';
 }
 
-export const TEST_BOOKING_LABEL = 'TEST BOOKING - not a real reservation';
+export { TEST_BOOKING_LABEL } from '@/lib/labels';
 
 /** Inbox for group-quote requests, booking failures, new sign-ups and error alerts. */
 export function platformAlertEmail(): string {

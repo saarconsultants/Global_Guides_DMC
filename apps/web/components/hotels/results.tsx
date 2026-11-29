@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Pass, PassMain, PassStub, Perforation } from '@/components/ui/pass';
 import { useSearchMoney, PriceViewToggle } from '@/components/search/price-view';
 import type { Hotel } from '@/lib/itinerary/types';
+import { freeUntil } from '@/lib/itinerary/display';
 import { Star, Search, Hotel as HotelIcon } from 'lucide-react';
 import Link from 'next/link';
 import { SelectHotelButton } from './select-hotel-button';
@@ -63,15 +64,6 @@ function InkPlate({ stars, cityCode }: { stars: number; cityCode: string }) {
       <span className="font-mono text-[15px] font-bold tracking-[0.06em] tnum">{cityCode}</span>
     </div>
   );
-}
-
-/** "08 Nov, 23:59" — first date a cancellation fee applies (hotel local time, as supplied). */
-function freeUntil(policies?: Array<{ from: string }>): string | null {
-  const first = [...(policies ?? [])].sort((a, b) => a.from.localeCompare(b.from))[0];
-  const m = first?.from.match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  if (!m) return null;
-  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[1]! - 1];
-  return `${m[2]} ${mon}, ${m[3]}:${m[4]}`;
 }
 
 export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none', initialFilters, capped }: Props) {

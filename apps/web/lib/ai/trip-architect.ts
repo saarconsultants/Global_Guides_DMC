@@ -16,6 +16,7 @@
 // from the typed city order with default hotels and the cheapest live flights.
 
 import { suggestItinerary, requestedCityCodes, type SuggestedCity } from './suggest-itinerary';
+import { addDaysIso } from '@/lib/utils';
 import { findCity } from '@/lib/cities';
 import { chat } from './openrouter';
 import { splitRooms, sortHotelsForTier, rankActivitiesByNotes } from './plan-helpers';
@@ -81,10 +82,6 @@ function inferSlot(a: Activity): Slot | null {
 
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
   Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), Math.max(0, ms)))]);
-
-function addDaysIso(iso: string, n: number): string {
-  const d = new Date(iso); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10);
-}
 
 /** "Paris", "Paris and Zurich", "Paris, Zurich and Rome". */
 const listNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');

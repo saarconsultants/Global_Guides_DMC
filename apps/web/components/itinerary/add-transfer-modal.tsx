@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useMoney } from '@/components/providers/currency-provider';
 import { sampleTransferOptions } from '@/lib/itinerary/mock-inventory';
 import type { Transfer, TransferVehicle } from '@/lib/itinerary/types';
+import { vehicleLabel } from '@/lib/itinerary/display';
 import { Car } from 'lucide-react';
 import { TransferSupplierDetails, TransferSupplierPhoto } from './transfer-supplier-info';
 import { formatTripDate } from '@/lib/format';
@@ -181,8 +182,4 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
       )}
     </Dialog>
   );
-}
-
-function vehicleLabel(v: string) {
-  return v === 'PRIVATE_PREMIUM' ? 'Private Premium' : v === 'PRIVATE' ? 'Private' : 'Shared shuttle';
 }

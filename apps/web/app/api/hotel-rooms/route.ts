@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server';
 import { getActor } from '@/lib/auth/ctx';
 import { unifyIsLive, unifyRoomOptions, UNIFY_PREFIX } from '@/lib/hotels/unifystays';
+import { hideSupplierNames } from '@/lib/labels';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,6 +25,6 @@ export async function POST(req: Request) {
     const res = await unifyRoomOptions(hotelId, { checkIn: b.checkIn, checkOut: b.checkOut, rooms, nationality: b.nationality });
     return NextResponse.json({ ok: true, ...res });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message ?? 'Rooms could not load.' }, { status: 502 });
+    return NextResponse.json({ ok: false, error: hideSupplierNames(e?.message ?? 'Rooms could not load.') }, { status: 502 });
   }
 }

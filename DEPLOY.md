@@ -90,7 +90,7 @@ Retention, keep fewer old deployments.
 
 `vercel.json` runs two jobs every day: at **08:00 India time** (02:30 UTC)
 `/api/cron/daily-digest` emails each agent their follow-ups due today, and at **09:00 India time** (03:30 UTC)
-`/api/public/cron/bookings` settles pending Unify Stays hotel bookings nobody has checked (Hotelbeds and
+`/api/cron/bookings` settles pending Unify Stays hotel bookings nobody has checked (Hotelbeds and
 Leamigo items that never got an answer are settled by staff in Admin › Bookings).
 Vercel sends `Authorization: Bearer <CRON_SECRET>`; without `CRON_SECRET` set both jobs refuse to run. On the free (Hobby) plan Vercel may run it any time within that hour, and only
 daily schedules are allowed.

@@ -1,8 +1,8 @@
 // Morning follow-up digest (Vercel cron, GET with "Authorization: Bearer <CRON_SECRET>").
 // Each staff member gets one email listing their follow-ups due today or overdue, plus one bell entry.
 // Safe to call twice on the same day: each person is sent at most once per India date.
-import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { cronAuthorised } from '@/lib/cron';
 import { db } from '@/lib/db/client';
 import { claimOnce } from '@/lib/db/idempotency';
 import { emitNotification } from '@/lib/db/notifications';
@@ -17,16 +17,8 @@ export const maxDuration = 60;
 
 const MAX_ITEMS = 50;
 
-function authorised(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;   // no secret configured = the digest is off
-  const got = Buffer.from(req.headers.get('authorization') ?? '');
-  const want = Buffer.from(`Bearer ${secret}`);
-  return got.length === want.length && timingSafeEqual(got, want);
-}
-
 export async function GET(req: Request) {
-  if (!authorised(req)) return NextResponse.json({ ok: false, error: 'Unauthorised' }, { status: 401 });
+  if (!cronAuthorised(req)) return NextResponse.json({ ok: false, error: 'Unauthorised' }, { status: 401 });
 
   const today = todayIST();
   const leads = await db.lead.findMany({

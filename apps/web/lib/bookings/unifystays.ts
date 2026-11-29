@@ -13,6 +13,7 @@ import { BEST_ROOM, UNIFY_PREFIX, boardLabel, roomLabel, unifyRooms } from '@/li
 import type { Itinerary, Room } from '@/lib/itinerary/types';
 import type { HotelQuote, GuestsInput, GuestName, QuotedPolicy } from './hotelbeds';
 import type { LeadContact } from './leamigo';
+import { hideSupplierNames } from '@/lib/labels';
 
 /** Guest fields the booking form can answer. An offer needing anything else (gender, tax id) is skipped. */
 const ANSWERABLE = new Set(['TITLE', 'FIRST_NAME', 'LAST_NAME', 'EMAIL', 'PHONE', 'DATE_OF_BIRTH', 'PASSPORT_NUMBER', 'PASSPORT_EXPIRY', 'PASSPORT_COUNTRY', 'NATIONALITY']);
@@ -216,7 +217,7 @@ export async function bookUnifyStays(args: { hotels: HotelQuote[]; guests: Guest
     } catch (e: any) {
       // Still no answer: the booking may exist. The saved Idempotency-Key lets Check status find it.
       if (e?.code === 'NETWORK') return { ...base, status: 'PENDING', error: 'The supplier did not answer in time. Use Check status in a few minutes; do not book it again.' };
-      return { ...base, status: 'FAILED', error: e?.message ?? 'Booking failed.' };
+      return { ...base, status: 'FAILED', error: hideSupplierNames(e?.message ?? 'Booking failed.') };
     }
   }));
 }

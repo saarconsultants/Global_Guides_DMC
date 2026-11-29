@@ -15,6 +15,7 @@ import {
 } from '@gg/leamigo';
 import type { Itinerary, Transfer, Activity } from '@/lib/itinerary/types';
 import { NO_ANSWER } from './hotelbeds';
+import { hideSupplierNames } from '@/lib/labels';
 
 export type LeamigoProduct = 'transfer' | 'rental' | 'activity';
 type Rules = Array<{ hoursBefore: number; chargePct: number }>;
@@ -258,7 +259,7 @@ export async function bookTransfers(args: { transfers: TransferQuote[]; contact:
       // A lost answer on the booking call may still have booked. (An activity's hold is safe to lose:
       // bookOneActivity handles its own booking step.)
       if (q.product !== 'activity' && answerLost(e)) return { ...base, status: 'PENDING', error: NO_ANSWER };
-      return { ...base, status: 'FAILED', error: e?.message ?? 'Leamigo booking failed.' };
+      return { ...base, status: 'FAILED', error: hideSupplierNames(e?.message ?? 'Booking failed.') };
     }
   }));
 }

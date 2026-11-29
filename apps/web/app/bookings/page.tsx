@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ButtonLink } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-bar';
 import { requireAgency } from '@/lib/auth/ctx';
-import { can } from '@/lib/auth/permissions';
+import { can, proposalScope } from '@/lib/auth/permissions';
 import { TEST_BOOKING_LABEL } from '@/lib/flags';
 import { formatDateIST, formatTripDate } from '@/lib/format';
 import { formatINR } from '@/lib/utils';
@@ -38,13 +38,15 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const showMoney = can(actor.role, 'cost.view');
   const sp = await searchParams;
   const status = STATUSES.includes(String(sp.status)) ? String(sp.status) : undefined;
-  const where = { agencyId: actor.agencyId, ...(status ? { status } : {}) };
+  // Counsellors see bookings of their own proposals only (same scope as Proposals and the voucher).
+  const mine = { agencyId: actor.agencyId, proposal: proposalScope(actor) };
+  const where = { ...mine, ...(status ? { status } : {}) };
 
   // Settle a few pending hotels first so the list is fresh, without waiting long on a slow supplier.
   await Promise.race([refreshPendingUnify({ agencyId: actor.agencyId }, 3), new Promise((r) => setTimeout(r, 4_000))]);
   // Tiles count every booking of the agency, whatever filter or page is showing.
   const [groups, filteredTotal] = await Promise.all([
-    db.booking.groupBy({ by: ['status'], where: { agencyId: actor.agencyId }, _count: { _all: true }, _sum: { paidPaise: true, refundedPaise: true } }),
+    db.booking.groupBy({ by: ['status'], where: mine, _count: { _all: true }, _sum: { paidPaise: true, refundedPaise: true } }),
     db.booking.count({ where }),
   ]);
   const pages = Math.max(1, Math.ceil(filteredTotal / PAGE_SIZE));

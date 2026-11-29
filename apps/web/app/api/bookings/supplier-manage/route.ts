@@ -12,7 +12,9 @@ import { routePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import { leamigoBookingLive, amendTransferBooking, amendRentalBooking, rescheduleActivityBooking } from '@gg/leamigo';
 import { productOf } from '@/lib/bookings/leamigo';
+import { changeSupplierItems } from '@/lib/bookings/settle';
 import type { SupplierItem } from '@/lib/bookings/confirm';
+import { hideSupplierNames } from '@/lib/labels';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,7 +53,7 @@ export async function POST(req: Request) {
       }
       if (product === 'transfer') await amendTransferBooking(entry.reference, change);
       else await amendRentalBooking(entry.reference, change);
-      await syncFromSupplier(booking.id, product, entry.reference);
+      await syncFromSupplier(booking.id, actor.agencyId, product, entry.reference);
       return NextResponse.json({ ok: true });
     }
     if (body?.action === 'reschedule') {
@@ -60,26 +62,28 @@ export async function POST(req: Request) {
       if (!start || !end) return NextResponse.json({ ok: false, error: 'Enter the new start and end.' }, { status: 400 });
       if (Number.isNaN(Date.parse(start)) || !(Date.parse(end) > Date.parse(start))) return NextResponse.json({ ok: false, error: 'The new end must be after the new start.' }, { status: 400 });
       await rescheduleActivityBooking(entry.reference, { startDateTime: start, endDateTime: end, comment: typeof body.comment === 'string' ? body.comment.slice(0, 300) : undefined });
-      await syncFromSupplier(booking.id, product, entry.reference);
+      await syncFromSupplier(booking.id, actor.agencyId, product, entry.reference);
       return NextResponse.json({ ok: true });
     }
     return NextResponse.json({ ok: false, error: 'Unknown action.' }, { status: 400 });
   } catch (e: any) {
     console.error('[supplier-manage]', errSummary(e));
     // Adapter errors are already plain sentences; anything else gets a fixed one.
-    return NextResponse.json({ ok: false, error: e?.name === 'LeamigoError' ? e.message : 'The supplier could not make that change. Try again, or contact support.' }, { status: 502 });
+    return NextResponse.json({ ok: false, error: e?.name === 'LeamigoError' ? hideSupplierNames(e.message) : 'The supplier could not make that change. Try again, or contact support.' }, { status: 502 });
   }
 }
 
 /** After a change, copy the supplier's date and time back onto the booking so the voucher and list match. Best effort. */
-async function syncFromSupplier(bookingId: string, product: ReturnType<typeof productOf>, reference: string) {
+async function syncFromSupplier(bookingId: string, agencyId: string, product: ReturnType<typeof productOf>, reference: string) {
   try {
     const live = await leamigoBookingLive(product, reference);
     if (!live.travelDate && !live.travelTime) return;
-    const fresh = await db.booking.findUnique({ where: { id: bookingId }, select: { supplierJson: true } });
-    const items = JSON.parse(fresh?.supplierJson ?? '[]') as SupplierItem[];
-    const next = items.map((x) => (x.supplier === 'LEAMIGO' && x.reference === reference
-      ? { ...x, pickupDate: live.travelDate?.slice(0, 10) || x.pickupDate, pickupTime: live.travelTime || x.pickupTime } : x));
-    await db.booking.update({ where: { id: bookingId }, data: { supplierJson: JSON.stringify(next) } });
+    // Through the one booking-item writer (compare-and-swap), so a cancel landing meanwhile is never overwritten.
+    await changeSupplierItems(bookingId, agencyId, (items) => {
+      const x = items.find((h) => h.supplier === 'LEAMIGO' && h.reference === reference);
+      if (!x || x.supplier !== 'LEAMIGO') return null;
+      Object.assign(x, { pickupDate: live.travelDate?.slice(0, 10) || x.pickupDate, pickupTime: live.travelTime || x.pickupTime });
+      return {};
+    });
   } catch { /* the change itself succeeded; the voucher also reads live details */ }
 }

@@ -4,7 +4,6 @@ import type { Metadata } from 'next';
 import { customerMeta } from '@/lib/customer-meta';
 import { getProposalByToken, publicItinerary, recordProposalView, latestVersionToken, proposalMoney, responseState } from '@/lib/db/share';
 import { proposalValidUntil } from '@/lib/db/proposals';
-import { sampleItems } from '@/lib/bookings/sample';
 import { itineraryPriceBreakdown } from '@/lib/itinerary/price';
 import { DEFAULT_TAX_NOTE } from '@/lib/tax';
 import { formatDateIST, formatTripDate } from '@/lib/format';
@@ -15,7 +14,7 @@ import { ResponseButtons } from './response-buttons';
 import { ProposalPayment } from '@/components/payments/proposal-payment';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { AcceptButton, StickyAcceptBar } from './accept-cta';
-import { allocate, visaDetail, visaTitle, vehicleLabel, stayFreeUntil, customerDayText, hotelOfDay, perHead } from '@/lib/itinerary/display';
+import { allocate, visaDetail, visaTitle, vehicleLabel, stayFreeUntil, customerDayText, hotelOfDay, perHead, isIndicativeHotel, isIndicativeTransfer, isIndicativeActivity, INDICATIVE_LABEL } from '@/lib/itinerary/display';
 import { isCustomerVisit, NotAvailable, textOn, readableBrand } from '../public-page';
 import type { Day, Transfer } from '@/lib/itinerary/types';
 
@@ -96,12 +95,13 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
     allocate([lines.stays, lines.flights, lines.transfers, lines.activities, lines.visa], sellBeforeTax) as [number, number, number, number, number];
   const staySellEach = allocate(stayNet, staySell);
   const [outboundSell, returnSell] = allocate(flightNet, flightSell) as [number, number];
-  // Sample (indicative) prices: labelled on every line they touch, and never bookable.
-  const samples = sampleItems(it);
-  const isSample = (where: string, what: string) => samples.some((x) => x.cityName === where && x.hotelName === what);
-  const sampleStay = it.destinations.map((d) => !!d.stay && isSample(d.cityName, d.stay.hotel.name));
-  const sampleTransfers = samples.some((x) => x.cityName.startsWith('Day ') && x.hotelName.includes(' → '));
-  const sampleActivities = samples.some((x) => x.cityName.startsWith('Day ') && !x.hotelName.includes(' → '));
+  // Sample (indicative) prices: the same rule as the builder and the PDF (lib/itinerary/display).
+  const sampleStay = it.destinations.map((d) => !!d.stay && isIndicativeHotel(d.stay.hotel));
+  const allTransfers = it.days.flatMap((d) => d.inclusions.flatMap((inc) => (inc.kind === 'transfer' ? [inc.transfer] : [])));
+  const allActivities = it.days.flatMap((d) => [d.morning, d.afternoon, d.evening].filter((a) => !!a));
+  const sampleTransfers = allTransfers.some(isIndicativeTransfer);
+  const sampleActivities = allActivities.some(isIndicativeActivity);
+  const anySample = sampleStay.some(Boolean) || sampleTransfers || sampleActivities;
   let taxRates: { gstPct?: number; tcsPct?: number } = {};
   try { taxRates = p.taxJson ? JSON.parse(p.taxJson) : {}; } catch { /* old row */ }
   const breakdown = [
@@ -235,7 +235,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                           <div key={s} className="rounded-md bg-surface border border-border-subtle p-3">
                             <p className="label">{s}</p>
                             <p className="text-sm font-medium text-ink mt-0.5">{a.leamigo?.startTime && <span className="font-mono mr-1">{a.leamigo.startTime}</span>}{a.name}</p>
-                            {isSample(`Day ${day.dayNo}`, a.name) && <IndicativeTag />}
+                            {isIndicativeActivity(a) && <IndicativeTag />}
                           </div>
                         );
                       })}
@@ -244,7 +244,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                   {day.inclusions.length > 0 && (
                     <ul className="mt-3 space-y-1.5">
                       {day.inclusions.map((inc, i) => (inc.kind === 'transfer' ? (
-                        <li key={i} className="text-sm flex items-start gap-2"><Check className="w-4 h-4 text-success-500 mt-0.5 flex-shrink-0" /><span className="text-[rgb(var(--text-primary))]">{transferLine(inc.transfer)}{isSample(`Day ${day.dayNo}`, `${inc.transfer.fromName} → ${inc.transfer.toName}`) && <> <IndicativeTag /></>}</span></li>
+                        <li key={i} className="text-sm flex items-start gap-2"><Check className="w-4 h-4 text-success-500 mt-0.5 flex-shrink-0" /><span className="text-[rgb(var(--text-primary))]">{transferLine(inc.transfer)}{isIndicativeTransfer(inc.transfer) && <> <IndicativeTag /></>}</span></li>
                       ) : null))}
                     </ul>
                   )}
@@ -335,7 +335,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
             <div className="mt-2 space-y-1 text-xs text-[rgb(var(--text-secondary))]">
               {gst + tcs === 0 && <p>{DEFAULT_TAX_NOTE}</p>}
               <p>{expired ? 'This quote was valid until' : 'Prices valid until'} <span className="font-mono">{formatDateIST(validUntil)}</span>. Hotel rooms and other services are confirmed when your agent books them.</p>
-              {samples.length > 0 && <p>Lines marked Indicative price are estimates. {p.agency.name} will confirm the final price before booking.</p>}
+              {anySample && <p>Lines marked Indicative price are estimates. {p.agency.name} will confirm the final price before booking.</p>}
             </div>
           </section>
         )}
@@ -427,7 +427,7 @@ function groupFreeDays(days: Day[]): Day[][] {
 }
 /** Small label on any line priced from sample inventory. */
 function IndicativeTag() {
-  return <span className="inline-block align-middle rounded-sm bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-px text-[10.5px] font-bold uppercase tracking-[0.04em]">Indicative price</span>;
+  return <span className="inline-block align-middle rounded-sm bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-px text-[10.5px] font-bold uppercase tracking-[0.04em]">{INDICATIVE_LABEL}</span>;
 }
 
 function heading(d: any) {

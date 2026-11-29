@@ -19,6 +19,7 @@ import { CheckCircle2, Wallet, AlertTriangle, Briefcase, Loader2, Info } from 'l
 import { COUNTRIES } from '@/lib/countries';
 import { supplierDateTime } from '@/lib/bookings/dates';
 import { formatTripDate } from '@/lib/format';
+import { TEST_BOOKING_LABEL } from '@/lib/labels';
 
 interface Props {
   proposalId: string;
@@ -339,7 +340,7 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
 
           {step === 'done' && result && (
             <>
-              {result.isTest && <TestBanner text="TEST BOOKING - not a real reservation" />}
+              {result.isTest && <TestBanner text={TEST_BOOKING_LABEL} />}
               <div role="status" className={`rounded-md px-3 py-3 text-sm ${result.status === 'CONFIRMED' && !result.hotels.some((h) => h.status === 'FAILED') ? 'bg-success-100 text-success-600' : 'bg-amber-50 text-amber-900'}`}>
                 {result.hotels.some((h) => h.status === 'PENDING')
                   ? `${code} is booked. Some items are waiting for the supplier: check them in Bookings before sending vouchers. Do not book them again.`

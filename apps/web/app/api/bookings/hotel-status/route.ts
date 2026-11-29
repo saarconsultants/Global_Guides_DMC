@@ -9,6 +9,7 @@ import { routePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import { checkUnifyItem } from '@/lib/bookings/status-check';
 import type { SupplierItem } from '@/lib/bookings/confirm';
+import { hideSupplierNames } from '@/lib/labels';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,6 +29,6 @@ export async function POST(req: Request) {
     return NextResponse.json(r);
   } catch (e: any) {
     console.error('[hotel-status]', errSummary(e));
-    return NextResponse.json({ ok: false, error: e?.name === 'UnifyError' ? e.message : 'Status check failed. Try again in a minute.' }, { status: 502 });
+    return NextResponse.json({ ok: false, error: e?.name === 'UnifyError' ? hideSupplierNames(e.message) : 'Status check failed. Try again in a minute.' }, { status: 502 });
   }
 }

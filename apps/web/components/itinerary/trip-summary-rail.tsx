@@ -1,7 +1,7 @@
 'use client';
 import { Card, CardContent } from '@/components/ui/card';
 import type { Itinerary } from '@/lib/itinerary/types';
-import { stopIndexOfDay } from '@/lib/itinerary/display';
+import { stopIndexOfDay, vehicleLabel } from '@/lib/itinerary/display';
 
 export function TripSummaryRail({ itinerary }: { itinerary: Itinerary }) {
   return (
@@ -74,8 +74,4 @@ export function TripSummaryRail({ itinerary }: { itinerary: Itinerary }) {
       </CardContent>
     </Card>
   );
-}
-
-function vehicleLabel(v: string) {
-  return v === 'PRIVATE_PREMIUM' ? 'Private Premium' : v === 'PRIVATE' ? 'Private' : 'Shared';
 }

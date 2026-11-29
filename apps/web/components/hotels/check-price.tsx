@@ -24,6 +24,7 @@ export function CheckPriceButton({ hotel, stay, onPriced, className = '', label 
   label?: string;
 }) {
   const [state, setState] = useState<'idle' | 'checking' | 'none' | 'error'>('idle');
+  const [errText, setErrText] = useState('The price couldn’t load.');
   async function check() {
     setState('checking');
     try {
@@ -32,7 +33,8 @@ export function CheckPriceButton({ hotel, stay, onPriced, className = '', label 
         body: JSON.stringify({ hotelId: hotel.id, checkIn: stay.checkIn.slice(0, 10), checkOut: stay.checkOut.slice(0, 10), rooms: stay.rooms, nationality: stay.nationality }),
       });
       const r = await res.json().catch(() => null);
-      if (!r?.ok) { setState('error'); return; }
+      // Signed out (proxy answers JSON 401): say so instead of a generic failure.
+      if (!r?.ok) { setErrText(res.status === 401 ? (r?.error || 'Please sign in again.') : 'The price couldn’t load.'); setState('error'); return; }
       const priced = pricedFromOptions(hotel, r.options ?? []);
       if (!priced) { setState('none'); return; }
       onPriced(priced);
@@ -44,7 +46,7 @@ export function CheckPriceButton({ hotel, stay, onPriced, className = '', label 
       <Button size="sm" variant="secondary" className="w-full" onClick={check} disabled={state === 'checking'} aria-label={`${label} for ${hotel.name}`}>
         {state === 'checking' ? 'Checking…' : state === 'error' ? 'Try again' : label}
       </Button>
-      {state === 'error' && <p role="status" className="mt-1 text-[11.5px] text-danger-500">The price couldn&apos;t load.</p>}
+      {state === 'error' && <p role="status" className="mt-1 text-[11.5px] text-danger-500">{errText}</p>}
     </div>
   );
 }

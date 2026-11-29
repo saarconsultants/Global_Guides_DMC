@@ -6,10 +6,9 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { useMoney } from '@/components/providers/currency-provider';
-import { sendProposalEmailAction } from '@/app/actions/send-proposal-email';
 import { Check, Copy, ExternalLink, MessageCircle, Mail, Percent } from 'lucide-react';
 import { waNumber } from '@/lib/utils';
-import { markProposalSentAction } from '@/app/actions/save-proposal';
+import { emailProposalToCustomerAction, markProposalSentAction } from '@/app/actions/save-proposal';
 
 interface Props {
   open: boolean;
@@ -25,11 +24,13 @@ interface Props {
   sampleCount?: number;
   /** The saved proposal being edited: its customer details are prefilled and saving updates it. */
   editing?: { code: string; status: string; customerName?: string; customerEmail?: string; customerPhone?: string };
+  /** A new trip started from a lead: its contact details fill the empty fields. */
+  prefill?: { name: string; email: string; phone: string } | null;
   /** markupPct is set only when the agent typed their own %; otherwise the agency's rules apply. */
   onSave: (args: { customer: { name: string; email?: string; phone?: string }; markupPct?: number }) => Promise<{ ok: true; id: string; code: string; shareToken: string } | { ok: false; error: string }>;
 }
 
-export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, defaultMarkupPaise, canViewCost, sampleCount = 0, editing, onSave }: Props) {
+export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, defaultMarkupPaise, canViewCost, sampleCount = 0, editing, prefill, onSave }: Props) {
   const money = useMoney();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -41,6 +42,10 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
     setEmail(editing.customerEmail ?? ''); setPhone(editing.customerPhone ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing?.code]);
+  useEffect(() => {
+    if (!open || editing || !prefill) return;
+    setName((v) => v || prefill.name); setEmail((v) => v || prefill.email); setPhone((v) => v || prefill.phone);
+  }, [open, editing, prefill]);
   const [markup, setMarkup] = useState(String(defaultMarkupPct));
   // The agency's markup arrives after first render; follow it until the agent edits the field.
   const [markupTouched, setMarkupTouched] = useState(false);
@@ -90,7 +95,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
     if (!result || !email) return;
     setMail('sending');
     try {
-      const r = await sendProposalEmailAction(result.id, email);
+      const r = await emailProposalToCustomerAction(result.id, email);
       if (r.ok) { setMail('sent'); toast.success('Proposal emailed', `Sent to ${email}. Replies come to your agency email.`); return; }
       toast.error('Email not sent', r.error);
     } catch {
@@ -142,7 +147,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
                 <Percent className="w-4 h-4 text-crimson-700" aria-hidden />
                 <Label htmlFor="proposal-markup" className="!mb-0 flex-1">Agency markup this proposal</Label>
                 <div className="flex items-center gap-1.5">
-                  <Input id="proposal-markup" type="number" value={markup} onChange={(e) => { setMarkupTouched(true); setMarkup(e.target.value); }} step={0.5} min={0} max={100} className="w-20 h-8 text-sm" />
+                  <Input id="proposal-markup" type="number" value={markup} onChange={(e) => { setMarkupTouched(true); setMarkup(e.target.value); }} step="any" min={0} max={100} className="w-20 h-8 text-sm" />
                   <span className="text-sm text-[rgb(var(--text-secondary))]">%</span>
                 </div>
               </div>

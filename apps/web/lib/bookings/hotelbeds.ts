@@ -21,6 +21,7 @@ import {
   isLive, type HotelbedsBooking, type HotelbedsRoomOption,
 } from '@gg/hotelbeds';
 import type { Itinerary, Room } from '@/lib/itinerary/types';
+import { hideSupplierNames } from '@/lib/labels';
 
 /** Largest supplier price rise we accept silently vs the quoted proposal. */
 export const PRICE_TOLERANCE_PCT = 2;
@@ -289,7 +290,7 @@ export async function bookHotels(args: { hotels: HotelQuote[]; guests: GuestsInp
     } catch (e: any) {
       // No answer (timeout, network, supplier error): the room may be booked. Never book it again blindly.
       if (e?.status === 0 || e?.status >= 500) return { ...base, status: 'PENDING', error: NO_ANSWER };
-      return { ...base, status: 'FAILED', error: e?.message ?? 'Booking failed.' };
+      return { ...base, status: 'FAILED', error: hideSupplierNames(e?.message ?? 'Booking failed.') };
     }
   }));
 }

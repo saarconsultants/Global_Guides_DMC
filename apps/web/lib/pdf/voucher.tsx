@@ -18,6 +18,7 @@ import type { GuestsInput, SupplierHotelBooking } from '@/lib/bookings/hotelbeds
 import type { SupplierUnifyBooking } from '@/lib/bookings/unifystays';
 import { onColor, inkFor, isRasterLogo, pdfText, printableName, vehicleLabel } from './common';
 import type { PdfAgency } from './proposal';
+import { TEST_BOOKING_LABEL } from '@/lib/labels';
 
 export type VoucherSupplierItem = SupplierHotelBooking | SupplierUnifyBooking | SupplierTransferBooking;
 
@@ -34,7 +35,6 @@ export interface VoucherPdfInput {
   bookedAt: string;       // ISO
   status: string;         // Booking.status: PENDING | CONFIRMED | CANCELLED
   isTest?: boolean;
-  testLabel?: string;
   customerName?: string | null;
   pnrs?: string | null;
   guests?: GuestsInput | null;
@@ -91,7 +91,7 @@ export function buildVoucherPdf(input: VoucherPdfInput) {
   return <VoucherPdf {...input} />;
 }
 
-function VoucherPdf({ agency, code, bookedAt, status, isTest, testLabel, customerName, pnrs, guests, contact, itinerary: it, supplierItems, live = {} }: VoucherPdfInput) {
+function VoucherPdf({ agency, code, bookedAt, status, isTest, customerName, pnrs, guests, contact, itinerary: it, supplierItems, live = {} }: VoucherPdfInput) {
   const items = supplierItems ?? [];
   const ok = <T extends VoucherSupplierItem>(x: T) => x.status === 'CONFIRMED';
   const hb = items.filter((h): h is SupplierHotelBooking => h.supplier === 'HOTELBEDS' && ok(h) && !!h.booking);
@@ -167,7 +167,7 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, testLabel, custome
         </View>
 
         <View style={s.body}>
-          {isTest && <View style={s.testBanner}><Text style={s.testText}>{testLabel ?? 'TEST BOOKING - not a real reservation'}</Text></View>}
+          {isTest && <View style={s.testBanner}><Text style={s.testText}>{TEST_BOOKING_LABEL}</Text></View>}
           {statusNote ? <View style={s.statusBox}><Text style={s.statusText}>{statusNote}</Text></View> : null}
 
           <View style={s.refRow}>

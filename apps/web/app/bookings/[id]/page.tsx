@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { db } from '@/lib/db/client';
 import { requireAgency } from '@/lib/auth/ctx';
-import { can } from '@/lib/auth/permissions';
+import { can, proposalScope } from '@/lib/auth/permissions';
 import { TEST_BOOKING_LABEL } from '@/lib/flags';
 import { formatDateTimeIST, formatTripDate } from '@/lib/format';
 import { statusLabel } from '@/lib/labels';
@@ -35,7 +35,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const actor = await requireAgency();
   const b = await db.booking.findFirst({
-    where: { id, agencyId: actor.agencyId },
+    where: { id, agencyId: actor.agencyId, proposal: proposalScope(actor) },
     include: { proposal: { select: { id: true, code: true, name: true, travelDate: true, lead: { select: { customerName: true, customerEmail: true } } } } },
   });
   if (!b) notFound();

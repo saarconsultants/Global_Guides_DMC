@@ -17,7 +17,7 @@
       "schedule": "30 2 * * *"
     },
     {
-      "path": "/api/public/cron/bookings",
+      "path": "/api/cron/bookings",
       "schedule": "30 3 * * *"
     }
   ]

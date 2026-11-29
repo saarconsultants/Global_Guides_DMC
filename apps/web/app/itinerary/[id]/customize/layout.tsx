@@ -7,6 +7,8 @@ import { BuilderSettingsProvider } from '@/components/itinerary/builder-context'
 
 // Page title only: the page itself is a client component and cannot export metadata.
 export const metadata = { title: 'Trip builder' };
+// Server actions run here too: saving re-prices, and emailing renders the proposal PDF.
+export const maxDuration = 30;
 
 // The builder page is a client component; this passes it the agency's role, flags and pricing rules.
 export default async function CustomizeLayout({ children }: { children: React.ReactNode }) {
