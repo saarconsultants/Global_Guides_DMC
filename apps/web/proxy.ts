@@ -37,6 +37,8 @@ export async function proxy(req: NextRequest) {
     // Unknown URLs (not an app section) fall through to app/not-found.tsx
     // instead of bouncing a signed-out visitor to the sign-in page.
     if (!isAppRoute(pathname)) return res;
+    // A fetch from a screen whose session ran out gets JSON it can read, not the sign-in page.
+    if (pathname.startsWith('/api/')) return NextResponse.json({ ok: false, error: 'Please sign in again.' }, { status: 401 });
     const url = req.nextUrl.clone();
     url.pathname = '/login';
     // Keep the whole address, so signing in lands on the same search.

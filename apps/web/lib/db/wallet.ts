@@ -24,15 +24,3 @@ export async function listWalletTxns(opts: { from?: Date; to?: Date } = {}) {
     take: 500,
   });
 }
-
-export async function recordWalletTxn(args: { type: 'CREDIT' | 'DEBIT' | 'REFUND'; amountPaise: bigint; ref?: string; note?: string }) {
-  const actor = await requireAgency();
-  return db.$transaction(async (tx) => {
-    const row = await tx.walletTxn.create({
-      data: { agencyId: actor.agencyId, type: args.type, amountPaise: args.amountPaise, ref: args.ref, note: args.note },
-    });
-    const delta = args.type === 'DEBIT' ? -args.amountPaise : args.amountPaise;
-    await tx.agency.update({ where: { id: actor.agencyId }, data: { walletPaise: { increment: delta } } });
-    return row;
-  });
-}

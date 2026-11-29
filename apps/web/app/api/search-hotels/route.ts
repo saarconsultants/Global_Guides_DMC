@@ -2,6 +2,8 @@
 
 import { NextResponse } from 'next/server';
 import { searchLiveHotels } from '@/lib/hotels/live';
+import { MAX_ROOMS } from '@/lib/hotels/occupancy';
+import { getActor } from '@/lib/auth/ctx';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,12 +18,19 @@ interface Body {
   includeUnpriced?: boolean;
 }
 
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
 export async function POST(req: Request) {
+  if (!(await getActor())) return NextResponse.json({ ok: false, error: 'Please sign in.' }, { status: 401 });
   let input: Body;
   try { input = await req.json(); } catch { return NextResponse.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 }); }
+  if (typeof input?.cityCode !== 'string' || !ISO.test(input.checkIn ?? '') || !ISO.test(input.checkOut ?? '')
+    || !Array.isArray(input.rooms) || !input.rooms.length || input.rooms.length > MAX_ROOMS) {
+    return NextResponse.json({ ok: false, error: 'Missing city, dates or rooms.' }, { status: 400 });
+  }
 
   try {
-    const res = await searchLiveHotels({ ...input, rooms: input.rooms.map((r) => ({ adults: r.adults, children: r.children ?? 0, childAges: r.childAges })), nationality: input.nationality, includeUnpriced: input.includeUnpriced === true });
+    const res = await searchLiveHotels({ ...input, rooms: input.rooms.map((r) => ({ adults: Math.max(1, Number(r?.adults) || 1), children: Math.max(0, Number(r?.children) || 0), childAges: Array.isArray(r?.childAges) ? r.childAges.map(Number) : undefined })), nationality: input.nationality, includeUnpriced: input.includeUnpriced === true });
     return NextResponse.json({
       ok: true,
       hotels: res.hotels,
@@ -29,7 +38,8 @@ export async function POST(req: Request) {
       warning: res.warning,
     });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: String(e?.message ?? e) });
+    console.error('[search-hotels]', e?.message ?? e);
+    return NextResponse.json({ ok: false, error: 'Hotel search failed. Try again in a minute.' }, { status: 502 });
   }
 }
 

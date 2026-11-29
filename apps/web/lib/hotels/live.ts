@@ -54,7 +54,8 @@ export async function searchLiveHotels(input: {
   return {
     hotels,
     source: hotels.length ? 'live' : hbSource === 'unsupported-city' ? 'unsupported-city' : 'mock',
-    warning: warnings.join(' ') || undefined,
+    // Supplier detail (names, file paths) stays in the server log above; screens get neutral wording.
+    warning: warnings.length ? 'Some hotel rates could not load.' : undefined,
     // A supplier errored (timeout, outage), as opposed to answering "no hotels for these dates".
     failed: hb.status === 'rejected' || us.status === 'rejected',
   };

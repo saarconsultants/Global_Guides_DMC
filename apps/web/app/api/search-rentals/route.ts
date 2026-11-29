@@ -2,6 +2,7 @@
 // Body: { hotel: { name, address?, latitude, longitude }, pickupDate, pickupTime, hours, passengers }
 
 import { NextResponse } from 'next/server';
+import { getActor } from '@/lib/auth/ctx';
 import { searchRentals, isLive } from '@gg/leamigo';
 import { hotelPoint, cityPoint, cancellationText } from '@/lib/transfers/leamigo';
 import type { Transfer } from '@/lib/itinerary/types';
@@ -10,6 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
+  if (!(await getActor())) return NextResponse.json({ ok: false, error: 'Please sign in.' }, { status: 401 });
   const b = await req.json().catch(() => null);
   const pickup = hotelPoint(b?.hotel) ?? await cityPoint(b?.cityCode);
   const hours = Math.round(Number(b?.hours));
@@ -30,7 +32,7 @@ export async function POST(req: Request) {
       rentals.push({
         id: r.id,
         kind: 'rental',
-        fromName: b.hotel.name,
+        fromName: b.hotel?.name ?? 'City centre',
         toName: `${r.hours} hours at disposal`,
         vehicle: 'PRIVATE',
         bagsAllowed: r.maxLuggage,

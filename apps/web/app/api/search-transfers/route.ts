@@ -7,6 +7,7 @@
 // Each runs only when it has what it needs; one failing never blocks the other.
 
 import { NextResponse } from 'next/server';
+import { getActor } from '@/lib/auth/ctx';
 import { searchTransfers, isLive as hotelbedsIsLive, type HotelbedsTransfer } from '@gg/hotelbeds';
 import type { Transfer, TransferVehicle } from '@/lib/itinerary/types';
 import { airportPlace } from '@/lib/airport-coords';
@@ -49,6 +50,7 @@ const respond = (all: Transfer[], live: boolean, warnings: Array<string | undefi
 });
 
 export async function POST(req: Request) {
+  if (!(await getActor())) return NextResponse.json({ ok: false, error: 'Please sign in.' }, { status: 401 });
   let input: Body;
   try { input = await req.json(); } catch { return NextResponse.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 }); }
   const interCity = input?.kind === 'inter-city';
@@ -56,6 +58,7 @@ export async function POST(req: Request) {
     || (interCity ? !input.fromCityCode || !input.cityCode : !input.airportCode)) {
     return NextResponse.json({ ok: false, error: 'Missing route, date or transfer kind.' }, { status: 400 });
   }
+  if (interCity && input.fromCityCode === input.cityCode) return NextResponse.json({ ok: false, error: 'Pick two different cities.' }, { status: 400 });
   const pax = (input.adults || 1) + (input.children ?? 0);
   const ret = /^\d{4}-\d{2}-\d{2}$/.test(input.returnDate ?? '') && /^\d{2}:\d{2}$/.test(input.returnTime ?? '')
     ? { returnDate: input.returnDate, returnTime: input.returnTime } : {};
