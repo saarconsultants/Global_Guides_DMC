@@ -19,6 +19,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const booking = await db.booking.findFirst({
     where: { proposalId: id, agencyId: actor.agencyId },
+    orderBy: { bookedAt: 'desc' },   // a trip booked again after a full cancellation has a newer booking
     include: { proposal: { include: { lead: true } } },
   });
   if (!booking) return NextResponse.json({ error: 'not_found' }, { status: 404 });
