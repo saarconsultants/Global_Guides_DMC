@@ -8,7 +8,7 @@ import { Check, Bed, ShieldCheck, FileText, Plane, Star } from 'lucide-react';
 import { ResponseButtons } from './response-buttons';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { AcceptButton, StickyAcceptBar } from './accept-cta';
-import { allocate, insuranceDetail, visaDetail, visaTitle } from '@/lib/itinerary/display';
+import { allocate, insuranceDetail, visaDetail, visaTitle, INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer } from '@/lib/itinerary/display';
 import type { Day } from '@/lib/itinerary/types';
 
 export const dynamic = 'force-dynamic';
@@ -190,6 +190,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                           <div key={s} className="rounded-md bg-surface border border-border-subtle p-3">
                             <p className="label">{s}</p>
                             <p className="text-sm font-medium text-ink mt-0.5">{a.leamigo?.startTime && <span className="font-mono mr-1">{a.leamigo.startTime}</span>}{a.name}</p>
+                            {isIndicativeActivity(a) && <p className="mt-1 text-xs font-semibold text-amber-800">{INDICATIVE_LABEL}</p>}
                           </div>
                         );
                       })}
@@ -198,7 +199,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                   {day.inclusions.length > 0 && (
                     <ul className="mt-3 space-y-1.5">
                       {day.inclusions.map((inc, i) => (inc.kind === 'transfer' ? (
-                        <li key={i} className="text-sm flex items-start gap-2"><Check className="w-4 h-4 text-success-500 mt-0.5 flex-shrink-0" /><span className="text-[rgb(var(--text-primary))]">{transferLine(inc.transfer)}</span></li>
+                        <li key={i} className="text-sm flex items-start gap-2"><Check className="w-4 h-4 text-success-500 mt-0.5 flex-shrink-0" /><span className="text-[rgb(var(--text-primary))]">{transferLine(inc.transfer)}{isIndicativeTransfer(inc.transfer) && <span className="ml-1.5 text-xs font-semibold text-amber-800">{INDICATIVE_LABEL}</span>}</span></li>
                       ) : null))}
                     </ul>
                   )}
@@ -237,6 +238,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                     <div className="flex flex-wrap items-center gap-x-2">
                       <span className="inline-flex items-center gap-0.5 text-amber-500" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-amber-500" />)}</span>
                       <p className="font-bold text-ink">{d.stay.hotel.name}</p>
+                      {isIndicativeHotel(d.stay.hotel) && <span className="text-xs font-semibold text-amber-800">{INDICATIVE_LABEL}</span>}
                     </div>
                     <p className="text-xs text-[rgb(var(--text-secondary))]">{d.stay.hotel.address}</p>
                     <p className="text-sm text-[rgb(var(--text-primary))] mt-2">{d.stay.hotel.room.name} · {d.stay.hotel.mealPlan}</p>

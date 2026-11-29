@@ -5,21 +5,29 @@ import { Input, Label } from '@/components/ui/input';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
+import { useMoney } from '@/components/providers/currency-provider';
 import { Check, Copy, ExternalLink, MessageCircle, Mail, Percent } from 'lucide-react';
 
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** The effective markup % for this trip (agency rules, or this proposal's own %). */
   defaultMarkupPct: number;
   netPaise: number;
+  /** The markup in paise those rules give, so the untouched preview matches the saved price exactly. */
+  defaultMarkupPaise: number;
+  /** Owner/ops see net cost, margin and can change the markup; counsellors see the customer price only. */
+  canViewCost: boolean;
+  /** Lines with sample (made-up) prices. */
+  sampleCount?: number;
   /** The saved proposal being edited: its customer details are prefilled and saving updates it. */
   editing?: { code: string; status: string; customerName?: string; customerEmail?: string; customerPhone?: string };
-  onSave: (args: { customer: { name: string; email?: string; phone?: string }; markupPct: number }) => Promise<{ ok: true; code: string; shareToken: string } | { ok: false; error: string }>;
+  /** markupPct is set only when the agent typed their own %; otherwise the agency's rules apply. */
+  onSave: (args: { customer: { name: string; email?: string; phone?: string }; markupPct?: number }) => Promise<{ ok: true; code: string; shareToken: string } | { ok: false; error: string }>;
 }
 
-const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString('en-IN')}`;
-
-export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, editing, onSave }: Props) {
+export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, defaultMarkupPaise, canViewCost, sampleCount = 0, editing, onSave }: Props) {
+  const money = useMoney();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -39,16 +47,27 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
   const [error, setError] = useState<string | null>(null);
 
   const markupPct = Math.max(0, Math.min(100, parseFloat(markup) || 0));
-  // Live preview: customer total = net + markup
-  const previewTotal = Math.round(netPaise * (1 + markupPct / 100));
-  const margin = previewTotal - netPaise;
+  const typed = canViewCost && markupTouched;
+  // Live preview: customer total = net + markup (same basis-point maths as the server).
+  const margin = typed ? Math.floor((netPaise * Math.round(markupPct * 100)) / 10000) : defaultMarkupPaise;
+  const previewTotal = netPaise + margin;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null); setBusy(true);
     // When editing, an emptied field clears it on the lead; a new proposal leaves blanks unset.
-    const r = await onSave({ customer: { name: name || 'Unknown customer', email: email || (editing ? '' : undefined), phone: phone || (editing ? '' : undefined) }, markupPct });
-    setBusy(false);
+    let r: Awaited<ReturnType<Props['onSave']>>;
+    try {
+      r = await onSave({ customer: { name: name || 'Unknown customer', email: email || (editing ? '' : undefined), phone: phone || (editing ? '' : undefined) }, markupPct: typed ? markupPct : undefined });
+    } catch (err) {
+      console.error('[save-proposal]', err);
+      const msg = 'We couldn\u2019t save. Check your connection and try again.';
+      setError(msg);
+      toast.error('Save failed', msg);
+      return;
+    } finally {
+      setBusy(false);
+    }
     if (r.ok) {
       setResult({ code: r.code, shareToken: r.shareToken });
       toast.success(editing ? `${r.code} updated` : `Proposal saved as ${r.code}`, editing ? 'The customer link is the same and now shows the new version.' : 'Share the link with your customer to track their response.');
@@ -58,7 +77,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
     }
   }
 
-  function reset() { setName(''); setEmail(''); setPhone(''); setMarkup(String(defaultMarkupPct)); setMarkupTouched(false); setResult(null); setError(null); onClose(); }
+  function reset() { setName(''); setEmail(''); setPhone(''); setMarkup(String(defaultMarkupPct)); setMarkupTouched(false); setResult(null); setError(null); setBusy(false); onClose(); }
 
   const shareUrl = result ? `${typeof window !== 'undefined' ? window.location.origin : ''}/p/${result.shareToken}` : '';
   const customerFirstName = (name || 'there').split(/\s+/)[0];
@@ -69,7 +88,9 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
   const emailBody    = result ? `Hi ${customerFirstName},\n\nHere is the trip proposal we just put together for you (${result.code}).\n\nView, accept, or request changes here:\n${shareUrl}\n\nLet me know if you'd like any tweaks.\n\nWarm regards,` : '';
 
   function waUrl() {
-    const phoneClean = phone.replace(/\D/g, '');
+    let phoneClean = phone.replace(/\D/g, '');
+    if (phoneClean.length === 10) phoneClean = `91${phoneClean}`;   // a 10-digit number is Indian: wa.me needs the country code
+    else if (phoneClean.length === 11 && phoneClean.startsWith('0')) phoneClean = `91${phoneClean.slice(1)}`;
     if (phoneClean) return `https://wa.me/${phoneClean}?text=${encodeURIComponent(whatsappText)}`;
     return `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
   }
@@ -90,22 +111,35 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
             <div><Label>WhatsApp / phone</Label><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 9XXXXXXXXX" /></div>
           </div>
 
-          {/* Markup override + live preview */}
-          <div className="rounded-md border border-border-subtle bg-surface-2 p-3 space-y-2">
-            <div className="flex items-center gap-3">
-              <Percent className="w-4 h-4 text-crimson-700" />
-              <Label className="!mb-0 flex-1">Agency markup this proposal</Label>
-              <div className="flex items-center gap-1.5">
-                <Input type="number" value={markup} onChange={(e) => { setMarkupTouched(true); setMarkup(e.target.value); }} step={0.5} min={0} max={100} className="w-20 h-8 text-sm" />
-                <span className="text-sm text-[rgb(var(--text-secondary))]">%</span>
+          {sampleCount > 0 && (
+            <p role="status" className="rounded-md border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2 text-xs">
+              {sampleCount === 1 ? '1 item has an indicative price' : `${sampleCount} items have indicative prices`}, not a live rate. The customer sees it marked &ldquo;Indicative price&rdquo;, and it can&apos;t be booked until you replace it.
+            </p>
+          )}
+
+          {/* Markup override + live preview (owner and ops only: counsellors don't see margin) */}
+          {canViewCost ? (
+            <div className="rounded-md border border-border-subtle bg-surface-2 p-3 space-y-2">
+              <div className="flex items-center gap-3">
+                <Percent className="w-4 h-4 text-crimson-700" aria-hidden />
+                <Label htmlFor="proposal-markup" className="!mb-0 flex-1">Agency markup this proposal</Label>
+                <div className="flex items-center gap-1.5">
+                  <Input id="proposal-markup" type="number" value={markup} onChange={(e) => { setMarkupTouched(true); setMarkup(e.target.value); }} step={0.5} min={0} max={100} className="w-20 h-8 text-sm" />
+                  <span className="text-sm text-[rgb(var(--text-secondary))]">%</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center pt-2 border-t border-border-subtle/40">
+                <div><p className="label">Net cost</p><p className="money text-sm text-ink">{money(netPaise)}</p></div>
+                <div><p className="label">Your margin</p><p className="money text-sm text-success-600">{money(margin)}</p></div>
+                <div><p className="label">Customer pays</p><p className="money text-sm font-bold text-crimson-900">{money(previewTotal)}</p></div>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2 text-center pt-2 border-t border-border-subtle/40">
-              <div><p className="label">Net cost</p><p className="money text-sm text-ink">{rupees(netPaise)}</p></div>
-              <div><p className="label">Your margin</p><p className="money text-sm text-success-600">{rupees(margin)}</p></div>
-              <div><p className="label">Customer pays</p><p className="money text-sm font-bold text-crimson-900">{rupees(previewTotal)}</p></div>
+          ) : (
+            <div className="rounded-md border border-border-subtle bg-surface-2 p-3 flex items-center justify-between gap-3">
+              <p className="text-sm text-[rgb(var(--text-secondary))]">Customer pays <span className="block text-xs">Your agency&apos;s markup is included.</span></p>
+              <p className="money text-base font-bold text-crimson-900">{money(previewTotal)}</p>
             </div>
-          </div>
+          )}
 
           {error && <div className="rounded-md bg-danger-100 text-danger-500 px-3 py-2 text-sm">{error}</div>}
           <div className="flex justify-end gap-2 pt-2">

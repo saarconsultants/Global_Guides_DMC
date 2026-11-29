@@ -3,6 +3,31 @@
 // ("France – Tourist Visa Assistance Only – Visa Fees Directly Payable – …");
 // the data stays as-is, these turn it into a plain sentence.
 
+import { isLiveHotelId } from '@/lib/hotels/supplier';
+import { isLiveActivity } from '@/lib/activities/format';
+import type { Activity, Hotel, Itinerary, Transfer } from './types';
+
+// ── Sample (made-up) prices ───────────────────────────────────────────────────────────────────
+// Sample inventory may sit in drafts and proposals, but every such line says "Indicative price"
+// (builder, customer page, PDF) and can't be booked (lib/bookings/sample.ts refuses it).
+// Client-safe; the server's booking check is stricter (a live-looking id whose supplier is off).
+
+export const INDICATIVE_LABEL = 'Indicative price';
+export const isIndicativeHotel = (h: Pick<Hotel, 'id'>) => !isLiveHotelId(h.id);
+export const isIndicativeTransfer = (t: Pick<Transfer, 'id'>) => t.id.startsWith('tx_');
+export const isIndicativeActivity = (a: Pick<Activity, 'id'>) => !isLiveActivity(a);
+
+/** How many lines of the trip carry a sample price. */
+export function indicativeCount(it: Pick<Itinerary, 'destinations' | 'days'>): number {
+  let n = 0;
+  for (const d of it.destinations) if (d.stay && isIndicativeHotel(d.stay.hotel)) n++;
+  for (const day of it.days) {
+    for (const inc of day.inclusions) if (inc.kind === 'transfer' && isIndicativeTransfer(inc.transfer)) n++;
+    for (const slot of ['morning', 'afternoon', 'evening'] as const) { const a = day[slot]; if (a && isIndicativeActivity(a)) n++; }
+  }
+  return n;
+}
+
 export function visaTitle(country: string): string {
   return `${country} tourist visa`;
 }

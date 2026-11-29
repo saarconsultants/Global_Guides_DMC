@@ -14,6 +14,7 @@
 import { Document, Page, View, Text, StyleSheet, Image, Font, Link } from '@react-pdf/renderer';
 import { formatMoneyCode } from '@/lib/money';
 import type { Itinerary, Day } from '@/lib/itinerary/types';
+import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeHotel, isIndicativeTransfer } from '@/lib/itinerary/display';
 
 Font.registerEmojiSource({ format: 'png', url: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/' });
 // Never hyphenate (the cover title was rendering 'AM-STERDAM').
@@ -74,7 +75,7 @@ function onColor(hex: string): string {
 // ── City-grouped itinerary (reference layout) ──────────────────────────────
 interface DayBlock { date: string; lines: Array<{ when: string; text: string }> }
 interface CityGroup { city: string; blocks: DayBlock[]; bridge?: string }
-interface TransferItem { date: string; from: string; to: string; vehicle?: string; kind?: string }
+interface TransferItem { date: string; from: string; to: string; vehicle?: string; kind?: string; indicative?: boolean }
 
 function groupByCity(days: Day[]): { groups: CityGroup[]; transfers: TransferItem[] } {
   const groups: CityGroup[] = [];
@@ -82,7 +83,7 @@ function groupByCity(days: Day[]): { groups: CityGroup[]; transfers: TransferIte
   for (const day of days) {
     const dayTransfers = day.inclusions.filter((i) => i.kind === 'transfer') as any[];
     for (const t of dayTransfers) {
-      transfers.push({ date: day.date, from: t.transfer.fromName, to: t.transfer.toName, vehicle: t.transfer.vehicle, kind: t.transfer.kind });
+      transfers.push({ date: day.date, from: t.transfer.fromName, to: t.transfer.toName, vehicle: t.transfer.vehicle, kind: t.transfer.kind, indicative: isIndicativeTransfer(t.transfer) });
     }
     // A transit day's inter-city transfer reads as the bridge after the previous city.
     if (day.type === 'transit' && groups.length > 0 && dayTransfers.length > 0) {
@@ -97,7 +98,7 @@ function groupByCity(days: Day[]): { groups: CityGroup[]; transfers: TransferIte
     const lines: DayBlock['lines'] = [];
     for (const slot of ['morning', 'afternoon', 'evening'] as const) {
       const a = day[slot];
-      if (a) lines.push({ when: slot[0]!.toUpperCase() + slot.slice(1), text: a.leamigo?.startTime ? `${a.leamigo.startTime} · ${a.name}` : a.name });
+      if (a) lines.push({ when: slot[0]!.toUpperCase() + slot.slice(1), text: `${a.leamigo?.startTime ? `${a.leamigo.startTime} · ` : ''}${a.name}${isIndicativeActivity(a) ? ` (${INDICATIVE_LABEL})` : ''}` });
     }
     if (lines.length === 0) {
       const text = (day.type !== 'stay' && day.narrative) ? day.narrative : 'At Leisure';
@@ -244,7 +245,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
   const activityCount = it.days.reduce((n, d) => n + (['morning', 'afternoon', 'evening'] as const).filter((slot) => (d as any)[slot]).length, 0);
   const hotelCount = it.destinations.filter((d) => d.stay).length;
   const visaIncluded = it.visa.some((v) => v.included);
-  const hasDocs = it.visa.length > 0 || !!it.insurance;
+  const hasDocs = it.visa.length > 0 || !!it.insurance?.included;
 
   const { groups, transfers } = groupByCity(it.days);
 
@@ -373,7 +374,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
                         )}
                       </View>
                       <Text style={s.hotelMeta}>{d.stay.hotel.room.name} , {pillDate(d.stay.checkIn)} to {pillDate(d.stay.checkOut)}</Text>
-                      <Text style={s.hotelMeta}>🍽️  {d.stay.hotel.mealPlan}{d.stay.hotel.refundable ? '   ·   Refundable' : ''}</Text>
+                      <Text style={s.hotelMeta}>🍽️  {d.stay.hotel.mealPlan}{d.stay.hotel.refundable ? '   ·   Refundable' : ''}{isIndicativeHotel(d.stay.hotel) ? `   ·   ${INDICATIVE_LABEL}` : ''}</Text>
                     </View>
                     {hThumb ? <View style={s.hotelPhoto}><Image src={hThumb} style={s.hotelImg} /></View> : null}
                   </View>
@@ -402,7 +403,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
                   <View style={s.xferIcon}><Text style={s.xferEmoji}>🚗</Text></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.xferTitle}>{t.from} to {t.to}</Text>
-                    <Text style={s.xferSub}>{longDate(t.date)}{t.vehicle ? `  •  ${t.vehicle}` : ''}{t.kind ? `  •  ${t.kind} transfer` : ''}</Text>
+                    <Text style={s.xferSub}>{longDate(t.date)}{t.vehicle ? `  •  ${t.vehicle}` : ''}{t.kind ? `  •  ${t.kind} transfer` : ''}{t.indicative ? `  •  ${INDICATIVE_LABEL}` : ''}</Text>
                   </View>
                 </View>
               </View>
@@ -421,7 +422,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
                 <View style={v.included ? s.pillOn : s.pillOff}><Text style={v.included ? s.pillOnText : s.pillOffText}>{v.included ? 'INCLUDED' : 'NOT INCLUDED'}</Text></View>
               </View>
             ))}
-            {it.insurance && (
+            {it.insurance?.included && (
               <View wrap={false}>
                 <Text style={s.docName}>Travel insurance</Text>
                 <View style={s.docBullet}><View style={s.bulletDot} /><Text style={s.docText}>{it.insurance.description}</Text></View>

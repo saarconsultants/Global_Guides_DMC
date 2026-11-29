@@ -11,6 +11,7 @@ import { Star, Hotel as HotelIcon, Bed } from 'lucide-react';
 import { HotelPhoto } from '@/components/hotels/hotel-photo';
 import { formatWeekdayDate } from '@/lib/utils';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
+import { INDICATIVE_LABEL } from '@/lib/itinerary/display';
 
 interface Props {
   cityCode: string;
@@ -32,7 +33,7 @@ export function StayCard({ cityCode, cityName, nights, stay, rooms, onChange, on
     <>
       <div className="flex items-baseline justify-between mb-3">
         <h3 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] inline-flex items-center gap-2"><Bed className="w-4 h-4 text-crimson-700" />{cityName} · {nights} night{nights !== 1 ? 's' : ''}</h3>
-        {isLiveHotelId(h.id) && <Pill variant="live">Live rate</Pill>}
+        {isLiveHotelId(h.id) ? <Pill variant="live">Live rate</Pill> : <Pill variant="warning" title="A sample price, not a live rate. Change the hotel before booking.">{INDICATIVE_LABEL}</Pill>}
       </div>
       <Pass>
         <PassMain className="flex gap-4 lg:gap-5">
@@ -55,7 +56,7 @@ export function StayCard({ cityCode, cityName, nights, stay, rooms, onChange, on
               <div className="min-w-0"><div className="label">Room</div><div className="mt-0.5 text-[13px] font-bold text-ink leading-snug line-clamp-2 break-words" title={h.room.name}>{h.room.name}</div></div>
               <div className="min-w-0"><div className="label">Board</div><div className="mt-0.5 text-[13px] font-bold text-ink leading-snug line-clamp-2 break-words" title={h.mealPlan}>{h.mealPlan}</div></div>
             </div>
-            <p className={`mt-2 text-[12px] font-semibold ${h.refundable ? 'text-success-600' : 'text-[rgb(var(--text-secondary))]'}`}>{h.refundable ? 'Fully refundable before check-in' : 'Non-refundable rate'}</p>
+            <p className={`mt-2 text-[12px] font-semibold ${h.refundable ? 'text-success-600' : 'text-[rgb(var(--text-secondary))]'}`}>{h.refundable ? 'Refundable rate (see the room\u2019s cancellation terms)' : 'Non-refundable rate'}</p>
           </div>
         </PassMain>
         <Perforation />
