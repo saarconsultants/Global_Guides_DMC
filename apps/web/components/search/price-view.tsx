@@ -21,7 +21,8 @@ export function useSearchMoney(product: SearchProduct) {
   const money = useMoney();
   const { view, customer } = useContext(Ctx);
   const pct = customer && view ? view.markups[product] : 0;
-  return { fmt: (paise: number | bigint) => money(withMarkup(paise, pct)), customer };
+  // canSeeNet false (counsellor): never show net cost or the markup percentage.
+  return { fmt: (paise: number | bigint) => money(withMarkup(paise, pct)), customer, canSeeNet: view?.canSeeNet ?? true };
 }
 
 /** A price on a server-rendered card that follows the switch. */

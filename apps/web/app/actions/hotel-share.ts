@@ -6,6 +6,7 @@ import { db } from '@/lib/db/client';
 import { checkPermission } from '@/lib/auth/permissions';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 import { MAX_SHARED_HOTELS, type SharedHotel } from '@/lib/hotels/share';
+import { sellMarkups, withMarkup } from '@/lib/search/price-math';
 import type { Hotel } from '@/lib/itinerary/types';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -25,12 +26,11 @@ export async function createHotelShareAction(args: {
 
   // The hotel markup from Settings → Sales, else the agency default.
   const agency = await db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupConfigJson: true } });
-  let overrides: Record<string, number> = {};
-  try { overrides = agency?.markupConfigJson ? JSON.parse(agency.markupConfigJson) : {}; } catch { /* unreadable config: use the default */ }
-  const markupPct = Number.isFinite(overrides.HOTEL) ? overrides.HOTEL! : agency?.markupPct ?? 15;
+  // Same rule as the search screens' "Customer price (est.)", so the link matches what the agent saw.
+  const markupPct = sellMarkups(agency?.markupPct, agency?.markupConfigJson).HOTEL;
 
   const hotels: SharedHotel[] = picked.map((h) => {
-    const perNight = Math.round(Math.max(0, Number(h.pricePerNightPaise) || 0) * (1 + markupPct / 100));
+    const perNight = withMarkup(Math.max(0, Number(h.pricePerNightPaise) || 0), markupPct);
     return {
       name: String(h.name).slice(0, 160), stars: Math.min(5, Math.max(0, Number(h.stars) || 0)), address: String(h.address ?? '').slice(0, 240),
       thumb: typeof h.thumb === 'string' && /^https:\/\//.test(h.thumb) ? h.thumb : undefined,

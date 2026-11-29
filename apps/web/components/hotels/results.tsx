@@ -75,7 +75,7 @@ function freeUntil(policies?: Array<{ from: string }>): string | null {
 }
 
 export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none', initialFilters, capped }: Props) {
-  const { fmt: money, customer } = useSearchMoney('HOTEL');
+  const { fmt: money, customer, canSeeNet } = useSearchMoney('HOTEL');
   const sp = useSearchParams();
   const [checked, setChecked] = useState<Record<string, Hotel>>({});
   const hotels = useMemo(() => searched.map((h) => checked[h.id] ?? h), [searched, checked]);
@@ -257,7 +257,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
       <Dialog open={!!shared} onClose={() => setShared(null)} title="Hotel options ready to share" size="md">
         {shared && (
           <div className="space-y-4">
-            <p className="text-sm text-[rgb(var(--text-secondary))]">Your customer sees these {chosen.length} hotels side by side, with your {shared.markupPct}% hotel markup included, and can tell you which one they prefer. They don&apos;t need to log in.</p>
+            <p className="text-sm text-[rgb(var(--text-secondary))]">Your customer sees these {chosen.length} hotels side by side, with your {canSeeNet ? `${shared.markupPct}% ` : ''}hotel markup included, and can tell you which one they prefer. They don&apos;t need to log in.</p>
             {chosen.some((h) => !isLiveHotelId(h.id)) && <p role="status" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">Some of these are sample prices, not live rates. Your customer sees them marked &ldquo;Indicative price&rdquo;. Check the live price before they commit.</p>}
             <div className="flex items-center gap-2">
               <Input value={shareUrl} readOnly aria-label="Customer link" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
