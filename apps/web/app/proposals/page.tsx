@@ -76,7 +76,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
             action="/proposals"
             q={sp.q}
             searchLabel="Search proposals"
-            searchPlaceholder="Search by code, customer, phone, email, trip or destination"
+            searchPlaceholder="Search code, customer, phone or place"
             status={{ value: sp.status, label: 'Filter by status', options: [{ value: '', label: 'All statuses' }, ...Object.keys(statusVariant).map((s) => ({ value: s, label: statusLabel(s) })), { value: 'EXPIRED', label: 'Quote expired' }] }}
             keep={{ mine: sp.mine }}
             clearHref="/proposals"

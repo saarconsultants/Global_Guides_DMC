@@ -160,6 +160,7 @@ function NewItineraryForm() {
           date: departureDate, from: leavingFromCode,
           adults: String(totalAdults), children: String(totalChildren),
           budget: starRating === 5 ? 'luxury' : starRating === 4 ? 'premium' : 'standard',
+          ...(params.get('lead') ? { lead: params.get('lead')! } : {}),
         })}`)}><Sparkles className="w-4 h-4" />Plan with AI</Button>
       </div>
 

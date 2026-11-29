@@ -59,7 +59,7 @@ export function TopNav({ walletLabel: walletLabelProp, actor, notif }: Props) {
   }, []);
   useEffect(() => { setMobileOpen(false); setGroupOpen(null); }, [pathname]);
 
-  if (!pathname || pathname.startsWith('/p/') || pathname.startsWith('/login') || pathname.startsWith('/signup') || pathname.startsWith('/admin')) return null;
+  if (!pathname || pathname.startsWith('/p/') || pathname.startsWith('/widget/') || pathname.startsWith('/login') || pathname.startsWith('/signup') || pathname.startsWith('/admin')) return null;
   if (!actor) return null;
 
   const linkCls = (active: boolean) => cn(

@@ -147,11 +147,13 @@ function AiPlanner() {
 
   function openInBuilder() {
     if (!trip) return;
-    upsert(trip.itinerary);
+    // Started from a lead's page (?lead=): the first save attaches the proposal to that lead.
+    const leadId = params.get('lead') || undefined;
+    upsert(leadId ? { ...trip.itinerary, intake: { ...trip.itinerary.intake, leadId } } : trip.itinerary);
     router.push(`/itinerary/${trip.itinerary.id}/customize`);
   }
 
-  const manualHref = `/itinerary/new?${new URLSearchParams({ dest: brief.cities.join(','), nights: String(brief.nights), date: brief.date, adults: String(brief.adults), from: brief.from })}`;
+  const manualHref = `/itinerary/new?${new URLSearchParams({ dest: brief.cities.join(','), nights: String(brief.nights), date: brief.date, adults: String(brief.adults), from: brief.from, ...(params.get('lead') ? { lead: params.get('lead')! } : {}) })}`;
 
   return (
     <div className="pb-16">

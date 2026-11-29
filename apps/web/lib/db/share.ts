@@ -109,16 +109,17 @@ export async function recordProposalView(token: string) {
   try {
     const p = await db.proposal.findUnique({
       where: { shareToken: token },
-      select: { id: true, code: true, name: true, agencyId: true, status: true, ownerUserId: true, firstViewedAt: true, lead: { select: { customerName: true, assigneeId: true } } },
+      select: { id: true, code: true, name: true, agencyId: true, status: true, ownerUserId: true, firstViewedAt: true, lastViewedAt: true, lead: { select: { customerName: true, assigneeId: true } } },
     });
     if (!p) return;
     const now = new Date();
     const status = p.status === 'DRAFT' || p.status === 'SENT' ? 'VIEWED' : p.status;
     await db.proposal.update({ where: { id: p.id }, data: { lastViewedAt: now, status } });
     if (p.firstViewedAt) return;
-    // Claim the first view atomically, so two tabs opening together notify once.
-    const first = await db.proposal.updateMany({ where: { id: p.id, firstViewedAt: null }, data: { firstViewedAt: now } });
-    if (first.count === 0) return;
+    // Claim the first view atomically, so two tabs opening together notify once. A row viewed before
+    // firstViewedAt existed (lastViewedAt set) gets that date and no second "first view" alert.
+    const first = await db.proposal.updateMany({ where: { id: p.id, firstViewedAt: null }, data: { firstViewedAt: p.lastViewedAt ?? now } });
+    if (first.count === 0 || p.lastViewedAt) return;
     const customerName = p.lead?.customerName && p.lead.customerName !== 'Unknown customer' ? p.lead.customerName : 'Your customer';
     await emitNotification({
       agencyId: p.agencyId, userId: staffFor(p),
