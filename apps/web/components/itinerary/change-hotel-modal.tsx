@@ -142,7 +142,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
         {source !== 'loading' && filtered.map((h) => (
           <div key={h.id} className={`p-4 rounded-md border ${h.id === currentHotelId ? 'border-crimson-500 bg-crimson-50/40' : 'border-border-subtle bg-surface'}`}>
             <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4">
-              <div className="relative w-full h-32 sm:w-28 sm:h-24 rounded-md bg-surface-2 flex items-center justify-center flex-shrink-0 overflow-hidden text-[rgb(var(--text-tertiary))]">
+              <div className={`relative w-full h-32 sm:w-28 sm:h-24 rounded-md bg-surface-2 ${h.thumb ? 'flex' : 'hidden sm:flex'} items-center justify-center flex-shrink-0 overflow-hidden text-[rgb(var(--text-tertiary))]`}>
                 <Building2 className="w-7 h-7" />
                 {h.thumb && (
                   <img src={h.thumb} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
@@ -191,6 +191,6 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
 function SourceBadge({ source, liveCount }: { source: Source; liveCount: number }) {
   if (source === 'loading') return null;
   if (source === 'live') return <Pill variant="success">{liveCount} with live prices</Pill>;
-  if (source === 'unsupported-city') return <Pill variant="warning">Sample prices — live rates aren&apos;t available for this city</Pill>;
-  return <Pill variant="warning">Sample prices — live rates unavailable right now</Pill>;
+  if (source === 'unsupported-city') return <Pill variant="warning" className="whitespace-normal">Sample prices — live rates aren&apos;t available for this city</Pill>;
+  return <Pill variant="warning" className="whitespace-normal">Sample prices — live rates unavailable right now</Pill>;
 }

@@ -53,6 +53,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   const addTransfer = useItineraryStore((s) => s.addTransfer);
   const setArrivalDetails = useItineraryStore((s) => s.setArrivalDetails);
   const setDepartureDetails = useItineraryStore((s) => s.setDepartureDetails);
+  const setNarrative = useItineraryStore((s) => s.setNarrative);
   const [saveOpen, setSaveOpen] = useState(false);
   const [hydrating, setHydrating] = useState(false);
   const [hydrateFailed, setHydrateFailed] = useState(false);
@@ -226,7 +227,8 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
         <div className="shell py-3 flex items-center justify-between gap-x-4 gap-y-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Stepper step={2} editHref={locked ? undefined : editHref} />
-            {!locked && <ButtonLink href={editHref as any} size="sm" variant="ghost" className="gap-1.5"><Pencil className="w-3.5 h-3.5" aria-hidden />Edit trip details</ButtonLink>}
+            {/* On phones the "Trip details" step above is the link. */}
+            {!locked && <ButtonLink href={editHref as any} size="sm" variant="ghost" className="hidden sm:inline-flex gap-1.5"><Pencil className="w-3.5 h-3.5" aria-hidden />Edit trip details</ButtonLink>}
           </div>
           <div className="text-right min-w-0">
             <p className="text-[12px] font-bold text-ink truncate"><span className="font-mono">{saved?.code ?? 'Unsaved trip'}</span>{saved?.customerName && saved.customerName !== 'Unknown customer' ? ` · ${saved.customerName}` : ''} · {itinerary.destinations.map((d) => d.cityName).join(' → ')}</p>
@@ -387,6 +389,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                     }}
                     onSetArrivalDetails={(details) => setArrivalDetails(itinerary.id, d.dayNo, details)}
                     onSetDepartureDetails={(details) => setDepartureDetails(itinerary.id, d.dayNo, details)}
+                    onSetNarrative={(text) => setNarrative(itinerary.id, d.dayNo, text)}
                     arrivalPrefill={(() => {
                       const segs = itinerary.flights?.segments;
                       const seg = segs?.[segs.length - 1];

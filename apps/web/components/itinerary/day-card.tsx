@@ -5,7 +5,9 @@ import { Pill } from '@/components/ui/pill';
 import { useMoney } from '@/components/providers/currency-provider';
 import { toast } from '@/components/ui/toast';
 import type { Day, Activity } from '@/lib/itinerary/types';
-import { Bed, Check, X, Plus, ChevronDown, Plane, Car } from 'lucide-react';
+import { Bed, Check, X, Plus, ChevronDown, Plane, Car, Pencil } from 'lucide-react';
+import { Dialog } from '@/components/ui/dialog';
+import { NARRATIVE_MAX } from '@/lib/itinerary/store';
 import { AddActivityModal } from './add-activity-modal';
 import { FlightDetailsModal } from './flight-details-modal';
 import { AddTransferModal } from './add-transfer-modal';
@@ -31,6 +33,8 @@ interface Props {
   onReplaceTransfer?: (oldId: string, transfer: Transfer) => void;
   onSetArrivalDetails?:   (details: { flightNumber: string; arrivalTime: string }) => void;
   onSetDepartureDetails?: (details: { flightNumber: string; departureTime: string }) => void;
+  /** Lets the agent write the day's text in their own words. */
+  onSetNarrative?: (text: string) => void;
   // Auto-fill values derived from the flight attached via Flights search.
   arrivalPrefill?:   { flightNumber: string; time: string };
   departurePrefill?: { flightNumber: string; time: string };
@@ -43,7 +47,7 @@ const heading = (d: Day) => {
   return `Stay in ${d.cityName}`;
 };
 
-export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onSetArrivalDetails, onSetDepartureDetails, arrivalPrefill, departurePrefill }: Props) {
+export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onSetArrivalDetails, onSetDepartureDetails, onSetNarrative, arrivalPrefill, departurePrefill }: Props) {
   const money = useMoney();
   const [slotOpen, setSlotOpen] = useState<'morning'|'afternoon'|'evening' | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -51,6 +55,8 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode,
   const [transferOpen, setTransferOpen] = useState(false);
   const [changing, setChanging] = useState<Transfer | undefined>();   // the transfer being swapped, if any
   const [rentalOpen, setRentalOpen] = useState(false);
+  const [textOpen, setTextOpen] = useState(false);
+  const [draft, setDraft] = useState('');
 
   // Does this day already have a transfer matching its type? Arrival/departure days
   // expect an airport transfer; if it was removed, surface a re-add button.
@@ -116,11 +122,18 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode,
           )}
 
           <p className={`text-[13.5px] text-[rgb(var(--text-secondary))] leading-relaxed ${expanded ? '' : 'line-clamp-2'}`}>{day.narrative}</p>
-          {day.narrative.length > 130 && (
-            <button className="mt-1 text-xs font-bold text-crimson-700 hover:underline inline-flex items-center gap-1" onClick={() => setExpanded(!expanded)}>
-              {expanded ? 'Show less' : 'Show more'} <ChevronDown className={`w-3 h-3 transition-transform ${expanded ? 'rotate-180' : ''}`} />
-            </button>
-          )}
+          <div className="mt-1 flex flex-wrap items-center gap-x-4">
+            {day.narrative.length > 130 && (
+              <button type="button" aria-expanded={expanded} className="hit-area text-xs font-bold text-crimson-700 hover:underline inline-flex items-center gap-1" onClick={() => setExpanded(!expanded)}>
+                {expanded ? 'Show less' : 'Show more'} <ChevronDown className={`w-3 h-3 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden />
+              </button>
+            )}
+            {onSetNarrative && (
+              <button type="button" onClick={() => { setDraft(day.narrative); setTextOpen(true); }} aria-label={`Edit the text for day ${day.dayNo}`} className="hit-area text-xs font-bold text-crimson-700 hover:underline inline-flex items-center gap-1">
+                <Pencil className="w-3 h-3" aria-hidden />Edit text
+              </button>
+            )}
+          </div>
 
           {/* Slots: filled cells and ghost cells share one geometry. */}
           {day.type !== 'transit' && (
@@ -169,7 +182,7 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode,
                       <span className="block text-[12px] text-[rgb(var(--text-secondary))] tnum">{t.kind === 'rental' ? `${t.leamigoRental?.vehicleName ?? 'Car'} · starts ${t.leamigoRental?.pickupTime ?? ''}` : `${vehicleLabel(t.vehicle)} · ${t.bagsAllowed} bags${t.leamigo?.extras?.length ? ` · With ${t.leamigo.extras.map((x) => x.name).join(', ')}` : ''}`}</span>
                     </span>
                     <span className="ml-8 sm:ml-0 flex flex-1 sm:flex-none items-center justify-end gap-3">
-                    <span className="text-right mr-auto sm:mr-0">
+                    <span className="mr-auto sm:mr-0 sm:text-right">
                       <span className="money block text-[13.5px] text-ink">{money(t.pricePaise)}</span>
                       {isIndicativeTransfer(t) && <Pill variant="warning" className="mt-0.5">{INDICATIVE_LABEL}</Pill>}
                     </span>
@@ -271,6 +284,21 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, hotelAtlasCode,
           passengers={(paxAdults ?? 2) + (paxChildren ?? 0)}
           onPick={(t) => { onAddTransfer(t); toast.success('Car with driver added', `${t.leamigoRental?.hours}h from ${t.leamigoRental?.pickupTime}.`); }}
         />
+      )}
+
+      {textOpen && onSetNarrative && (
+        <Dialog open={textOpen} onClose={() => setTextOpen(false)} title={`Day ${day.dayNo} text`} size="md">
+          <form onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; onSetNarrative(draft); setTextOpen(false); toast.success(`Day ${day.dayNo} text updated`); }} className="space-y-3">
+            <label htmlFor={`day-text-${day.dayNo}`} className="text-sm text-[rgb(var(--text-secondary))] block">Your customer sees this on the proposal and the PDF. Add meals, a guide or anything else you arrange yourself.</label>
+            <textarea id={`day-text-${day.dayNo}`} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={NARRATIVE_MAX} required rows={6} autoFocus
+              className="w-full rounded-md border border-border bg-surface px-3.5 py-2.5 text-[15px] text-ink hover:border-border-strong focus:border-crimson-700 focus:outline-none focus:ring-2 focus:ring-crimson-700/15" />
+            <p className="text-[11px] text-[rgb(var(--text-tertiary))] text-right tnum">{draft.length} / {NARRATIVE_MAX}</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setTextOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={!draft.trim()}>Save text</Button>
+            </div>
+          </form>
+        </Dialog>
       )}
 
       {flightOpen && (day.type === 'arrival' || day.type === 'departure') && (

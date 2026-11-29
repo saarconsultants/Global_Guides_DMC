@@ -37,7 +37,7 @@ export function PriceRail({ itinerary, onSave, saveLabel, lockedNote, canViewCos
       <div className="px-5 pt-4 pb-3">
         <div className="flex items-center justify-between">
           <h3 className="text-[16px] font-extrabold text-ink">Price summary</h3>
-          <a href="#trip-summary" className="inline-flex items-center gap-0.5 text-[12px] font-bold text-crimson-700 hover:underline">Full summary <ArrowRight className="w-3 h-3" /></a>
+          <a href="#trip-summary" className="hidden lg:inline-flex items-center gap-0.5 text-[12px] font-bold text-crimson-700 hover:underline">Full summary <ArrowRight className="w-3 h-3" aria-hidden /></a>
         </div>
         {!canViewCost && <p className="mt-1 text-[12px] text-[rgb(var(--text-secondary))]">Prices include your agency&apos;s markup.</p>}
         <ul className="mt-3 divide-y divide-border-subtle text-[13.5px]">

@@ -150,7 +150,7 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-ink text-sm inline-flex items-center gap-2">
                   {a.name}
-                  {a.listOnly ? <Pill variant="warning">{listOnlyLabel(a)}</Pill> : supplierOf(a) ? <Pill variant="success">Live · {supplierOf(a)}</Pill> : <Pill variant="warning">Sample</Pill>}
+                  {a.listOnly ? <Pill variant="warning">{listOnlyLabel(a)}</Pill> : supplierOf(a) ? <Pill variant="success">Live price</Pill> : <Pill variant="warning">Sample</Pill>}
                 </p>
                 <div className="mt-1 flex items-center gap-2 text-xs text-[rgb(var(--text-secondary))]">
                   {fmtDuration(a.durationMin) && <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{fmtDuration(a.durationMin)}</span>}
@@ -210,7 +210,7 @@ function ActivityDetail({ a, date, isCurrent, onBack, onAdd, onOption, onBookabl
       <div>
         <h3 className="text-lg font-semibold text-ink inline-flex items-center gap-2">
           {a.name}
-          {a.listOnly ? <Pill variant="warning">{listOnlyLabel(a)}</Pill> : supplierOf(a) ? <Pill variant="success">Live · {supplierOf(a)}</Pill> : <Pill variant="warning">Sample</Pill>}
+          {a.listOnly ? <Pill variant="warning">{listOnlyLabel(a)}</Pill> : supplierOf(a) ? <Pill variant="success">Live price</Pill> : <Pill variant="warning">Sample</Pill>}
         </h3>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[rgb(var(--text-secondary))]">
           {fmtDuration(a.durationMin) && <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{fmtDuration(a.durationMin)}</span>}

@@ -24,6 +24,8 @@ interface ItineraryStoreState {
   toggleVisa: (id: string, countryCode: string, included: boolean, pricePaise?: number) => void;
   setArrivalDetails: (id: string, dayNo: number, details: { flightNumber: string; arrivalTime: string }) => void;
   setDepartureDetails: (id: string, dayNo: number, details: { flightNumber: string; departureTime: string }) => void;
+  /** The agent's own text for a day (shown to the customer). Empty text is ignored. */
+  setNarrative: (id: string, dayNo: number, text: string) => void;
 }
 
 export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
@@ -174,7 +176,16 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       const cur = s.byId[id]; if (!cur) return s;
       return { byId: { ...s.byId, [id]: { ...cur, days: cur.days.map((d) => d.dayNo === dayNo ? { ...d, departureDetails: details } : d) } } };
     }),
+
+  setNarrative: (id, dayNo, text) =>
+    set((s) => {
+      const cur = s.byId[id]; const t = text.trim().slice(0, NARRATIVE_MAX);
+      if (!cur || !t) return s;
+      return { byId: { ...s.byId, [id]: { ...cur, days: cur.days.map((d) => d.dayNo === dayNo ? { ...d, narrative: t } : d) } } };
+    }),
 }));
+
+export const NARRATIVE_MAX = 2000;
 
 function recalcPerAdult(it: Itinerary): number {
   const adults = it.intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;
