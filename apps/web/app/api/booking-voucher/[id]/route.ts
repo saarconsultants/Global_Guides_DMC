@@ -48,6 +48,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     rate,
     itinerary,
     supplierHotels: booking.supplierJson ? JSON.parse(booking.supplierJson) : undefined,
+    isTest: booking.isTest,
   }));
 
   return new NextResponse(stream as any, {

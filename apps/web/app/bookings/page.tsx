@@ -13,6 +13,7 @@ import { Briefcase, FileCheck } from 'lucide-react';
 import Link from 'next/link';
 import { SupplierItems, type SupplierRow } from '@/components/bookings/supplier-items';
 import type { SupplierItem } from '@/lib/bookings/confirm';
+import { TEST_BOOKING_LABEL } from '@/lib/flags';
 
 function supplierRows(json: string | null): SupplierRow[] {
   if (!json) return [];
@@ -98,7 +99,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                       <div className="font-bold text-ink truncate">{b.proposal.lead?.customerName ?? '—'}</div>
                       <div className="text-[13px] text-[rgb(var(--text-secondary))] break-words">{b.proposal.name}</div>
                     </div>
-                    <Pill variant={statusVariant[b.status] ?? 'neutral'}>{statusLabel(b.status)}</Pill>
+                    <span className="flex gap-1.5 shrink-0">{b.isTest && <Pill variant="warning" title={TEST_BOOKING_LABEL}>Test</Pill>}<Pill variant={statusVariant[b.status] ?? 'neutral'}>{statusLabel(b.status)}</Pill></span>
                   </div>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[12.5px] tnum">
                     <span className="text-[rgb(var(--text-secondary))]">Travel <span className="font-mono text-ink">{formatDateShort(b.proposal.travelDate)}</span> · Booked <span className="font-mono">{formatDateShort(b.bookedAt)}</span></span>
@@ -136,7 +137,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                       <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap">{formatDateShort(b.proposal.travelDate)}</td>
                       <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap text-[rgb(var(--text-secondary))]">{formatDateShort(b.bookedAt)}</td>
                       <td className="py-3 pr-4 money text-right">{fmt(b.paidPaise)}</td>
-                      <td className="py-3 pr-4"><Pill variant={statusVariant[b.status] ?? 'neutral'}>{statusLabel(b.status)}</Pill></td>
+                      <td className="py-3 pr-4"><span className="inline-flex gap-1.5">{b.isTest && <Pill variant="warning" title={TEST_BOOKING_LABEL}>Test</Pill>}<Pill variant={statusVariant[b.status] ?? 'neutral'}>{statusLabel(b.status)}</Pill></span></td>
                       <td className="py-3 pr-4 font-mono text-xs text-[rgb(var(--text-secondary))]">{b.pnrs ?? '—'}</td>
                       <td className="py-3 pl-4 text-right whitespace-nowrap space-x-3">
                         {b.supplierJson && <SupplierItems bookingId={b.id} code={b.proposal.code} items={supplierRows(b.supplierJson)} />}

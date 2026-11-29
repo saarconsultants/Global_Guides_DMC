@@ -11,7 +11,8 @@ import { prepareHotelBookings, signQuote, PRICE_TOLERANCE_PCT } from '@/lib/book
 import { prepareTransfers } from '@/lib/bookings/leamigo';
 import { prepareUnifyStays } from '@/lib/bookings/unifystays';
 import { leamigoIsLive } from '@/lib/transfers/leamigo';
-import { sampleItems } from '@/lib/bookings/sample';
+import { sampleItems, bookingMode } from '@/lib/bookings/sample';
+import { TEST_BOOKING_LABEL } from '@/lib/flags';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,11 @@ export async function POST(req: Request) {
   if (!p) return NextResponse.json({ ok: false, error: 'Proposal not found.' }, { status: 404 });
   const it = proposalToItinerary(p as any);
   if (!it) return NextResponse.json({ ok: false, error: 'Proposal data is unreadable.' }, { status: 422 });
+  // Test-system suppliers: say so before anyone types guest details, and never price-check a refused trip.
+  const bm = bookingMode(it);
+  if (bm.mode === 'BLOCKED') {
+    return NextResponse.json({ ok: true, hotels: [], transfers: [], manual: [], problems: [{ cityName: 'Booking', hotelName: 'Online booking', reason: bm.reason }], tolerancePct: PRICE_TOLERANCE_PCT, rooms: it.intake.rooms, leadName: p.lead?.customerName ?? null });
+  }
 
   const [hb, us, tr] = await Promise.all([
     prepareHotelBookings(it),
@@ -46,5 +52,6 @@ export async function POST(req: Request) {
     tolerancePct: PRICE_TOLERANCE_PCT,
     rooms: it.intake.rooms,
     leadName: p.lead?.customerName ?? null,
+    testBooking: bm.mode === 'TEST' ? TEST_BOOKING_LABEL : undefined,
   });
 }

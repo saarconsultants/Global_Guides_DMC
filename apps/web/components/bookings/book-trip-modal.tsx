@@ -35,7 +35,7 @@ interface Hotel { supplier?: 'UNIFYSTAYS'; unify?: { requirements: Array<{ code:
 interface Issue { cityName: string; hotelName: string; reason: string }
 interface TQ { product?: 'transfer' | 'rental' | 'activity'; key: string; fromName: string; toName: string; pickupDate: string; pickupTime: string; vehicleName: string; provider: string; netPaise: number; quotedPaise: number; priceChangePct: number; sameVehicle: boolean; cancellationText: string; kind: string }
 interface Contact { salutation: 'Mr' | 'Mrs' | 'Ms' | 'Miss' | 'Dr'; firstName: string; lastName: string; email: string; phone: string; flightNumber: string }
-interface Prep { hotels: Hotel[]; transfers: TQ[]; manual: Issue[]; problems: Issue[]; token?: string; expiresAt?: string; tolerancePct: number; rooms: Array<{ adults: number; children?: number }>; leadName: string | null }
+interface Prep { hotels: Hotel[]; transfers: TQ[]; manual: Issue[]; problems: Issue[]; token?: string; expiresAt?: string; tolerancePct: number; rooms: Array<{ adults: number; children?: number }>; leadName: string | null; testBooking?: string }
 interface Guest { name: string; surname: string; title: string; dob?: string; passportNo?: string; passportExpiry?: string; passportCountry?: string }
 const blank = (over: Partial<Guest> = {}): Guest => ({ name: '', surname: '', title: '', ...over });
 // Extra details some hotel suppliers ask for. NATIONALITY shares the passport-country field.
@@ -210,6 +210,7 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
                 </div>
               ))}
 
+              {prep.testBooking && <Note tone="warn">{prep.testBooking}. These suppliers are on their test systems: nothing is reserved and your wallet is not charged.</Note>}
               {prep.manual.length > 0 && <Note tone="info">Booked by our team after confirmation: {prep.manual.map((m) => `${m.hotelName} (${m.cityName})`).join(', ')}.</Note>}
               {prep.problems.map((p, i) => <Note key={i} tone="warn">{p.hotelName} ({p.cityName}): {p.reason}</Note>)}
 
