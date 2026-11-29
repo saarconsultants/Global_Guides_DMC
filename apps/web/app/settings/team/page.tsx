@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { requireAgency } from '@/lib/auth/ctx';
 import { can, denyReason } from '@/lib/auth/permissions';
-import { createInviteAction, revokeInviteAction, removeTeamMemberAction } from '@/app/actions/team';
+import { createInviteAction, revokeInviteAction, removeTeamMemberAction, changeMemberRoleAction } from '@/app/actions/team';
 import { formatDateShort } from '@/lib/utils';
 import { MailPlus } from 'lucide-react';
 import { SettingsTabs, SETTINGS_CONTAINER } from '@/components/settings/settings-tabs';
@@ -179,6 +179,16 @@ function MemberActions({ u, isOwner, selfId }: { u: { id: string; email: string;
   if (!isOwner || u.id === selfId) return null;
   return (
     <div className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
+      {u.role !== 'SUPER_ADMIN' && (
+        <ActionForm action={changeMemberRoleAction.bind(null, u.id)} success="Role changed" className="inline-flex items-center gap-1.5">
+          <select name="role" defaultValue={u.role} aria-label={`Role for ${u.email}`} className="control h-8 w-auto py-0 text-xs">
+            <option value="COUNSELLOR">Counsellor</option>
+            <option value="OPS">Ops</option>
+            <option value="AGENCY_OWNER">Co-owner</option>
+          </select>
+          <button type="submit" className="inline-flex items-center min-h-6 hit-area text-crimson-700 hover:underline text-xs font-medium">Change role</button>
+        </ActionForm>
+      )}
       {u.role !== 'SUPER_ADMIN' && <ResetPasswordButton userId={u.id} email={u.email} />}
       <ActionForm action={removeTeamMemberAction.bind(null, u.id)} confirm="Remove this team member? They lose access immediately." success="Member removed" className="inline">
         <button className="inline-flex items-center min-h-6 hit-area text-danger-500 hover:underline text-xs font-medium">Remove</button>

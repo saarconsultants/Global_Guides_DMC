@@ -1,5 +1,6 @@
 'use client';
 import { Check } from 'lucide-react';
+import { INK, onColor } from '@/lib/color';
 
 interface Props {
   agency: {
@@ -26,7 +27,7 @@ export function BrandingPreview({ agency }: Props) {
           <span className="w-2.5 h-2.5 rounded-full bg-danger-500/60" />
           <span className="w-2.5 h-2.5 rounded-full bg-warning-500/60" />
           <span className="w-2.5 h-2.5 rounded-full bg-success-500/60" />
-          <span className="ml-3 text-[11px] text-[rgb(var(--text-tertiary))] font-mono truncate">app.globalguides.com/p/abc…</span>
+          <span className="ml-3 text-[11px] text-[rgb(var(--text-tertiary))] font-mono truncate">app.globalguidesdmc.com/p/abc…</span>
         </div>
 
         {/* Hero — mirrors the customer page: flat ink band, logo on a white plate. */}
@@ -46,13 +47,13 @@ export function BrandingPreview({ agency }: Props) {
           <p className="mt-1 text-xs text-white/75">Your trip proposal from {name}.</p>
         </div>
         {/* Price stub in the primary colour, accent on the secondary action. */}
-        <div className="px-4 py-3 text-white flex items-center justify-between gap-2" style={{ background: primary }}>
+        <div className="px-4 py-3 flex items-center justify-between gap-2" style={{ background: primary, color: onColor(primary) }}>
           <div>
-            <p className="text-[11px] uppercase tracking-[0.14em] font-bold text-white/75">Trip total</p>
+            <p className="text-[11px] uppercase tracking-[0.14em] font-bold opacity-75">Trip total</p>
             <p className="money text-[16px] leading-tight">₹1,84,500</p>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="text-[10.5px] font-bold px-2.5 py-1.5 rounded bg-white" style={{ color: primary }}>Accept</span>
+            <span className="text-[10.5px] font-bold px-2.5 py-1.5 rounded" style={{ background: onColor(primary) === INK ? INK : '#FFFFFF', color: primary }}>Accept</span>
             <span className="text-[10.5px] font-bold px-2.5 py-1.5 rounded" style={{ background: accent, color: '#081428' }}>Changes</span>
           </div>
         </div>

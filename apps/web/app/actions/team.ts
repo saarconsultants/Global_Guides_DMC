@@ -76,6 +76,20 @@ export async function removeTeamMemberAction(userId: string): Promise<Result> {
   return { ok: true };
 }
 
+/** Owner changes a teammate's role. Takes effect on their next page load (getActor reads the role from the database). */
+export async function changeMemberRoleAction(userId: string, formData: FormData): Promise<Result> {
+  const r = await checkPermission('team.manage');
+  if (!r.ok) return r;
+  // Not your own role: an agency always keeps the owner who is making the change.
+  if (userId === r.actor.userId) return { ok: false, error: 'You can’t change your own role.' };
+  const role = String(formData.get('role') ?? '');
+  if (!VALID_ROLES.includes(role as any)) return { ok: false, error: 'Choose a role.' };
+  const updated = await db.user.updateMany({ where: { id: userId, agencyId: r.actor.agencyId, role: { not: 'SUPER_ADMIN' } }, data: { role } });
+  if (updated.count === 0) return { ok: false, error: 'That team member could not be found.' };
+  revalidatePath('/settings/team');
+  return { ok: true, message: `Their role is now ${role === 'AGENCY_OWNER' ? 'Co-owner' : roleLabel(role)}. It applies from their next page.` };
+}
+
 /** Agency owner sets a new password for a teammate who has forgotten theirs. Signs the teammate out everywhere. */
 export async function resetMemberPasswordAction(userId: string, formData: FormData): Promise<Result> {
   const r = await checkPermission('team.manage');

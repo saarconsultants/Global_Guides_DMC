@@ -68,7 +68,8 @@ export async function saveSalesSettingsAction(formData: FormData): Promise<Resul
   if (rulesRaw) {
     try {
       const parsed = JSON.parse(rulesRaw);
-      if (Array.isArray(parsed)) rules = parsed.filter(isValidRule);
+      // A reversed date range would never match a trip; swap it rather than keep a dead rule.
+      if (Array.isArray(parsed)) rules = parsed.filter(isValidRule).map((x) => (x.start && x.end && x.end < x.start ? { ...x, start: x.end, end: x.start } : x));
     } catch { return { ok: false, error: 'The destination and season rules could not be read. Reload the page and try again.' }; }
   }
 

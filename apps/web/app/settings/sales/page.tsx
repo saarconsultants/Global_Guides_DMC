@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { redirect } from 'next/navigation';
 import { requireAgency } from '@/lib/auth/ctx';
 import { can } from '@/lib/auth/permissions';
@@ -52,7 +52,7 @@ export default async function SalesSettingsPage() {
         <p className="text-[14px] text-[rgb(var(--text-secondary))] mt-1 max-w-2xl">Set how much you add over net cost. A destination or season rule sets the markup for the whole trip; otherwise each product uses its own markup, or the default.</p>
       </div>
 
-      <ActionForm action={saveSalesSettingsAction} success="Sales settings saved" className="flex flex-col gap-5 max-w-4xl">
+      <ActionForm action={saveSalesSettingsAction} success="Sales settings saved" guardUnsaved className="flex flex-col gap-5 max-w-4xl">
         <fieldset disabled={lookOnly} className="contents">
         <Card>
           <CardContent className="pt-6 space-y-4">
@@ -73,7 +73,7 @@ export default async function SalesSettingsPage() {
             <h2 className="text-lg font-semibold text-ink inline-flex items-center gap-2"><Percent className="w-4 h-4 text-crimson-700" />Default markup</h2>
             <p className="text-xs text-[rgb(var(--text-secondary))]">Applied across all products unless an override below kicks in.</p>
             <div className="flex items-center gap-3 max-w-xs">
-              <Input name="markupPct" aria-label="Default markup percent" type="number" defaultValue={agency.markupPct} step={0.5} min={0} max={100} required />
+              <Input name="markupPct" aria-label="Default markup percent" type="number" defaultValue={agency.markupPct} step="any" min={0} max={100} required />
               <span className="text-sm text-[rgb(var(--text-secondary))]">%</span>
             </div>
           </CardContent>
@@ -92,7 +92,7 @@ export default async function SalesSettingsPage() {
                     <span className="inline-flex items-center gap-1.5"><Icon className="w-3.5 h-3.5 text-crimson-700" />{label}</span>
                   </Label>
                   <div className="flex items-center gap-2">
-                    <Input name={`markup_${key}`} type="number" step={0.5} min={0} max={100} defaultValue={overrides[key] ?? ''} placeholder={`Default (${agency.markupPct}%)`} aria-label={`${label} markup percent`} />
+                    <Input name={`markup_${key}`} type="number" step="any" min={0} max={100} defaultValue={overrides[key] ?? ''} placeholder={`Default (${agency.markupPct}%)`} aria-label={`${label} markup percent`} />
                     <span className="text-sm text-[rgb(var(--text-secondary))]">%</span>
                   </div>
                 </div>
@@ -140,7 +140,6 @@ export default async function SalesSettingsPage() {
 
         {!lookOnly && (
           <div className="flex items-center justify-end gap-2">
-            <ButtonLink href="/settings" variant="ghost">Cancel</ButtonLink>
             <Button type="submit">Save sales settings</Button>
           </div>
         )}
