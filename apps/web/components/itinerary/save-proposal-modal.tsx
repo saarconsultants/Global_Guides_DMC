@@ -6,6 +6,7 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Check, Copy, ExternalLink, MessageCircle, Mail, Percent } from 'lucide-react';
+import { markProposalSentAction } from '@/app/actions/save-proposal';
 
 interface Props {
   open: boolean;
@@ -14,7 +15,7 @@ interface Props {
   netPaise: number;
   /** The saved proposal being edited: its customer details are prefilled and saving updates it. */
   editing?: { code: string; status: string; customerName?: string; customerEmail?: string; customerPhone?: string };
-  onSave: (args: { customer: { name: string; email?: string; phone?: string }; markupPct: number }) => Promise<{ ok: true; code: string; shareToken: string } | { ok: false; error: string }>;
+  onSave: (args: { customer: { name: string; email?: string; phone?: string }; markupPct: number }) => Promise<{ ok: true; id: string; code: string; shareToken: string } | { ok: false; error: string }>;
 }
 
 const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString('en-IN')}`;
@@ -35,7 +36,9 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
   const [markupTouched, setMarkupTouched] = useState(false);
   useEffect(() => { if (!markupTouched) setMarkup(String(defaultMarkupPct)); }, [defaultMarkupPct, markupTouched]);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ code: string; shareToken: string } | null>(null);
+  const [result, setResult] = useState<{ id: string; code: string; shareToken: string } | null>(null);
+  // Sharing the link from here (copy, WhatsApp, email) marks a draft as Sent.
+  const markSent = () => { if (result) void markProposalSentAction(result.id); };
   const [error, setError] = useState<string | null>(null);
 
   const markupPct = Math.max(0, Math.min(100, parseFloat(markup) || 0));
@@ -50,7 +53,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
     const r = await onSave({ customer: { name: name || 'Unknown customer', email: email || (editing ? '' : undefined), phone: phone || (editing ? '' : undefined) }, markupPct });
     setBusy(false);
     if (r.ok) {
-      setResult({ code: r.code, shareToken: r.shareToken });
+      setResult({ id: r.id, code: r.code, shareToken: r.shareToken });
       toast.success(editing ? `${r.code} updated` : `Proposal saved as ${r.code}`, editing ? 'The customer link is the same and now shows the new version.' : 'Share the link with your customer to track their response.');
     } else {
       setError(r.error);
@@ -123,21 +126,21 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
             <Label>Customer share link</Label>
             <div className="flex items-center gap-2">
               <Input value={shareUrl} readOnly className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-              <Button size="icon" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl); toast.success('Link copied'); }} aria-label="Copy link" title="Copy link">
+              <Button size="icon" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl); toast.success('Link copied'); markSent(); }} aria-label="Copy link" title="Copy link">
                 <Copy className="w-4 h-4" />
               </Button>
             </div>
-            <p className="text-xs text-[rgb(var(--text-secondary))] mt-1.5">They don't need to log in. You'll see their status change here the moment they open it.</p>
+            <p className="text-xs text-[rgb(var(--text-secondary))] mt-1.5">They don't need to log in. The proposal shows as Opened on the Proposals page when they view it (your own previews don't count).</p>
           </div>
 
           {/* Share buttons */}
           <div>
             <Label>Share now</Label>
             <div className="grid grid-cols-2 gap-2">
-              <a href={waUrl()} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-[#107C41] text-white text-sm font-semibold hover:bg-[#0B6334] transition-colors">
+              <a href={waUrl()} onClick={markSent} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-[#107C41] text-white text-sm font-semibold hover:bg-[#0B6334] transition-colors">
                 <MessageCircle className="w-4 h-4" />WhatsApp
               </a>
-              <a href={mailtoUrl()} className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-action-500 text-white text-sm font-semibold hover:bg-action-600 transition-colors">
+              <a href={mailtoUrl()} onClick={markSent} className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-action-500 text-white text-sm font-semibold hover:bg-action-600 transition-colors">
                 <Mail className="w-4 h-4" />Email
               </a>
             </div>

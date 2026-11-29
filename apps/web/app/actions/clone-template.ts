@@ -1,24 +1,16 @@
 'use server';
 import { db } from '@/lib/db/client';
-import { requireAgency } from '@/lib/auth/ctx';
+import { requirePermission } from '@/lib/auth/permissions';
 import { composeItineraryAction } from './compose-itinerary';
 import type { IntakeForm } from '@/lib/itinerary/types';
 import { redirect } from 'next/navigation';
 // Compose an Itinerary in-process, persist it as a Draft Proposal,
 // then redirect the agent to /itinerary/[id]/customize which hydrates from DB.
 import { computeAndRecordCommissions } from '@/lib/db/commissions';
-import { randomBytes } from 'node:crypto';
-
-function genCode() {
-  const n = Math.floor(10000 + Math.random() * 89999);
-  return `GG-${n}`;
-}
-function genShareToken() {
-  return randomBytes(18).toString('base64url');
-}
+import { createProposalWithCode, genShareToken, priceProposal } from '@/lib/db/proposals';
 
 export async function cloneTemplateAction(templateId: string): Promise<{ proposalId: string }> {
-  const actor = await requireAgency();
+  const actor = await requirePermission('trip.build');
   const tpl = await db.itineraryTemplate.findUnique({ where: { id: templateId } });
   if (!tpl) throw new Error('Template not found');
 
@@ -42,29 +34,24 @@ export async function cloneTemplateAction(templateId: string): Promise<{ proposa
   // (with our 90s cache, repeat clones of the same template don't re-hit the API).
   const it = await composeItineraryAction(intake);
 
-  const total = BigInt(it.pricePaise);
-  const netCost = BigInt(Math.round(Number(total) * 0.85));
-  const markup = total - netCost;
-
-  const proposal = await db.proposal.create({
-    data: {
-      code: genCode(),
-      agencyId: actor.agencyId,
-      ownerUserId: actor.userId,
-      templateId: tpl.id,
-      name: tpl.title,
-      travelDate: departureDate,
-      nationality: intake.nationality,
-      travelers: JSON.stringify({ rooms: intake.rooms }),
-      destinations: JSON.stringify(it.destinations),
-      days: JSON.stringify(it.days),
-      visa: JSON.stringify(it.visa),
-      insurance: JSON.stringify(it.insurance),
-      netCostPaise: netCost, markupPaise: markup,
-      pricePaise: total, pricePerAdultPaise: BigInt(it.pricePerAdultPaise),
-      shareToken: genShareToken(),
-      status: 'DRAFT',
-    },
+  // Priced like any saved proposal: server-side net, the agency's markup rules, tax and validity.
+  // No lead yet: the agent's first save creates it with the customer's details.
+  const price = await priceProposal(actor.agencyId, it);
+  const proposal = await createProposalWithCode({
+    agencyId: actor.agencyId,
+    ownerUserId: actor.userId,
+    templateId: tpl.id,
+    name: tpl.title,
+    travelDate: departureDate,
+    nationality: intake.nationality,
+    travelers: JSON.stringify({ rooms: intake.rooms }),
+    destinations: JSON.stringify(it.destinations),
+    days: JSON.stringify(it.days),
+    visa: JSON.stringify(it.visa),
+    insurance: JSON.stringify(it.insurance),
+    ...price.record,
+    shareToken: genShareToken(),
+    status: 'DRAFT',
   });
   await computeAndRecordCommissions(proposal.id);
 

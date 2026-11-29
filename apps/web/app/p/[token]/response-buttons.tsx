@@ -1,12 +1,17 @@
 'use client';
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, MessageSquare, Loader2 } from 'lucide-react';
+import { Check, MessageSquare, Loader2, X } from 'lucide-react';
 import { ACCEPT_EVENT } from './accept-cta';
 
-type Mode = null | 'accept' | 'changes';
+type Mode = null | 'accept' | 'changes' | 'decline';
+type Payload = { action: 'ACCEPT' } | { action: 'REQUEST_CHANGES'; message: string } | { action: 'DECLINE'; reason?: string };
 
-export function ResponseButtons({ token, accent = '#C9A24A' }: { token: string; accent?: string }) {
+/**
+ * Accept / Ask for changes / Decline. `canAccept` is false on an expired quote: the customer can still
+ * ask for changes (a fresh quote) or decline, and the server refuses an expired acceptance anyway.
+ */
+export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#081428', canAccept = true }: { token: string; accent?: string; accentText?: string; canAccept?: boolean }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [mode, setMode] = useState<Mode>(null);
@@ -14,15 +19,24 @@ export function ResponseButtons({ token, accent = '#C9A24A' }: { token: string; 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [changesSent, setChangesSent] = useState(false);
+  const honeypot = useRef<HTMLInputElement>(null);
+  const triggers = useRef<HTMLDivElement>(null);
 
   // The top stub and the phone bar jump here and open the confirmation.
   useEffect(() => {
+    if (!canAccept) return;
     const open = () => { setMode('accept'); setError(null); };
     window.addEventListener(ACCEPT_EVENT, open);
     return () => window.removeEventListener(ACCEPT_EVENT, open);
-  }, []);
+  }, [canAccept]);
 
-  async function send(payload: { action: 'ACCEPT' } | { action: 'REQUEST_CHANGES'; message: string }) {
+  function close() {
+    setMode(null); setError(null); setMessage('');
+    // Put keyboard focus back on the buttons the customer started from.
+    requestAnimationFrame(() => triggers.current?.querySelector('button')?.focus());
+  }
+
+  async function send(payload: Payload) {
     if (submitting) return;
     setSubmitting(true);
     setError(null);
@@ -30,7 +44,7 @@ export function ResponseButtons({ token, accent = '#C9A24A' }: { token: string; 
       const res = await fetch(`/p/${token}/respond`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, company: honeypot.current?.value || undefined }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.ok) {
@@ -38,14 +52,13 @@ export function ResponseButtons({ token, accent = '#C9A24A' }: { token: string; 
         setSubmitting(false);
         return;
       }
-      if (payload.action === 'ACCEPT') {
-        // Page re-renders with the "accepted" banner; keep the button disabled meanwhile.
-        startTransition(() => router.refresh());
-      } else {
+      if (payload.action === 'REQUEST_CHANGES') {
         setChangesSent(true);
-        setMode(null);
-        setMessage('');
         setSubmitting(false);
+        close();
+      } else {
+        // The page re-renders with the accepted/declined banner; keep the button disabled meanwhile.
+        startTransition(() => router.refresh());
       }
     } catch {
       setError("We couldn't reach the server. Please check your connection and try again.");
@@ -56,34 +69,56 @@ export function ResponseButtons({ token, accent = '#C9A24A' }: { token: string; 
   const errorBox = error && (
     <p role="alert" className="rounded-md bg-white/15 border border-white/30 px-3 py-2 text-sm text-white">{error}</p>
   );
+  const hidden = (
+    <div aria-hidden className="absolute -left-[9999px] w-px h-px overflow-hidden">
+      <label>Company<input ref={honeypot} type="text" name="company" tabIndex={-1} autoComplete="off" /></label>
+    </div>
+  );
+  const cancel = (
+    <button type="button" disabled={submitting} onClick={close} className="min-h-11 px-4 rounded-md text-sm font-semibold text-white/85 hover:text-white hover:bg-white/10 disabled:opacity-50">Cancel</button>
+  );
 
   if (mode === 'accept') {
     return (
-      <div className="mt-6 rounded-md bg-white/10 backdrop-blur-md border border-white/20 p-4 text-sm space-y-3">
+      <div role="group" aria-label="Accept this proposal" className="mt-6 rounded-md bg-white/10 backdrop-blur-md border border-white/20 p-4 text-sm space-y-3">
         <p>By accepting, you confirm you're happy with the plan and price. Your travel agent will reach out to collect payment details and confirm bookings.</p>
         {errorBox}
-        <div className="flex gap-2 justify-end">
-          <button type="button" disabled={submitting} onClick={() => { setMode(null); setError(null); }} className="px-4 py-2 rounded-md text-sm text-navy-100 hover:text-white disabled:opacity-50">Cancel</button>
-          <button type="button" disabled={submitting} onClick={() => send({ action: 'ACCEPT' })} className="px-5 py-2 rounded-md text-sm font-semibold bg-success-500 hover:bg-success-500/90 text-white inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
-            {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} {submitting ? 'Confirming…' : 'Confirm acceptance'}
+        <div className="flex flex-wrap gap-2 justify-end">
+          {cancel}
+          <button type="button" autoFocus disabled={submitting} onClick={() => send({ action: 'ACCEPT' })} className="min-h-11 px-5 rounded-md text-sm font-semibold bg-success-600 hover:bg-success-600/90 text-white inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+            {submitting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Check className="w-4 h-4" aria-hidden />} {submitting ? 'Confirming…' : 'Confirm acceptance'}
           </button>
         </div>
       </div>
     );
   }
 
-  if (mode === 'changes') {
+  if (mode === 'changes' || mode === 'decline') {
+    const changes = mode === 'changes';
     const empty = message.trim().length === 0;
     return (
-      <div className="mt-6 rounded-md bg-white/10 backdrop-blur-md border border-white/20 p-4 text-sm space-y-3">
-        <label htmlFor="change-request" className="block">Tell us what you'd like to change and we'll send you an updated proposal.</label>
-        <textarea id="change-request" value={message} maxLength={2000} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. Different hotel in Paris, fewer activities, July dates instead of June…" className="w-full h-24 rounded-md p-3 text-sm bg-white/10 border border-white/20 text-white placeholder:text-navy-200 focus:outline-none focus:ring-2 focus:ring-white/60" />
+      <div className="relative mt-6 rounded-md bg-white/10 backdrop-blur-md border border-white/20 p-4 text-sm space-y-3">
+        {hidden}
+        <label htmlFor="customer-message" className="block">
+          {changes ? "Tell us what you'd like to change and we'll send you an updated proposal." : 'Sorry this one is not right for you. Tell us why if you like (optional), so we can do better.'}
+        </label>
+        <textarea
+          id="customer-message" autoFocus value={message} maxLength={changes ? 2000 : 1000} onChange={(e) => setMessage(e.target.value)}
+          placeholder={changes ? 'For example: a different hotel in Paris, fewer activities, July dates instead of June' : 'For example: the dates no longer work for us'}
+          className="w-full h-24 rounded-md p-3 text-sm bg-white/10 border border-white/30 text-white placeholder:text-white/60 focus:outline-none focus:ring-2 focus:ring-white/70"
+        />
         {errorBox}
-        <div className="flex gap-2 justify-end">
-          <button type="button" disabled={submitting} onClick={() => { setMode(null); setError(null); }} className="px-4 py-2 rounded-md text-sm text-navy-100 hover:text-white disabled:opacity-50">Cancel</button>
-          <button type="button" disabled={submitting || empty} onClick={() => send({ action: 'REQUEST_CHANGES', message: message.trim() })} style={{ background: accent, color: '#081428' }} className="px-5 py-2 rounded-md text-sm font-semibold hover:opacity-90 inline-flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed">
-            {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4" />} {submitting ? 'Sending…' : 'Send to your agent'}
-          </button>
+        <div className="flex flex-wrap gap-2 justify-end">
+          {cancel}
+          {changes ? (
+            <button type="button" disabled={submitting || empty} onClick={() => send({ action: 'REQUEST_CHANGES', message: message.trim() })} style={{ background: accent, color: accentText }} className="min-h-11 px-5 rounded-md text-sm font-semibold hover:opacity-90 inline-flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed">
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <MessageSquare className="w-4 h-4" aria-hidden />} {submitting ? 'Sending…' : 'Send to your agent'}
+            </button>
+          ) : (
+            <button type="button" disabled={submitting} onClick={() => send({ action: 'DECLINE', reason: message.trim() || undefined })} className="min-h-11 px-5 rounded-md text-sm font-semibold bg-white text-ink hover:bg-white/90 inline-flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed">
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <X className="w-4 h-4" aria-hidden />} {submitting ? 'Sending…' : 'Decline this proposal'}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -93,15 +128,20 @@ export function ResponseButtons({ token, accent = '#C9A24A' }: { token: string; 
     <div className="mt-6 space-y-3">
       {changesSent && (
         <p role="status" className="rounded-md bg-white/15 border border-white/30 px-4 py-3 text-sm inline-flex items-center gap-2">
-          <Check className="w-4 h-4" /> Thanks, your message has been sent. Your travel agent will get back to you with an updated proposal.
+          <Check className="w-4 h-4" aria-hidden /> Thanks, your message has been sent. Your travel agent will get back to you with an updated proposal.
         </p>
       )}
-      <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={() => setMode('accept')} style={{ background: accent, color: '#081428' }} className="px-6 py-3 rounded-md text-sm font-semibold hover:opacity-90 inline-flex items-center gap-2 cursor-pointer">
-          <Check className="w-4 h-4" /> Accept this proposal
+      <div ref={triggers} className="flex flex-wrap gap-3">
+        {canAccept && (
+          <button type="button" onClick={() => { setMode('accept'); setError(null); }} style={{ background: accent, color: accentText }} className="min-h-11 px-6 rounded-md text-sm font-semibold hover:opacity-90 inline-flex items-center gap-2 cursor-pointer">
+            <Check className="w-4 h-4" aria-hidden /> Accept this proposal
+          </button>
+        )}
+        <button type="button" onClick={() => { setMode('changes'); setError(null); }} className="min-h-11 px-6 rounded-md text-sm font-semibold border border-white/50 hover:bg-white/10 inline-flex items-center gap-2 cursor-pointer">
+          <MessageSquare className="w-4 h-4" aria-hidden /> {changesSent ? 'Ask for more changes' : canAccept ? 'Ask for changes' : 'Ask for a fresh quote'}
         </button>
-        <button type="button" onClick={() => setMode('changes')} className="px-6 py-3 rounded-md text-sm font-semibold border border-white/40 hover:bg-white/10 inline-flex items-center gap-2 cursor-pointer">
-          <MessageSquare className="w-4 h-4" /> {changesSent ? 'Request more changes' : 'Request changes'}
+        <button type="button" onClick={() => { setMode('decline'); setError(null); }} className="min-h-11 px-4 rounded-md text-sm font-semibold text-white/85 hover:text-white hover:bg-white/10 underline underline-offset-2 cursor-pointer">
+          Decline
         </button>
       </div>
     </div>

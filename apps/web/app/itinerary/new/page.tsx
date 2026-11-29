@@ -123,6 +123,8 @@ function NewItineraryForm() {
       leavingFromCode,
       leavingFromName: airportByIata(leavingFromCode)?.city ?? leavingFromCode,
       nationality, departureDate, rooms, starRating, addTransfers,
+      // Started from a lead's page: the first save attaches the proposal to that lead.
+      leadId: params.get('lead') || undefined,
     };
     setComposing(true);
     try {

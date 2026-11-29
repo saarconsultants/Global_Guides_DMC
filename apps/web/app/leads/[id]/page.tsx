@@ -86,7 +86,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               </select>
               <Button size="sm" variant="secondary" type="submit">Update</Button>
             </ActionForm>
-            <ButtonLink href="/itinerary/new" size="sm" className="gap-1.5"><Sparkles className="w-4 h-4" />New trip</ButtonLink>
+            <ButtonLink href={tripFromLead(lead)} size="sm" className="gap-1.5"><Sparkles className="w-4 h-4" />New trip</ButtonLink>
           </>
         }
       />
@@ -130,7 +130,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
             <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3">Proposals ({lead.proposals.length})</h2>
             <Card><CardContent className="pt-2">
               {lead.proposals.length === 0 ? (
-                <EmptyState dense icon={<FileText className="w-7 h-7" />} title="No proposals yet" body="Build a trip and save it — it'll be linked to this lead." primary={{ label: 'Build a proposal', href: '/itinerary/new' }} />
+                <EmptyState dense icon={<FileText className="w-7 h-7" />} title="No proposals yet" body="Build a trip and save it — it'll be linked to this lead." primary={{ label: 'Build a proposal', href: tripFromLead(lead) }} />
               ) : (
                 <>
                 {/* Phones: stacked rows. */}
@@ -245,4 +245,14 @@ function proposalCodes(json: string | null | undefined): string[] {
   } catch {
     return [];
   }
+}
+
+/** The trip builder, prefilled from the lead and saving against it. */
+function tripFromLead(lead: { id: string; destinations: string; nights: number | null; travelDate: Date | null; adults?: number | null }): string {
+  const q = new URLSearchParams({ lead: lead.id });
+  if (lead.destinations && lead.destinations !== 'Unspecified') q.set('dest', lead.destinations);
+  if (lead.nights) q.set('nights', String(lead.nights));
+  if (lead.travelDate && lead.travelDate.toISOString().slice(0, 10) >= new Date().toISOString().slice(0, 10)) q.set('date', lead.travelDate.toISOString().slice(0, 10));
+  if (lead.adults) q.set('adults', String(lead.adults));
+  return `/itinerary/new?${q}`;
 }

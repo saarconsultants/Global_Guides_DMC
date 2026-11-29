@@ -26,7 +26,7 @@ export default async function AdminOverview() {
     { l: 'Agencies',     v: String(agencyCount),  s: 'on the platform' },
     { l: 'Proposals',    v: String(proposalCount), s: 'created' },
     { l: 'Bookings',     v: String(bookingCount), s: 'confirmed' },
-    { l: 'Your revenue', v: formatINR(totalCommission), s: 'all-time commission', money: true },
+    { l: 'Estimated commission', v: formatINR(totalCommission), s: 'on booked trips, all time', money: true },
   ];
 
   const tone = (status: string) =>
