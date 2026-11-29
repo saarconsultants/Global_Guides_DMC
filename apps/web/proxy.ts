@@ -9,8 +9,9 @@ import { sessionOptions, type SessionPayload } from '@/lib/auth/session-options'
 //   /widget/<slug>                      agency website widget
 //   /api/public/*                       public API used by the widget
 //   /api/health                         uptime and supplier status, no secrets
+//   /api/cron/*                         scheduled jobs; each checks the CRON_SECRET bearer itself
 //   /_next, /favicon, /manifest, /static, /brand/   framework + static assets
-const PUBLIC_PREFIXES = ['/api/health', '/login', '/signup', '/logout', '/p/', '/invite/', '/api/public', '/widget/', '/_next', '/favicon', '/manifest', '/static', '/brand/'];
+const PUBLIC_PREFIXES = ['/api/health', '/api/cron/', '/login', '/signup', '/logout', '/p/', '/invite/', '/api/public', '/widget/', '/_next', '/favicon', '/manifest', '/static', '/brand/'];
 
 // Top-level sections of the signed-in app. Everything under these (and "/")
 // requires a session. Keep in sync with the folders in app/ — when you add a
@@ -18,7 +19,7 @@ const PUBLIC_PREFIXES = ['/api/health', '/login', '/signup', '/logout', '/p/', '
 // signed-out visitors instead of redirecting them to sign in.
 const APP_SECTIONS = new Set([
   'dashboard', 'activities', 'admin', 'api', 'bookings', 'flights', 'holidays', 'hotels',
-  'itinerary', 'leads', 'marketing', 'proposals', 'settings', 'statement', 'suggested', 'team', 'transfers',
+  'itinerary', 'leads', 'marketing', 'proposals', 'reports', 'settings', 'statement', 'suggested', 'team', 'transfers',
 ]);
 
 function isAppRoute(pathname: string): boolean {
