@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { isValidRule, type MarkupRule, PRODUCT_KEYS } from '@/lib/markup';
 import { isSupportedCurrency } from '@/lib/money';
 import { parseBusinessForm } from '@/lib/settings/business';
+import { isSafeImageUrl } from '@/lib/safe-url';
 
 type Result = { ok: true } | { ok: false; error: string };
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -28,8 +29,8 @@ export async function saveAgencyBrandingAction(formData: FormData): Promise<Resu
   if (accentColor && !HEX.test(accentColor)) return { ok: false, error: 'The accent colour must be a hex value like #C9A24A.' };
   if (supportEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) return { ok: false, error: 'Enter a valid support email, or leave it empty.' };
   // An uploaded PNG/JPG/SVG (data URL, ~250 KB file) or a web link. Anything else would not show on PDFs.
-  if (logoUrl && !/^data:image\/(png|jpeg|svg\+xml);base64,/i.test(logoUrl) && !/^https?:\/\/\S+$/i.test(logoUrl) && !/^\/brand\/[\w.-]+$/.test(logoUrl)) {
-    return { ok: false, error: 'Upload a PNG, JPG or SVG logo, or paste a web link starting with https://.' };
+  if (logoUrl && !/^data:image\/(png|jpeg|svg\+xml);base64,/i.test(logoUrl) && !(/^https?:\/\/\S+$/i.test(logoUrl) && isSafeImageUrl(logoUrl)) && !/^\/brand\/[\w.-]+$/.test(logoUrl)) {
+    return { ok: false, error: 'Upload a PNG, JPG or SVG logo, or paste a public web link starting with https://.' };
   }
   if (logoUrl.length > 400_000) return { ok: false, error: 'That logo is too large. Use one under 250 KB.' };
 

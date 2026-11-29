@@ -6,6 +6,7 @@ import { renderToStream } from '@react-pdf/renderer';
 import { buildFlyer } from '@/lib/pdf/flyer';
 import { db } from '@/lib/db/client';
 import { requireAgency } from '@/lib/auth/ctx';
+import { resolvePdfLogo } from '@/lib/pdf/logo';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,9 +25,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ template
   try { destinations = JSON.parse(t.destinations); } catch { destinations = []; }
 
   const origin = new URL(req.url).origin;
-  const logoUrl = agency.logoUrl
-    ? (agency.logoUrl.startsWith('/') ? `${origin}${agency.logoUrl}` : agency.logoUrl)
-    : null;
+  const logoUrl = await resolvePdfLogo(agency.logoUrl, origin);   // public hosts only, fetched here
 
   const stream = await renderToStream(buildFlyer({
     agency: {

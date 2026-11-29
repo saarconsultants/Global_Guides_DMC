@@ -5,6 +5,8 @@
 //   - any other SVG URL → null (an external SVG is not fetched)
 //   - raster URLs / data URLs → absolutize and pass through
 
+import { isSafeImageUrl, safeFetch } from '@/lib/safe-url';
+
 /** A data URL @react-pdf can draw. */
 export const PDF_LOGO_DATA_RE = /^data:image\/(png|jpe?g|svg\+xml);base64,/i;
 
@@ -27,10 +29,13 @@ export function pdfLogoUrl(raw: string | null | undefined, origin: string): stri
 export async function resolvePdfLogo(raw: string | null | undefined, origin: string): Promise<string | null> {
   const url = pdfLogoUrl(raw, origin);
   if (!url || url.startsWith('data:')) return url;
-  if (!/^https?:\/\//i.test(url)) return null;
+  // Our own origin (bundled /brand/ files) is trusted; any other link must be a public host.
+  if (!url.startsWith(origin + '/') && !isSafeImageUrl(url)) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(3000), cache: 'no-store', redirect: 'follow' });
-    if (!res.ok) return null;
+    const res = url.startsWith(origin + '/')
+      ? await fetch(url, { signal: AbortSignal.timeout(3000), cache: 'no-store' })
+      : await safeFetch(url, { signal: AbortSignal.timeout(3000), cache: 'no-store' });
+    if (!res?.ok) return null;
     const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
     const buf = Buffer.from(await res.arrayBuffer());
     if (!buf.length || buf.length > 2_000_000) return null;

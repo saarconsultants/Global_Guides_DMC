@@ -7,6 +7,7 @@ import { HotelDetailGallery } from '@/components/hotels/hotel-detail-gallery';
 import { Star, MapPin, Mail, Phone, Globe, Check, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { requireAgency } from '@/lib/auth/ctx';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +17,8 @@ interface PageProps {
 }
 
 export default async function HotelDetailPage({ params, searchParams }: PageProps) {
+  // The proxy skips paths with a dot (HB-1234.5), so the page checks the session itself.
+  await requireAgency();
   const { code: raw } = await params;
   const sp = await searchParams;
   const code = parseInt(raw.replace(/^HB-/, ''), 10);
@@ -32,7 +35,9 @@ export default async function HotelDetailPage({ params, searchParams }: PageProp
   const hotel = await getHotelDetail(code);
   if (!hotel) notFound();
 
-  const backHref = sp.from ? decodeURIComponent(sp.from) : '/hotels';
+  // Only go back to a page on this site (searchParams are already decoded).
+  const from = typeof sp.from === 'string' ? sp.from : '';
+  const backHref = from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/\\') ? from : '/hotels';
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8 space-y-6">

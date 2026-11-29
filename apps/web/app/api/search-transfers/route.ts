@@ -7,6 +7,7 @@
 // Each runs only when it has what it needs; one failing never blocks the other.
 
 import { NextResponse } from 'next/server';
+import { getActor } from '@/lib/auth/ctx';
 import { searchTransfers, isLive as hotelbedsIsLive, type HotelbedsTransfer } from '@gg/hotelbeds';
 import type { Transfer, TransferVehicle } from '@/lib/itinerary/types';
 import { airportPlace } from '@/lib/airport-coords';
@@ -46,6 +47,8 @@ const respond = (all: Transfer[], live: boolean, warnings: Array<string | undefi
 });
 
 export async function POST(req: Request) {
+  // The proxy only checks that a cookie exists; this re-checks the user (removed staff, suspended agency).
+  if (!(await getActor())) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
   let input: Body;
   try { input = await req.json(); } catch { return NextResponse.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 }); }
   const interCity = input?.kind === 'inter-city';
