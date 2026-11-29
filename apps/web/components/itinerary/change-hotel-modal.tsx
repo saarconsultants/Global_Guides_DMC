@@ -140,6 +140,8 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
         </div>
       )}
 
+      {/* Persistent live region: announces the search and then how many hotels are listed. */}
+      <p role="status" className="sr-only">{source === 'loading' ? `Searching live hotels in ${cityName}…` : `${filtered.length} hotel${filtered.length !== 1 ? 's' : ''}`}</p>
       <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-2">
         {source === 'loading' && (
           <div className="text-center py-12 text-sm text-[rgb(var(--text-secondary))]">
@@ -180,7 +182,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
                 ) : (
                   <>
                     <p className="money text-lg text-ink">{money(h.pricePerNightPaise)}</p>
-                    <Button size="sm" className="sm:mt-2" onClick={() => { onPick(h); onClose(); }} disabled={h.id === currentHotelId || h.needsPriceCheck}>
+                    <Button size="sm" className="sm:mt-2" onClick={() => { onPick(h); onClose(); }} disabled={h.id === currentHotelId || h.needsPriceCheck} aria-label={`${h.id === currentHotelId ? 'Selected' : 'Select'} ${h.name}`}>
                       {h.id === currentHotelId ? 'Selected' : 'Select'}
                     </Button>
                   </>

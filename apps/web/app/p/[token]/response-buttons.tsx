@@ -38,9 +38,10 @@ export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#0814
   }, [canAccept]);
 
   function close() {
+    const was = mode;
     setMode(null); setError(null); setMessage('');
-    // Put keyboard focus back on the buttons the customer started from.
-    requestAnimationFrame(() => triggers.current?.querySelector('button')?.focus());
+    // Put keyboard focus back on the button that opened the panel (else the first one).
+    requestAnimationFrame(() => (triggers.current?.querySelector<HTMLButtonElement>(`[data-mode="${was}"]`) ?? triggers.current?.querySelector('button'))?.focus());
   }
 
   async function send(payload: Payload) {
@@ -140,14 +141,14 @@ export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#0814
       )}
       <div ref={triggers} className="flex flex-wrap gap-3">
         {canAccept && (
-          <button type="button" onClick={() => { setMode('accept'); setError(null); }} style={{ background: accent, color: accentText }} className="min-h-11 px-6 rounded-md text-sm font-semibold hover:opacity-90 inline-flex items-center gap-2 cursor-pointer">
+          <button type="button" data-mode="accept" onClick={() => { setMode('accept'); setError(null); }} style={{ background: accent, color: accentText }} className="min-h-11 px-6 rounded-md text-sm font-semibold hover:opacity-90 inline-flex items-center gap-2 cursor-pointer">
             <Check className="w-4 h-4" aria-hidden /> Accept this proposal
           </button>
         )}
-        <button type="button" onClick={() => { setMode('changes'); setError(null); }} className="min-h-11 px-6 rounded-md text-sm font-semibold border border-[rgb(var(--on,255_255_255)/0.6)] hover:bg-[rgb(var(--on,255_255_255)/0.1)] inline-flex items-center gap-2 cursor-pointer">
+        <button type="button" data-mode="changes" onClick={() => { setMode('changes'); setError(null); }} className="min-h-11 px-6 rounded-md text-sm font-semibold border border-[rgb(var(--on,255_255_255)/0.6)] hover:bg-[rgb(var(--on,255_255_255)/0.1)] inline-flex items-center gap-2 cursor-pointer">
           <MessageSquare className="w-4 h-4" aria-hidden /> {changesSent ? 'Ask for more changes' : canAccept ? 'Ask for changes' : 'Ask for a fresh quote'}
         </button>
-        <button type="button" onClick={() => { setMode('decline'); setError(null); }} className="min-h-11 px-4 rounded-md text-sm font-semibold hover:bg-[rgb(var(--on,255_255_255)/0.1)] underline underline-offset-2 cursor-pointer">
+        <button type="button" data-mode="decline" onClick={() => { setMode('decline'); setError(null); }} className="min-h-11 px-4 rounded-md text-sm font-semibold hover:bg-[rgb(var(--on,255_255_255)/0.1)] underline underline-offset-2 cursor-pointer">
           Decline
         </button>
       </div>

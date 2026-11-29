@@ -120,7 +120,7 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
       ) : (
       <>
       <div className="flex items-center justify-between mb-3">
-        <p className="text-xs text-[rgb(var(--text-secondary))]">{source === 'loading' ? 'Searching\u2026' : merged.length === 0 ? 'No options' : `${merged.length} options`}</p>
+        <p role="status" className="text-xs text-[rgb(var(--text-secondary))]">{source === 'loading' ? 'Searching\u2026' : merged.length === 0 ? 'No options' : `${merged.length} options`}</p>
         <SourceBadge source={source} liveCount={liveActivities.filter((a) => !a.listOnly).length} />
       </div>
 
@@ -184,7 +184,7 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
                   <>
                     <p className="money text-ink">{money(a.pricePaise)}</p>
                     <p className="text-[11px] text-[rgb(var(--text-secondary))]">for {party} traveller{party !== 1 ? 's' : ''}</p>
-                    <Button size="sm" className="sm:mt-2" onClick={(e) => { e.stopPropagation(); choose(a); }} disabled={a.id === currentId}>
+                    <Button size="sm" className="sm:mt-2" onClick={(e) => { e.stopPropagation(); choose(a); }} disabled={a.id === currentId} aria-label={`${a.id === currentId ? 'Added' : 'Add'} ${a.name}`}>
                       {a.id === currentId ? 'Added' : 'Add'}
                     </Button>
                   </>

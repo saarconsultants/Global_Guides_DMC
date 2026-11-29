@@ -70,7 +70,7 @@ export default function LoginPage() {
       }
       title="Welcome back"
       subtitle="Sign in to your agency workspace."
-      footer={<>New to Global Guides? <Link href="/signup" className="text-crimson-700 hover:underline font-medium">Create your agency</Link></>}
+      footer={<>New to Global Guides? <Link href="/signup" className="hit-area text-crimson-700 hover:underline font-medium">Create your agency</Link></>}
     >
             <form onSubmit={submit} className="space-y-4">
               <div>

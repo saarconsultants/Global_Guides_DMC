@@ -346,6 +346,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
 
           {/* Stays per destination */}
           <section id="section-stays" className="scroll-mt-32">
+            <h2 className="sr-only">Stays</h2>
             {itinerary.destinations.map((d, stop) => (
               d.stay ? (
                 <div key={`${stop}-${d.cityCode}`} className="mb-6">

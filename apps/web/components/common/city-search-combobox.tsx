@@ -65,6 +65,7 @@ export function CitySearchCombobox({ value, onChange, label, placeholder = 'Sear
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); if (results[active]) pick(results[active]!); }
     else if (e.key === 'Escape') setOpen(false);
+    else if (e.key === 'Tab') setOpen(false);   // focus moves on normally
   }
 
   return (
@@ -93,7 +94,7 @@ export function CitySearchCombobox({ value, onChange, label, placeholder = 'Sear
       </div>
 
       {open && (
-        <div onMouseDown={(e) => e.preventDefault()} className="gg-pop origin-top absolute z-30 mt-1 w-full min-w-[260px] bg-surface rounded-md shadow-xl border border-border-subtle overflow-hidden max-h-72 overflow-y-auto">
+        <div tabIndex={-1} onMouseDown={(e) => e.preventDefault()} className="gg-pop origin-top absolute z-30 mt-1 w-full min-w-[260px] bg-surface rounded-md shadow-xl border border-border-subtle overflow-hidden max-h-72 overflow-y-auto">
           {results.length === 0 ? (
             <p role="status" className="px-4 py-3 text-sm text-[rgb(var(--text-secondary))]">No destinations match “{query}”.</p>
           ) : <div role="listbox" id={listId} aria-label={label}>{results.map((c, i) => (

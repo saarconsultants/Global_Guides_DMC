@@ -23,7 +23,7 @@ export function Stepper({ step, steps = ['Trip details', 'Customise', 'Save & se
               {done ? <Check className="w-3.5 h-3.5" /> : idx}
             </span>
             {done && idx === 1 && editHref
-              ? <Link href={editHref as any} className="font-bold whitespace-nowrap text-crimson-700 hover:underline">{label}</Link>
+              ? <Link href={editHref as any} className="hit-area font-bold whitespace-nowrap text-crimson-700 hover:underline">{label}</Link>
               : <span className={cn('font-bold whitespace-nowrap', current ? 'text-ink' : 'text-[rgb(var(--text-tertiary))]')}>{label}</span>}
             {idx < steps.length && <span className="hidden md:block w-8 border-t-2 border-dashed border-border mx-1" />}
           </li>

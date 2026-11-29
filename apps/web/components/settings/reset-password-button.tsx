@@ -19,7 +19,7 @@ export function ResetPasswordButton({ userId, email }: { userId: string; email: 
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="text-crimson-700 hover:underline text-xs font-medium mr-3">Reset password</button>
+      <button type="button" onClick={() => setOpen(true)} className="hit-area text-crimson-700 hover:underline text-xs font-medium mr-3">Reset password</button>
       <Dialog open={open} onClose={close} title="Reset password" size="sm">
         <form
           className="space-y-4"

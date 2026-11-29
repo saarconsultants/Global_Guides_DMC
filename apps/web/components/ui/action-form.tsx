@@ -4,7 +4,7 @@
 // action runs), and success/error toasts. Children remain server-rendered.
 // An action may return { ok: false, error } to show that error instead of the success toast
 // (thrown messages are hidden from the browser in production builds).
-import { useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useUnsavedGuard } from './use-unsaved-guard';
 import { toast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -43,13 +43,26 @@ export function ActionForm({ action, success, confirm: confirmMsg, confirmLabel,
   useUnsavedGuard(!!guardUnsaved && dirty);
   // Only named fields count: they are what gets saved (a helper like the margin calculator has no name).
   const markDirty = guardUnsaved ? (e: React.FormEvent) => { if ((e.target as HTMLInputElement).name) setDirty(true); } : undefined;
+  // The disabled fieldset drops keyboard focus to <body> while the action runs: put it back afterwards,
+  // on the error message when there is one (it stays until the next submit; the toast fades).
+  const lastFocus = useRef<HTMLElement | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const errRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (pending) return;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (error) errRef.current?.focus();
+    else if (lost) lastFocus.current?.focus();
+    lastFocus.current = null;
+  }, [pending, error]);
 
   function run(fd: FormData) {
+    setError(null);
     start(async () => {
       try {
         const r = await action(fd);
         const err = actionError(r);
-        if (err) { toast.error(err); return; }
+        if (err) { setError(err); toast.error(err); return; }
         setDirty(false);
         const message = r && typeof r === 'object' ? (r as { message?: unknown }).message : undefined;
         if (success) toast.success(success, typeof message === 'string' ? message : undefined);
@@ -57,6 +70,7 @@ export function ActionForm({ action, success, confirm: confirmMsg, confirmLabel,
       } catch (err: any) {
         // redirect() inside a server action throws a control-flow error — let it pass.
         if (typeof err?.digest === 'string' && err.digest.startsWith('NEXT_REDIRECT')) throw err;
+        setError('Something went wrong. Please try again.');
         toast.error('Something went wrong', 'Please try again.');
       }
     });
@@ -71,10 +85,12 @@ export function ActionForm({ action, success, confirm: confirmMsg, confirmLabel,
         onInput={markDirty}
         onSubmit={(e) => {
           e.preventDefault();
+          lastFocus.current = document.activeElement as HTMLElement | null;
           const fd = new FormData(e.currentTarget);
           if (confirmMsg) setPendingFd(fd); else run(fd);
         }}
       >
+        {error && <p ref={errRef} role="alert" tabIndex={-1} className="basis-full col-span-full mb-3 rounded-md bg-danger-100 text-danger-500 px-3 py-2 text-sm font-semibold">{error}</p>}
         <fieldset disabled={pending} className="contents">{children}</fieldset>
       </form>
       {confirmMsg && (

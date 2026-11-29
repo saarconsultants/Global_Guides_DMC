@@ -8,7 +8,7 @@ export function InviteLinkCopyButton({ path }: { path: string }) {
     <button
       type="button"
       onClick={() => { navigator.clipboard.writeText(url); toast.success('Invite link copied', 'Paste it into WhatsApp / email to share.'); }}
-      className="inline-flex items-center gap-1.5 text-xs text-crimson-700 hover:underline cursor-pointer"
+      className="hit-area inline-flex items-center gap-1.5 text-xs text-crimson-700 hover:underline cursor-pointer"
     >
       <Copy className="w-3 h-3" />Copy link
     </button>

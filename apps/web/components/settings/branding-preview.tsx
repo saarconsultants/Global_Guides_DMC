@@ -49,7 +49,7 @@ export function BrandingPreview({ agency }: Props) {
         {/* Price stub in the primary colour, accent on the secondary action. */}
         <div className="px-4 py-3 flex items-center justify-between gap-2" style={{ background: primary, color: onColor(primary) }}>
           <div>
-            <p className="text-[11px] uppercase tracking-[0.14em] font-bold opacity-75">Trip total</p>
+            <p className="text-[11px] uppercase tracking-[0.14em] font-bold">Trip total</p>
             <p className="money text-[16px] leading-tight">₹1,84,500</p>
           </div>
           <div className="flex items-center gap-1.5">

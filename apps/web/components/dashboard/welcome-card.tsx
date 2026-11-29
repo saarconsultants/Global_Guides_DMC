@@ -52,7 +52,7 @@ export function WelcomeCard({ firstName, steps }: Props) {
                 {s.done ? (
                   <span className="shrink-0 text-[12px] font-bold text-success-600">Done</span>
                 ) : (
-                  <Link href={s.cta.href as any} className="shrink-0 inline-flex items-center gap-1 text-[12.5px] font-bold text-crimson-700 hover:underline">
+                  <Link href={s.cta.href as any} className="hit-area shrink-0 inline-flex items-center gap-1 text-[12.5px] font-bold text-crimson-700 hover:underline">
                     {s.cta.label}<ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 )}

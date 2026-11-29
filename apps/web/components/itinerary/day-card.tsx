@@ -131,7 +131,7 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.n
               </button>
             )}
             {onSetNarrative && (
-              <button type="button" onClick={() => { setDraft(day.narrative); setTextOpen(true); }} aria-label={`Edit the text for day ${day.dayNo}`} className="hit-area text-xs font-bold text-crimson-700 hover:underline inline-flex items-center gap-1">
+              <button type="button" onClick={() => { setDraft(day.narrative); setTextOpen(true); }} aria-label={`Edit text, day ${day.dayNo}`} className="hit-area text-xs font-bold text-crimson-700 hover:underline inline-flex items-center gap-1">
                 <Pencil className="w-3 h-3" aria-hidden />Edit text
               </button>
             )}
@@ -147,7 +147,7 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.n
                   <button
                     type="button"
                     onClick={() => setSlotOpen(s)}
-                    aria-label={act ? `${s[0]!.toUpperCase() + s.slice(1)} activity, day ${day.dayNo}: ${act.leamigo?.startTime ? `${act.leamigo.startTime} ` : ''}${act.name}. Change` : `Add ${s} activity, day ${day.dayNo}`}
+                    aria-label={act ? `${s[0]!.toUpperCase() + s.slice(1)} activity, day ${day.dayNo}: ${act.leamigo?.startTime ? `${act.leamigo.startTime} ` : ''}${act.name}. Change` : `${s[0]!.toUpperCase() + s.slice(1)}, add activity, day ${day.dayNo}`}
                     className={`w-full text-left rounded-md px-3 ${act ? 'pr-9' : ''} py-2 min-[400px]:py-2.5 min-h-[44px] min-[400px]:min-h-[64px] flex items-baseline gap-3 min-[400px]:block transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] cursor-pointer ${act ? 'border border-border-subtle bg-surface hover:border-crimson-300' : 'border-2 border-dashed border-border bg-surface-2/60 hover:border-crimson-300 hover:bg-crimson-50/40'}`}
                   >
                     <span className="label w-[72px] flex-shrink-0 min-[400px]:w-auto">{s}</span>

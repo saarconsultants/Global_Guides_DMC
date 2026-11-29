@@ -102,7 +102,7 @@ export function CityCombobox({ value, onChange, placeholder = 'City…', disable
               className="w-full pl-9 pr-3 h-10 text-sm bg-transparent focus:outline-none"
             />
           </div>
-          <ul role="listbox" id={listId} aria-label="Cities" className="max-h-72 overflow-y-auto py-1">
+          <ul role="listbox" id={listId} aria-label="Cities" tabIndex={-1} className="max-h-72 overflow-y-auto py-1">
             {results.length === 0 && <li className="px-3 py-4 text-xs text-[rgb(var(--text-secondary))] text-center">No match. Try a different spelling.</li>}
             {results.map((c, i) => {
               const isDisabled = disabledCodes.includes(c.code) && c.code !== value;
