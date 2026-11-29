@@ -7,7 +7,7 @@ import { Input, Label } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { requestSignupCodeAction, signupAgencyAction } from '@/app/actions/auth';
-import { Route, Palette, ReceiptText, CircleCheck } from 'lucide-react';
+import { Route, Palette, ReceiptText, CircleCheck, Eye, EyeOff } from 'lucide-react';
 
 const PERKS = [
   { icon: Route, text: 'Multi-city trip builder with AI suggestions' },
@@ -23,6 +23,7 @@ export default function SignupPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
   const [website, setWebsite] = useState('');   // honeypot: hidden from people, bots fill it
   // Step 1 sends a 6-digit code to the email; step 2 checks it and creates the agency.
   const [codeSent, setCodeSent] = useState(false);
@@ -78,7 +79,15 @@ export default function SignupPage() {
         <hr className="border-border-subtle" />
         <div><Label required>Your name</Label><Input value={name} onChange={edit(setName)} required maxLength={80} autoComplete="name" /></div>
         <div><Label required>Email</Label><Input type="email" value={email} onChange={edit(setEmail)} required autoComplete="email" placeholder="you@agency.com" /></div>
-        <div><Label required>Password</Label><Input type="password" value={password} onChange={edit(setPassword)} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /></div>
+        <div>
+          <Label htmlFor="signup-pwd" required>Password</Label>
+          <div className="relative">
+            <Input id="signup-pwd" type={showPwd ? 'text' : 'password'} value={password} onChange={edit(setPassword)} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" className="pr-12" />
+            <button type="button" onClick={() => setShowPwd(!showPwd)} aria-label={showPwd ? 'Hide password' : 'Show password'} className="absolute right-0.5 top-1/2 -translate-y-1/2 h-10 w-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-tertiary))] hover:text-navy-700 cursor-pointer">
+              {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
         {/* Honeypot: off-screen and skipped by keyboard and screen readers. */}
         <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
           <label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} /></label>

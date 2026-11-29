@@ -92,11 +92,11 @@ export default function LoginPage() {
               <div>
                 <div className="flex items-center justify-between">
                   <Label required>Password</Label>
-                  <button type="button" onClick={() => setForgotOpen(true)} className="text-xs font-bold text-crimson-700 hover:underline mb-1.5">Forgot?</button>
+                  <button type="button" onClick={() => setForgotOpen(true)} className="inline-flex items-center min-h-6 hit-area text-xs font-bold text-crimson-700 hover:underline mb-1.5">Forgot?</button>
                 </div>
                 <div className="relative">
-                  <Input type={showPwd ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="pr-10" />
-                  <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[rgb(var(--text-tertiary))] hover:text-navy-700 cursor-pointer" aria-label={showPwd ? 'Hide password' : 'Show password'}>
+                  <Input type={showPwd ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="pr-12" />
+                  <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute right-0.5 top-1/2 -translate-y-1/2 h-10 w-10 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-tertiary))] hover:text-navy-700 cursor-pointer" aria-label={showPwd ? 'Hide password' : 'Show password'}>
                     {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>

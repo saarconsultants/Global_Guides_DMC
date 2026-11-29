@@ -40,11 +40,11 @@ export function InviteAcceptForm({ token, email, agencyName, roleName, needsCode
   }
 
   return (
-    <form onSubmit={submit} className="mt-6 space-y-4">
+    <form onSubmit={submit} className="space-y-4">
       <div className="rounded-md bg-surface-2 px-3 py-2 text-xs text-[rgb(var(--text-secondary))]">
         Joining <strong className="text-ink">{agencyName}</strong> as <strong className="text-ink">{roleName}</strong>
       </div>
-      <div><Label htmlFor="inv-email">Email</Label><Input id="inv-email" value={email} readOnly className="font-mono text-sm bg-surface-2" /></div>
+      <div><Label htmlFor="inv-email">Email</Label><Input id="inv-email" value={email} readOnly autoComplete="username" className="font-mono text-sm bg-surface-2" /></div>
       <div><Label htmlFor="inv-name" required>Your name</Label><Input id="inv-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoComplete="name" placeholder="e.g. Priya Sharma" /></div>
       <div>
         <Label htmlFor="inv-pwd" required>Set a password</Label>

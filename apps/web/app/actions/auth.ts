@@ -1,7 +1,9 @@
 'use server';
 import bcrypt from 'bcryptjs';
 import { db } from '@/lib/db/client';
-import { getSession } from '@/lib/auth/session';
+import { after } from 'next/server';
+import { redirect } from 'next/navigation';
+import { getSession, destroySession } from '@/lib/auth/session';
 import { requireActor } from '@/lib/auth/ctx';
 import { assertCanWrite } from '@/lib/auth/permissions';
 import { hit, resetHits } from '@/lib/rate-limit';
@@ -139,8 +141,12 @@ export async function requestSignupCodeAction(args: SignupArgs): Promise<{ ok: t
   const c = cleanSignup(args);
   if (!c.ok) return c;
   if (!(await hit(`signup:ip:${await callerIp()}`, 10, 3600)).ok) return { ok: false, error: 'Too many sign-ups from this network. Try again in an hour.' };
-  if (await db.user.findUnique({ where: { email: c.v.email }, select: { id: true } })) return { ok: false, error: EXISTS };
-  return issueCode(c.v.email, 'signup', true);
+  // Same answer whether or not the email has an account: an existing owner gets a "you already have an
+  // account" email instead of a code, so this form can't be used to find out who is registered.
+  const exists = !!(await db.user.findUnique({ where: { email: c.v.email }, select: { id: true } }));
+  const r = await issueCode(c.v.email, 'signup', !exists);
+  if (r.ok && exists) await sendNotification({ template: 'account_exists', to: c.v.email, data: {} });
+  return r;
 }
 
 function slugify(s: string) {
@@ -184,9 +190,20 @@ export async function signupAgencyAction(args: SignupArgs & { code: string }): P
   }
   if (!created) return { ok: false, error: 'We couldn’t create your agency just now. Try again in a minute.' };
 
-  await notifyPlatform(
-    `New agency sign-up: ${agencyName}`,
-    [`A new agency signed up and confirmed its email.`, '', `Agency: ${agencyName} (${created.agency.code})`, `Owner: ${name}`, `Email: ${email}`, contact ? `Phone: ${contact}` : '', '', `Open it: ${appUrl()}/admin/agencies/${created.agency.id}`].filter((l, i, a) => l || a[i - 1]).join('\n'),
-  );
+  const { agency } = created;
+  // Emails go out after the reply, so a slow mail server never delays opening the workspace.
+  after(async () => {
+    await notifyPlatform(
+      `New agency sign-up: ${agencyName}`,
+      [`A new agency signed up and confirmed its email.`, '', `Agency: ${agencyName} (${agency.code})`, `Owner: ${name}`, `Email: ${email}`, contact ? `Phone: ${contact}` : '', '', `Open it: ${appUrl()}/admin/agencies/${agency.id}`].filter((l, i, a) => l || a[i - 1]).join('\n'),
+    );
+    await sendNotification({ template: 'welcome', to: email, data: { name, agencyName, code: agency.code } });
+  });
   return startSession(created.user);
+}
+
+/** Sign out. A server action (POST, checked by Next to come from this site), never a plain link. */
+export async function logoutAction(): Promise<void> {
+  await destroySession();
+  redirect('/login');
 }

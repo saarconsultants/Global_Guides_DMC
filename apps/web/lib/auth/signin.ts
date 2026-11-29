@@ -5,6 +5,7 @@
 import bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
 import { headers } from 'next/headers';
+import { after } from 'next/server';
 import { db } from '@/lib/db/client';
 import { getSession } from './session';
 import { emailIsLive, sendEmail } from '@/lib/email/resend';
@@ -78,13 +79,19 @@ export async function issueCode(email: string, kind: keyof typeof COPY, send: bo
   if (!live) { console.log(`[email-code] DEV ONLY, no RESEND_API_KEY: ${kind} code for ${email} is ${code}`); return { ok: true }; }
   const c = COPY[kind];
   const tail = 'It works for 10 minutes. If you didn’t ask for it, ignore this email: nothing happens without the code.';
+  const deliver = () => sendEmail({
+    to: email,
+    subject: c.subject(code),
+    text: `${c.intro} ${code}\n\n${tail}`,
+    html: `<div style="font-family:Arial,sans-serif;color:#111"><p>${c.intro}</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px;margin:12px 0">${code}</p><p>${tail}</p></div>`,
+  });
+  // Sign-in codes go out after the reply, so an address with an account answers as fast as one without.
+  if (kind === 'login') {
+    after(() => deliver().catch((e) => console.error('[email-code] send failed:', (e as Error)?.message)));
+    return { ok: true };
+  }
   try {
-    await sendEmail({
-      to: email,
-      subject: c.subject(code),
-      text: `${c.intro} ${code}\n\n${tail}`,
-      html: `<div style="font-family:Arial,sans-serif;color:#111"><p>${c.intro}</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px;margin:12px 0">${code}</p><p>${tail}</p></div>`,
-    });
+    await deliver();
   } catch {
     return { ok: false, error: 'The email could not be sent. Try again in a minute.' };
   }
