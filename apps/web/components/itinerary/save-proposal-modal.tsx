@@ -63,6 +63,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
   // Live preview: customer total = net + markup (same basis-point maths as the server).
   const margin = typed ? Math.floor((netPaise * Math.round(markupPct * 100)) / 10000) : defaultMarkupPaise;
   const previewTotal = netPaise + margin;
+  // The margin is shown as total minus net (each rounded to whole rupees), so the three figures add up.
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -153,7 +154,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
               </div>
               <div className="grid grid-cols-3 gap-2 text-center pt-2 border-t border-border-subtle/40">
                 <div><p className="label">Net cost</p><p className="money text-sm text-ink">{money(netPaise)}</p></div>
-                <div><p className="label">Your margin</p><p className="money text-sm text-success-600">{money(margin)}</p></div>
+                <div><p className="label">Your margin</p><p className="money text-sm text-success-600">{money(Math.round(previewTotal / 100) * 100 - Math.round(netPaise / 100) * 100)}</p></div>
                 <div><p className="label">Customer pays</p><p className="money text-sm font-bold text-crimson-900">{money(previewTotal)}</p></div>
               </div>
             </div>

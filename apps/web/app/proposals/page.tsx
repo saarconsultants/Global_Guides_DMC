@@ -51,7 +51,6 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const actor = await requireAgency();
   const seesAll = can(actor.role, 'proposal.viewAll');
-  const canBook = can(actor.role, 'booking.create');
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1);
   const [{ fmt }, list, agency, shares] = await Promise.all([
     getDisplayMoney(),
@@ -139,7 +138,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
                     <span className="text-[rgb(var(--text-secondary))]">Travel <span className="font-mono text-ink">{formatTripDate(p.travelDate)}</span> · Created <span className="font-mono">{formatDateIST(p.createdAt)}</span></span>
                     <span className="money font-bold text-[13.5px]">{fmt(p.pricePaise)}</span>
                   </div>
-                  <ProposalActions p={p} canBook={canBook} emailOn={emailOn} walletBalance={actor.agency?.walletPaise ?? 0n} creditLimit={actor.agency?.creditLimitPaise ?? 0n} stacked />
+                  <ProposalActions p={p} emailOn={emailOn} walletBalance={actor.agency?.walletPaise ?? 0n} creditLimit={actor.agency?.creditLimitPaise ?? 0n} stacked />
                 </li>
               ))}
             </ul>
@@ -174,7 +173,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
                       <td className="py-3 pr-4 money text-right">{fmt(p.pricePaise)}</td>
                       <td className="py-3 pr-4"><StatusPills p={p} /></td>
                       <td className="py-3 pr-4">
-                        <ProposalActions p={p} canBook={canBook} emailOn={emailOn} walletBalance={actor.agency?.walletPaise ?? 0n} creditLimit={actor.agency?.creditLimitPaise ?? 0n} />
+                        <ProposalActions p={p} emailOn={emailOn} walletBalance={actor.agency?.walletPaise ?? 0n} creditLimit={actor.agency?.creditLimitPaise ?? 0n} />
                       </td>
                     </tr>
                   ))}
@@ -228,16 +227,18 @@ function StatusPills({ p }: { p: ProposalRow }) {
     <span className="inline-flex flex-wrap items-center gap-1">
       <Pill variant={statusVariant[p.status] ?? 'neutral'}>{statusLabel(p.status)}</Pill>
       {p.expired && <Pill variant="warning">Quote expired</Pill>}
+      {p.changesRequestedAt && !['SUPERSEDED', 'DECLINED', 'BOOKED'].includes(p.status) && <Pill variant="warning">Changes asked</Pill>}
     </span>
   );
 }
 
 /** Row actions, shared by the desktop table and the phone card list. */
-function ProposalActions({ p, canBook, emailOn, walletBalance, creditLimit, stacked }: { p: ProposalRow; canBook: boolean; emailOn: boolean; walletBalance: bigint | number; creditLimit: bigint | number; stacked?: boolean }) {
+function ProposalActions({ p, emailOn, walletBalance, creditLimit, stacked }: { p: ProposalRow; emailOn: boolean; walletBalance: bigint | number; creditLimit: bigint | number; stacked?: boolean }) {
   const shareable = p.status !== 'SUPERSEDED' && p.status !== 'DECLINED';
   return (
     <div className={`flex flex-wrap items-center ${stacked ? 'gap-x-4 gap-y-1 pt-1' : 'gap-3'}`}>
-      {canBook && BOOKABLE.includes(p.status) && !p.past && (
+      {/* The wrapper shows counsellors "Ask your agency owner or ops to book." instead of the button. */}
+      {BOOKABLE.includes(p.status) && !p.past && (
         <BookTripModal
           proposalId={p.id}
           code={p.code}

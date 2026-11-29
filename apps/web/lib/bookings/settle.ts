@@ -15,7 +15,7 @@
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { claimOnce } from '@/lib/db/idempotency';
-import { emitNotification } from '@/lib/db/notifications';
+import { emitNotification, tellCounsellorOwner } from '@/lib/db/notifications';
 import { notifyStaff } from '@/lib/email/notify';
 import { formatInr } from '@/lib/format';
 import type { SupplierItem } from './confirm';
@@ -91,7 +91,7 @@ export interface ItemRefund {
 export interface BookingRow {
   id: string; agencyId: string; proposalId: string; status: string; paidPaise: bigint; refundedPaise: bigint;
   isTest: boolean; bookedAt: Date; supplierJson: string | null;
-  proposal: { code: string; name: string; status: string; leadId: string | null };
+  proposal: { code: string; name: string; status: string; leadId: string | null; ownerUserId: string | null };
 }
 
 export interface ChangeResult {
@@ -121,7 +121,7 @@ export async function changeSupplierItems(
   for (let attempt = 0; attempt < 4; attempt++) {
     const booking = await db.booking.findFirst({
       where: { id: bookingId, agencyId },
-      select: { id: true, agencyId: true, proposalId: true, status: true, paidPaise: true, refundedPaise: true, isTest: true, bookedAt: true, supplierJson: true, proposal: { select: { code: true, name: true, status: true, leadId: true } } },
+      select: { id: true, agencyId: true, proposalId: true, status: true, paidPaise: true, refundedPaise: true, isTest: true, bookedAt: true, supplierJson: true, proposal: { select: { code: true, name: true, status: true, leadId: true, ownerUserId: true } } },
     });
     if (!booking) return null;
     let items: SupplierItem[];
@@ -185,13 +185,13 @@ export function costChangeOf(items: SupplierItem[]): number {
 
 /**
  * A fully cancelled booking: the proposal goes back to Accepted (can be booked again) with its cost as
- * quoted (a re-booking applies the new supplier prices again, never on top of these), and the lead to follow-up.
+ * quoted (a re-booking applies the new supplier prices again, never on top of these), and the lead to Accepted.
  */
 async function releaseTrip(tx: Prisma.TransactionClient, booking: BookingRow, items: SupplierItem[], userId: string | null) {
   const change = BigInt(costChangeOf(items));
   await tx.proposal.updateMany({ where: { id: booking.proposalId, status: 'BOOKED' }, data: { status: 'ACCEPTED', ...(change !== 0n ? { netCostPaise: { decrement: change }, markupPaise: { increment: change } } : {}) } });
   if (booking.proposal.leadId) {
-    await tx.lead.updateMany({ where: { id: booking.proposal.leadId, status: 'BOOKED' }, data: { status: 'FOLLOWUP' } });
+    await tx.lead.updateMany({ where: { id: booking.proposal.leadId, status: 'BOOKED' }, data: { status: 'ACCEPTED' } });
     await tx.leadNote.create({ data: { leadId: booking.proposal.leadId, authorId: userId, kind: 'SYSTEM', body: `Booking ${booking.proposal.code} cancelled. The proposal is back to Accepted and can be booked again.` } });
   }
 }
@@ -203,4 +203,5 @@ export async function announceCancellation(r: ChangeResult, item: SupplierItem, 
   const money = r.booking.isTest ? 'Test booking: nothing was charged.' : r.refundedPaise > 0 ? `${formatInr(r.refundedPaise)} refunded to your wallet.` : 'No refund was due.';
   await emitNotification({ agencyId, userId: null, kind: 'BOOKING_CANCELLED', href: '/bookings', title: `${what} ${reason}`, body: `${proposal.name}. ${money}${r.released ? ' The proposal is back to Accepted.' : ''}` });
   await notifyStaff({ agencyId, template: 'booking_cancelled', data: { code: proposal.code, tripName: proposal.name, item: r.released ? undefined : itemLabel(item), refundedPaise: r.refundedPaise, href: '/bookings' } });
+  await tellCounsellorOwner({ agencyId, ownerUserId: proposal.ownerUserId, kind: 'BOOKING_CANCELLED', title: `${what} ${reason}`, body: `${proposal.name}.${r.released ? ' The proposal is back to Accepted.' : ''}` });
 }

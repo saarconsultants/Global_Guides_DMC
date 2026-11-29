@@ -143,12 +143,12 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.n
               {(['morning','afternoon','evening'] as const).map((s) => {
                 const act = day[s];
                 return (
+                  <div key={s} className="relative">
                   <button
-                    key={s}
                     type="button"
                     onClick={() => setSlotOpen(s)}
                     aria-label={act ? `${s[0]!.toUpperCase() + s.slice(1)} activity, day ${day.dayNo}: ${act.leamigo?.startTime ? `${act.leamigo.startTime} ` : ''}${act.name}. Change` : `Add ${s} activity, day ${day.dayNo}`}
-                    className={`text-left rounded-md px-3 py-2 min-[400px]:py-2.5 min-h-[44px] min-[400px]:min-h-[64px] flex items-baseline gap-3 min-[400px]:block transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] cursor-pointer ${act ? 'border border-border-subtle bg-surface hover:border-crimson-300' : 'border-2 border-dashed border-border bg-surface-2/60 hover:border-crimson-300 hover:bg-crimson-50/40'}`}
+                    className={`w-full text-left rounded-md px-3 ${act ? 'pr-9' : ''} py-2 min-[400px]:py-2.5 min-h-[44px] min-[400px]:min-h-[64px] flex items-baseline gap-3 min-[400px]:block transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] cursor-pointer ${act ? 'border border-border-subtle bg-surface hover:border-crimson-300' : 'border-2 border-dashed border-border bg-surface-2/60 hover:border-crimson-300 hover:bg-crimson-50/40'}`}
                   >
                     <span className="label w-[72px] flex-shrink-0 min-[400px]:w-auto">{s}</span>
                     {act ? (
@@ -163,6 +163,10 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.n
                       <span className="min-[400px]:mt-1 flex items-center gap-1 text-[13px] text-crimson-700 font-bold"><Plus className="w-3.5 h-3.5" aria-hidden />Add</span>
                     )}
                   </button>
+                  {act && (
+                    <button type="button" onClick={() => onSetActivity(s, undefined)} aria-label={`Remove ${act.name}, day ${day.dayNo}`} className="absolute top-1.5 right-1.5 hit-area w-7 h-7 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-tertiary))] hover:text-danger-500 hover:bg-danger-100"><X className="w-4 h-4" aria-hidden /></button>
+                  )}
+                  </div>
                 );
               })}
             </div>

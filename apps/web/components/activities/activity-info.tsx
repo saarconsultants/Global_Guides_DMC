@@ -224,7 +224,7 @@ export function ActivityInfo({ a, chosenOptionId }: { a: Activity; chosenOptionI
       )}
       {(info.productCode || info.validTo) && (
         <p className="text-xs text-[rgb(var(--text-tertiary))] tnum">
-          {[a.supplierName && `Operator: ${a.supplierName}`, info.productCode && `Product ${info.productCode}`, info.validTo && `Valid until ${info.validTo}`].filter(Boolean).join(' · ')}
+          {[info.productCode && `Product ${info.productCode}`, info.validTo && `Valid until ${info.validTo}`].filter(Boolean).join(' · ')}
         </p>
       )}
     </div>

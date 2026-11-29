@@ -145,8 +145,6 @@ const listingToApp = (cityCode: string) => (a: LeamigoListing): Activity => ({
   description: a.description,
   listOnly: { activityId: a.activityId, checked: a.checked },
   supplierCategory: a.category,
-  supplierName: a.supplierName,
-  supplierVerified: a.supplierVerified,
 });
 
 const lmToApp = (cityCode: string) => (a: LeamigoActivity): Activity => ({
@@ -169,6 +167,4 @@ const lmToApp = (cityCode: string) => (a: LeamigoActivity): Activity => ({
   },
   options: a.options,
   supplierCategory: a.category,
-  supplierName: a.supplierName,
-  supplierVerified: a.supplierVerified,
 });

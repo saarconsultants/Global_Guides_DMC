@@ -13,7 +13,7 @@
 
 import { errSummary } from '@/lib/observability';
 import { db } from '@/lib/db/client';
-import { emitNotification } from '@/lib/db/notifications';
+import { emitNotification, tellCounsellorOwner } from '@/lib/db/notifications';
 import { notifyPlatform, notifyStaff } from '@/lib/email/notify';
 import { supplierBookingMode, TEST_BOOKING_LABEL, type Supplier } from '@/lib/flags';
 import { formatInr } from '@/lib/format';
@@ -274,7 +274,7 @@ export async function confirmProposalBooking(args: {
 
 /** Bell + email to the agent who booked, and an alert to Global Guides when anything needs a person. */
 async function announce(a: {
-  agencyId: string; userId: string; proposal: { code: string; name: string; lead: { customerName: string } | null };
+  agencyId: string; userId: string; proposal: { code: string; name: string; ownerUserId: string | null; lead: { customerName: string } | null };
   it: Itinerary; items: SupplierItem[]; isTest: boolean; debit: bigint; refunded: number;
 }) {
   const { agencyId, userId, proposal, items } = a;
@@ -293,6 +293,7 @@ async function announce(a: {
       body: `${test}${failed.map(itemLabel).join(', ')} could not be booked.${a.refunded > 0 ? ` ${formatInr(a.refunded)} has been returned to your wallet.` : ''}${confirmed.length ? ` Booked: ${confirmed.map(itemLabel).join(', ')}.` : ''}`,
     });
     await notifyStaff({ agencyId, userId, template: 'booking_failed', data: { code: proposal.code, tripName: proposal.name, items: failed.map(itemLabel), refundedPaise: a.refunded, href: '/bookings' } });
+    if (proposal.ownerUserId !== userId) await tellCounsellorOwner({ agencyId, ownerUserId: proposal.ownerUserId, kind: 'BOOKING_FAILED', title: `Part of ${proposal.code} could not be booked`, body: `${test}${failed.map(itemLabel).join(', ')} could not be booked.${confirmed.length ? ` Booked: ${confirmed.map(itemLabel).join(', ')}.` : ''}` });
   } else if (!pending.length) {
     await emitNotification({
       agencyId, userId, kind: 'BOOKING_CONFIRMED', href: '/bookings',
@@ -300,6 +301,7 @@ async function announce(a: {
       body: `${test}${customer} · ${proposal.name} · ${confirmed.map((h) => h.reference).filter(Boolean).join(', ')}${offline.length ? ` · Arranged by your agency, not charged: ${offline.join(', ')}` : ''}`,
     });
     await notifyStaff({ agencyId, userId, template: 'booking_confirmed', data: { code: proposal.code, tripName: proposal.name, customerName: proposal.lead?.customerName, paidPaise: a.debit, test: a.isTest, href: '/bookings' } });
+    if (proposal.ownerUserId !== userId) await tellCounsellorOwner({ agencyId, ownerUserId: proposal.ownerUserId, kind: 'BOOKING_CONFIRMED', title: `${a.isTest ? 'Test booking' : 'Booking'} confirmed · ${proposal.code}`, body: `${test}${proposal.code} is booked by your agency. ${customer} · ${proposal.name}` });
   }
   if (pending.length) {
     await emitNotification({

@@ -120,9 +120,16 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
       ) : (
       <>
       <div className="flex items-center justify-between mb-3">
-        <p className="text-xs text-[rgb(var(--text-secondary))]">{merged.length === 0 ? 'No options' : `${merged.length} options`}</p>
+        <p className="text-xs text-[rgb(var(--text-secondary))]">{source === 'loading' ? 'Searching\u2026' : merged.length === 0 ? 'No options' : `${merged.length} options`}</p>
         <SourceBadge source={source} liveCount={liveActivities.filter((a) => !a.listOnly).length} />
       </div>
+
+      {/* Above the list, so it isn't buried under a long page of cards. */}
+      {currentId && (
+        <div className="mb-3 flex justify-end">
+          <Button variant="ghost" size="sm" onClick={() => { onClear(); onClose(); }}>Remove activity</Button>
+        </div>
+      )}
 
       {source !== 'loading' && merged.length > 0 && (
         <div className="mb-3"><ActivityFilterBar f={filters} total={merged.length} /></div>
@@ -161,7 +168,6 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
                 <div className="mt-1 flex items-center gap-2 text-xs text-[rgb(var(--text-secondary))]">
                   {fmtDuration(a.durationMin) && <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{fmtDuration(a.durationMin)}</span>}
                   <Pill variant="neutral">{a.supplierCategory ?? a.category}</Pill>
-                  {a.supplierName && <span>{a.supplierName}</span>}
                 </div>
                 {a.description && (
                   <p className="mt-1.5 text-xs text-[rgb(var(--text-secondary))] line-clamp-2">{a.description}</p>
@@ -190,11 +196,6 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
         </div>
       )}
 
-      {currentId && (
-        <div className="mt-4 pt-4 border-t border-border-subtle text-right">
-          <Button variant="ghost" size="sm" onClick={() => { onClear(); onClose(); }}>Remove activity</Button>
-        </div>
-      )}
       </>
       )}
     </Dialog>
@@ -221,7 +222,6 @@ function ActivityDetail({ a, date, isCurrent, onBack, onAdd, onOption, onBookabl
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[rgb(var(--text-secondary))]">
           {fmtDuration(a.durationMin) && <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{fmtDuration(a.durationMin)}</span>}
           <span className="inline-flex items-center gap-1"><Tag className="w-3.5 h-3.5" />{a.supplierCategory ?? a.category}</span>
-          {a.supplierName && <span>Operator: {a.supplierName}</span>}
         </div>
       </div>
 
@@ -329,7 +329,7 @@ function StartTimePicker({ a, date, slot, onBack, onConfirm }: { a: Activity; da
 
       {state === 'loading' && <div className="py-8 text-center text-sm text-[rgb(var(--text-secondary))]"><Spinner size="sm" className="inline mr-2" />Checking start times…</div>}
       {state === 'error' && <div role="alert" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">{error}</div>}
-      {state === 'soldout' && <div role="alert" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">Sold out on this day. Pick another day or another activity.</div>}
+      {state === 'soldout' && <div role="alert" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">Not enough places for {lm.quantity} traveller{lm.quantity !== 1 ? 's' : ''} on this day. Pick another day or another activity.</div>}
 
       {state === 'ready' && (anyTime ? (
         <label className="block text-sm">

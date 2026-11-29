@@ -1,5 +1,5 @@
 'use client';
-import { use, useEffect, useState } from 'react';
+import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
@@ -56,6 +56,9 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   const setDepartureDetails = useItineraryStore((s) => s.setDepartureDetails);
   const setNarrative = useItineraryStore((s) => s.setNarrative);
   const [saveOpen, setSaveOpen] = useState(false);
+  // A first save gives the trip a proposal id; the address changes only when the share dialog closes,
+  // because changing it while open re-renders the page and drops the dialog's share step.
+  const movedTo = useRef<string | null>(null);
   const [hydrating, setHydrating] = useState(false);
   const [hydrateFailed, setHydrateFailed] = useState(false);
   const [addHotelFor, setAddHotelFor] = useState<number | null>(null);   // index of a hotel-less stop
@@ -470,7 +473,10 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
 
       <SaveProposalModal
         open={saveOpen}
-        onClose={() => setSaveOpen(false)}
+        onClose={() => {
+          setSaveOpen(false);
+          if (movedTo.current) { window.history.replaceState(null, '', `/itinerary/${movedTo.current}/customize`); movedTo.current = null; }
+        }}
         defaultMarkupPct={quote?.pct ?? settings.markup.defaultPct}
         defaultMarkupPaise={Number(quote?.markupPaise ?? 0n)}
         netPaise={itinerary.pricePaise}
@@ -493,7 +499,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
               const moved = { ...next, id: r.id };
               savedTrips.set(r.id, moved);
               upsert(moved);
-              window.history.replaceState(null, '', `/itinerary/${r.id}/customize`);
+              movedTo.current = r.id;
             }
           }
           return r;

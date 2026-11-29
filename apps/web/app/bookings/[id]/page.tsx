@@ -55,7 +55,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   ]);
   const rooms = parse<{ rooms: Array<{ adults: Person[]; children: Person[] }> }>(b.guestsJson)?.rooms ?? [];
   const contact = parse<Contact>(b.contactJson);
-  const items = supplierRows(b.supplierJson, { detail: true });
+  const items = supplierRows(b.supplierJson, { detail: true, money: showMoney });
 
   return (
     <div className="shell py-8 lg:py-10 space-y-6">

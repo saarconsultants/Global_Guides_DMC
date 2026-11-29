@@ -29,7 +29,6 @@ const ImgFallback = (
 function cardFacts(a: Activity): string[] {
   const options = a.options ?? [];
   return [
-    a.supplierName,
     options.some((o) => o.instantConfirmation) && 'Instant confirmation',
     options.some((o) => o.freeCancellation) && 'Free cancellation',
   ].filter(Boolean) as string[];
@@ -104,7 +103,6 @@ export function ActivitiesBrowser({ activities, cityName, cityCode, travellers, 
               {fmtDuration(d.durationMin) && <span className="inline-flex items-center gap-1 tnum"><Clock className="w-3.5 h-3.5" />{fmtDuration(d.durationMin)}</span>}
               <span className="inline-flex items-center gap-1 capitalize"><Tag className="w-3.5 h-3.5" />{d.supplierCategory ?? d.category}</span>
               <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{cityName}</span>
-              {d.supplierName && <span>Operator: {d.supplierName}{d.supplierVerified ? ' (verified)' : ''}</span>}
             </div>
             {d.listOnly ? (
               <>

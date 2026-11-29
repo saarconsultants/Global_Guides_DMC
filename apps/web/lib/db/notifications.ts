@@ -32,6 +32,17 @@ export async function emitNotification(a: EmitArgs) {
   }
 }
 
+/**
+ * A personal bell entry for the counsellor who owns a proposal when someone else books or cancels it.
+ * In-app only and with no amounts: the booking emails show net (wallet) money a counsellor must not see.
+ */
+export async function tellCounsellorOwner(a: { agencyId: string; ownerUserId: string | null | undefined; kind: string; title: string; body: string; href?: string }) {
+  if (!a.ownerUserId) return;
+  const u = await db.user.findUnique({ where: { id: a.ownerUserId }, select: { role: true, agencyId: true } }).catch(() => null);
+  if (u?.role !== 'COUNSELLOR' || u.agencyId !== a.agencyId) return;
+  await emitNotification({ agencyId: a.agencyId, userId: a.ownerUserId, kind: a.kind, title: a.title, body: a.body, href: a.href ?? '/bookings' });
+}
+
 /** Runs slow follow-up work (emails) after the response is sent; outside a request it just runs. Never throws. */
 export function later(task: () => Promise<unknown>): void {
   const safe = () => task().catch((e) => console.error('[later]', (e as Error)?.message));

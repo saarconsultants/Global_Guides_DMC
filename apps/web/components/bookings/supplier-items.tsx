@@ -98,10 +98,10 @@ export function SupplierItems({ bookingId, code, items, canManage = true, isTest
                 </div>
               )}
               {it.error && <p className={`text-xs ${it.status === 'PENDING' ? 'text-amber-900' : 'text-danger-500'}`}>{it.error}</p>}
-              {it.cancellation && (it.status === 'CANCELLED' || it.status === 'FAILED') && (
+              {it.cancellation && (it.status === 'CANCELLED' || it.status === 'FAILED') && (isTest || showMoney || (it.status === 'CANCELLED' && it.cancellation.at)) && (
                 <p className="text-xs text-[rgb(var(--text-secondary))]">
-                  {it.status === 'CANCELLED' && it.cancellation.at ? `Cancelled ${formatTripDate(it.cancellation.at.slice(0, 10))} · ` : ''}
-                  {isTest ? 'Test booking: nothing was charged.' : <>{it.cancellation.refundPaise > 0 ? `${money(it.cancellation.refundPaise)} returned to your wallet` : 'No refund'}{it.cancellation.feePaise > 0 ? ` · supplier fee ${money(it.cancellation.feePaise)}` : ''}.</>}
+                  {it.status === 'CANCELLED' && it.cancellation.at ? `Cancelled ${formatTripDate(it.cancellation.at.slice(0, 10))}${isTest || showMoney ? ' · ' : '.'}` : ''}
+                  {isTest ? 'Test booking: nothing was charged.' : showMoney && <>{it.cancellation.refundPaise > 0 ? `${money(it.cancellation.refundPaise)} returned to your wallet` : 'No refund'}{it.cancellation.feePaise > 0 ? ` · supplier fee ${money(it.cancellation.feePaise)}` : ''}.</>}
                 </p>
               )}
               {canManage && it.supplier === 'UNIFYSTAYS' && it.status === 'PENDING' && (it.reference || it.idempotencyKey) && (

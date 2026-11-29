@@ -36,10 +36,10 @@ const TEMPLATES = {
     lines: [`${d.customerName} opened ${d.code} (${d.tripName}) for the first time.`],
     cta: { label: 'Open the proposal', href: d.href },
   }),
-  proposal_accepted: (d: { code: string; customerName: string; tripName: string; totalPaise?: number | bigint; href: string }) => ({
+  proposal_accepted: (d: { code: string; customerName: string; tripName: string; totalPaise?: number | bigint; canBook?: boolean; href: string }) => ({
     subject: `${d.customerName} accepted ${d.code}`,
     heading: 'Proposal accepted',
-    lines: list([`${d.customerName} accepted ${d.code} (${d.tripName}).`, d.totalPaise != null && `Quoted total: ${money(d.totalPaise)}`, 'You can book it from the Proposals page.']),
+    lines: list([`${d.customerName} accepted ${d.code} (${d.tripName}).`, d.totalPaise != null && `Quoted total: ${money(d.totalPaise)}`, d.canBook === false ? 'Ask your agency owner or ops to book it.' : 'You can book it from the Proposals page.']),
     cta: { label: 'Open the proposal', href: d.href },
   }),
   proposal_changes_requested: (d: { code: string; customerName: string; message: string; href: string }) => ({

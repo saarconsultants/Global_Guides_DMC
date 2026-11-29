@@ -71,7 +71,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
     if (p.page && p.page > 1) q.set('page', String(p.page));
     return `/bookings${q.size ? `?${q}` : ''}`;
   };
-  const manage = (b: (typeof rows)[number]) => b.supplierJson && <SupplierItems bookingId={b.id} code={b.proposal.code} items={supplierRows(b.supplierJson)} canManage={canManage} isTest={b.isTest} testLabel={TEST_BOOKING_LABEL} />;
+  const manage = (b: (typeof rows)[number]) => b.supplierJson && <SupplierItems bookingId={b.id} code={b.proposal.code} items={supplierRows(b.supplierJson, { money: showMoney })} canManage={canManage} isTest={b.isTest} testLabel={TEST_BOOKING_LABEL} showMoney={showMoney} />;
   const paid = (b: (typeof rows)[number]) => <>{fmt(b.paidPaise)}{b.refundedPaise > 0n && <span className="block text-[11.5px] font-normal text-[rgb(var(--text-secondary))]">refunded {fmt(b.refundedPaise)}</span>}</>;
 
   return (

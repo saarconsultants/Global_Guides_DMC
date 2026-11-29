@@ -191,6 +191,8 @@ export async function updateProposal(args: SaveProposalArgs & { proposalId: stri
       ...next,
       ...price.record,
       leadId,
+      // Saving changes answers the customer's change request, so the "Changes asked" flag clears.
+      changesRequestedAt: null,
       // Keep the currency and rate locked at first save; older rows get locked now.
       ...(p.fxRate != null ? { currency: p.currency, fxRate: p.fxRate } : {}),
       ...(reopen ? { status: 'SENT', acceptedAt: null } : {}),
@@ -334,7 +336,7 @@ export async function listProposals(filter: ProposalListFilter = {}) {
         id: true, code: true, name: true, status: true, version: true, ownerUserId: true,
         travelDate: true, createdAt: true, validUntil: true, sentAt: true, firstViewedAt: true,
         pricePaise: true, netCostPaise: true, shareToken: true,
-        paidPaise: true, depositPaise: true,
+        paidPaise: true, depositPaise: true, changesRequestedAt: true,
         lead: { select: { customerName: true, customerEmail: true, customerPhone: true } },
         ownerUser: { select: { name: true, email: true } },
       },

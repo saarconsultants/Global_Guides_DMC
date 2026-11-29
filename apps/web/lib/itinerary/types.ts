@@ -144,8 +144,6 @@ export interface Activity {
   /** Every option on sale (search results only — not saved with the trip). */
   options?: ActivityOptionChoice[];
   supplierCategory?: string;
-  supplierName?: string;
-  supplierVerified?: boolean;
 }
 
 export interface ActivityOptionChoice {

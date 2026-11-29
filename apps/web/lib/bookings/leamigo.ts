@@ -79,6 +79,9 @@ type Item =
   | { product: 'transfer' | 'rental'; key: string; dayNo: number; t: Transfer }
   | { product: 'activity'; key: string; dayNo: number; date: string; a: Activity };
 
+/** The agent-facing name of a Leamigo item (no supplier name). */
+export const legLabel = (item: Item) => item.product === 'activity' ? item.a.name : item.product === 'rental' ? `Car with driver · ${item.t.fromName}` : `${item.t.fromName} → ${item.t.toName}`;
+
 /** Every live Leamigo item saved in the itinerary, with its position. */
 export function leamigoLegs(it: Itinerary): Item[] {
   const out: Item[] = [];
@@ -117,7 +120,7 @@ const pct = (now: number, was: number) => (was > 0 ? Math.round(((now - was) / w
 export async function prepareTransfers(it: Itinerary): Promise<{ transfers: TransferQuote[]; problems: Array<{ label: string; reason: string }> }> {
   const transfers: TransferQuote[] = [], problems: Array<{ label: string; reason: string }> = [];
   await Promise.all(leamigoLegs(it).map(async (item) => {
-    const label = item.product === 'activity' ? item.a.name : item.product === 'rental' ? `Car with driver · ${item.t.fromName}` : `${item.t.fromName} → ${item.t.toName}`;
+    const label = legLabel(item);
     try {
       const q = item.product === 'activity' ? await quoteActivity(item.a, item.key, item.dayNo, item.date)
         : item.product === 'rental' ? await quoteRental(item.t, item.key, item.dayNo)

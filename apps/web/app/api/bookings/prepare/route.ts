@@ -9,13 +9,13 @@ import { routePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import { proposalToItinerary } from '@/lib/db/proposals';
 import { prepareHotelBookings, signQuote, PRICE_TOLERANCE_PCT } from '@/lib/bookings/hotelbeds';
-import { prepareTransfers } from '@/lib/bookings/leamigo';
+import { prepareTransfers, leamigoLegs, legLabel } from '@/lib/bookings/leamigo';
 import { prepareUnifyStays } from '@/lib/bookings/unifystays';
 import { leamigoIsLive } from '@/lib/transfers/leamigo';
 import { sampleItems, bookingSuppliers } from '@/lib/bookings/sample';
 import { bookingMode, notChargedLines, NOTHING_TO_BOOK } from '@/lib/bookings/confirm';
 import { walletDebitPaise } from '@/lib/itinerary/price';
-import { TEST_BOOKING_LABEL } from '@/lib/flags';
+import { TEST_BOOKING_LABEL, supplierBookingMode } from '@/lib/flags';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,9 +32,19 @@ export async function POST(req: Request) {
   if (!it) return NextResponse.json({ ok: false, error: 'Proposal data is unreadable.' }, { status: 422 });
   // Test-system suppliers: say so before anyone types guest details, and never price-check a refused trip.
   // (lib/flags.ts supplierBookingMode; the same check confirm makes.)
-  const mode = bookingMode(bookingSuppliers(it));
+  const suppliers = bookingSuppliers(it);
+  const mode = bookingMode(suppliers);
   if ('error' in mode) {
-    return NextResponse.json({ ok: true, hotels: [], transfers: [], manual: [], problems: [{ cityName: 'This trip', hotelName: 'Booking', reason: mode.error }], tolerancePct: PRICE_TOLERANCE_PCT, rooms: it.intake.rooms, leadName: p.lead?.customerName ?? null, notCharged: notChargedLines(it), test: null });
+    // Name each item whose supplier is switched off, so the agent can remove it and book the rest.
+    const off = new Set(suppliers.filter((s) => supplierBookingMode(s) === 'BLOCKED'));
+    const reason = 'can\u2019t be booked online yet. Remove it in the builder to book the rest, or contact Global Guides.';
+    const items = [
+      ...it.destinations.filter((d) => (off.has('HOTELBEDS') && d.stay?.hotel.id.startsWith('HB-')) || (off.has('UNIFYSTAYS') && d.stay?.hotel.id.startsWith('US-')))
+        .map((d) => ({ cityName: d.cityName, hotelName: d.stay!.hotel.name, reason })),
+      ...(off.has('LEAMIGO') ? leamigoLegs(it).map((l) => ({ cityName: `Day ${l.dayNo}`, hotelName: legLabel(l), reason })) : []),
+    ];
+    const problems = items.length ? items : [{ cityName: 'This trip', hotelName: 'Booking', reason: mode.error }];
+    return NextResponse.json({ ok: true, hotels: [], transfers: [], manual: [], problems, blocked: true, tolerancePct: PRICE_TOLERANCE_PCT, rooms: it.intake.rooms, leadName: p.lead?.customerName ?? null, leadEmail: p.lead?.customerEmail ?? null, leadPhone: p.lead?.customerPhone ?? null, notCharged: notChargedLines(it), test: null });
   }
 
   const [hb, us, tr] = await Promise.all([
@@ -63,6 +73,8 @@ export async function POST(req: Request) {
     tolerancePct: PRICE_TOLERANCE_PCT,
     rooms: it.intake.rooms,
     leadName: p.lead?.customerName ?? null,
+    leadEmail: p.lead?.customerEmail ?? null,
+    leadPhone: p.lead?.customerPhone ?? null,
     debitPaise,
     balancePaise: Number(p.agency.walletPaise),
     creditLimitPaise: Number(p.agency.creditLimitPaise),

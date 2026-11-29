@@ -10,6 +10,8 @@ import { notifyStaff } from '@/lib/email/notify';
 import { getDisplayRate } from '@/lib/fx-display';
 import { formatMoney } from '@/lib/money';
 import { todayIST } from '@/lib/format';
+import { can } from '@/lib/auth/permissions';
+import type { Role } from '@/lib/auth/ctx';
 
 // Only what the customer page renders. Never the lead's notes, the net cost or the markup.
 const PUBLIC_AGENCY = {
@@ -167,14 +169,21 @@ export async function recordProposalAcceptance(token: string): Promise<true | Re
   if (r.count === 0) return 'closed';
   await moveLead(p.leadId, 'ACCEPTED', p.lead?.status);
   const customerName = p.lead?.customerName && p.lead.customerName !== 'Unknown customer' ? p.lead.customerName : 'The customer';
+  const href = `/proposals?q=${encodeURIComponent(p.code)}`;
+  const data = { code: p.code, customerName, tripName: p.name, totalPaise: p.pricePaise, href };
+  const who = staffFor(p);
+  const role = who ? (await db.user.findUnique({ where: { id: who }, select: { role: true } }))?.role : null;
+  // A counsellor can't book: tell them who can, and tell the owners and ops too, so someone books it.
+  const whoBooks = !who || can(role as Role | null, 'booking.create');
   await emitNotification({
-    agencyId: p.agencyId, userId: staffFor(p),
-    kind: 'PROPOSAL_ACCEPTED',
-    title: `${p.code} accepted`,
-    body: `${customerName} accepted the proposal. You can book it from the Proposals page.`,
-    href: `/proposals?q=${encodeURIComponent(p.code)}`,
+    agencyId: p.agencyId, userId: who, kind: 'PROPOSAL_ACCEPTED', title: `${p.code} accepted`, href,
+    body: `${customerName} accepted the proposal. ${whoBooks ? 'You can book it from the Proposals page.' : 'Ask your agency owner or ops to book it.'}`,
   });
-  later(() => notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_accepted', data: { code: p.code, customerName, tripName: p.name, totalPaise: p.pricePaise, href: `/proposals?q=${encodeURIComponent(p.code)}` } }));
+  later(() => notifyStaff({ agencyId: p.agencyId, userId: who, template: 'proposal_accepted', data: { ...data, canBook: whoBooks } }));
+  if (!whoBooks) {
+    await emitNotification({ agencyId: p.agencyId, userId: null, kind: 'PROPOSAL_ACCEPTED', title: `${p.code} accepted`, href, body: `${customerName} accepted the proposal. You can book it from the Proposals page.` });
+    later(() => notifyStaff({ agencyId: p.agencyId, template: 'proposal_accepted', data }));
+  }
   return true;
 }
 

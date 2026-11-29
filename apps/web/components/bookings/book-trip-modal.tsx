@@ -39,7 +39,7 @@ interface Hotel { supplier?: 'UNIFYSTAYS'; unify?: { requirements: Array<{ code:
 interface Issue { cityName: string; hotelName: string; reason: string }
 interface TQ { product?: 'transfer' | 'rental' | 'activity'; key: string; fromName: string; toName: string; pickupDate: string; pickupTime: string; vehicleName: string; provider: string; netPaise: number; quotedPaise: number; priceChangePct: number; sameVehicle: boolean; cancellationText: string; kind: string }
 interface Contact { salutation: 'Mr' | 'Mrs' | 'Ms' | 'Miss' | 'Dr'; firstName: string; lastName: string; email: string; phone: string; flightNumber: string }
-interface Prep { hotels: Hotel[]; transfers: TQ[]; problems: Issue[]; token?: string; expiresAt?: string; tolerancePct: number; rooms: Array<{ adults: number; children?: number }>; leadName: string | null; debitPaise: number; balancePaise: number; creditLimitPaise: number; notCharged: string[]; test: string | null; arrivalFlightNumber?: string | null }
+interface Prep { hotels: Hotel[]; transfers: TQ[]; problems: Issue[]; token?: string; expiresAt?: string; tolerancePct: number; rooms: Array<{ adults: number; children?: number }>; leadName: string | null; leadEmail?: string | null; leadPhone?: string | null; blocked?: boolean; debitPaise: number; balancePaise: number; creditLimitPaise: number; notCharged: string[]; test: string | null; arrivalFlightNumber?: string | null }
 interface Guest { name: string; surname: string; title: string; dob?: string; passportNo?: string; passportExpiry?: string; passportCountry?: string }
 const blank = (over: Partial<Guest> = {}): Guest => ({ name: '', surname: '', title: '', ...over });
 // Extra details some hotel suppliers ask for. NATIONALITY shares the passport-country field.
@@ -90,7 +90,9 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
       if (!j.ok) { setError(j.error ?? 'Could not check prices.'); return; }
       setPrep({ ...j, transfers: j.transfers ?? [], notCharged: j.notCharged ?? [] });
       const lead = (j.leadName ?? customerName ?? '').trim().split(/\s+/);
-      setContact((c) => ({ ...c, firstName: c.firstName || lead[0] || '', lastName: c.lastName || lead.slice(1).join(' '), flightNumber: c.flightNumber || j.arrivalFlightNumber || '' }));
+      // The lead's phone is used only when it already has a country code; otherwise the agent confirms one.
+      const leadPhone = String(j.leadPhone ?? '').replace(/[\s-]/g, '');
+      setContact((c) => ({ ...c, firstName: c.firstName || lead[0] || '', lastName: c.lastName || lead.slice(1).join(' '), email: c.email || j.leadEmail || '', phone: c.phone || (leadPhone.startsWith('+') ? leadPhone : ''), flightNumber: c.flightNumber || j.arrivalFlightNumber || '' }));
       setGuests((prev) => (j.rooms as Prep['rooms']).map((room, i) => ({
         adults: Array.from({ length: room.adults }, (_, k) => prev[i]?.adults[k] ?? (i === 0 && k === 0 && lead[0] ? blank({ name: lead[0], surname: lead.slice(1).join(' ') }) : blank())),
         children: Array.from({ length: room.children ?? 0 }, (_, k) => prev[i]?.children[k] ?? blank()),
@@ -231,6 +233,7 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
               )}
               {prep.problems.map((p, i) => <Note key={i} tone="warn">{p.hotelName} ({p.cityName}): {p.reason}</Note>)}
 
+              {prep.problems.length === 0 && (<>
               <div className="rounded-md border border-border-subtle divide-y divide-border-subtle text-sm">
                 <Row label={prep.test ? 'Charged to wallet (test booking)' : 'Total debited from wallet'} value={money(debit)} bold />
                 <Row label="Wallet balance" value={money(balance)} />
@@ -239,6 +242,7 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
               </div>
               {prep.expiresAt && <p className="text-xs text-[rgb(var(--text-secondary))]">Prices held until {heldUntil(prep.expiresAt)} (India time). After that, booking checks them again.</p>}
               {enough && onCredit > 0 && <Note tone="info">{money(onCredit)} of this booking goes on your credit limit. Recharge your wallet to settle it.</Note>}
+              </>)}
 
               {rises.length > 0 && (
                 <label className="flex items-start gap-2 text-sm">
@@ -246,12 +250,13 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
                   I accept the higher supplier price for {rises.map((x) => x.name).join(', ')}.
                 </label>
               )}
-              {!enough && <Note tone="warn"><Wallet className="w-4 h-4 inline mr-1" />{credit > 0 ? 'This is more than your wallet balance and credit limit together.' : 'Insufficient wallet balance.'} Recharge, then try again.</Note>}
+              {!enough && prep.problems.length === 0 && <Note tone="warn"><Wallet className="w-4 h-4 inline mr-1" />{credit > 0 ? 'This is more than your wallet balance and credit limit together.' : 'Insufficient wallet balance.'} Recharge, then try again.</Note>}
 
               <div className="flex items-center justify-end gap-2 pt-1">
                 <Button variant="ghost" onClick={close}>Cancel</Button>
-                {!enough ? <ButtonLink href="/statement" variant="secondary">View wallet</ButtonLink>
+                {prep.blocked ? null
                   : prep.problems.length > 0 ? <Button onClick={() => begin()}>Check again</Button>
+                  : !enough ? <ButtonLink href="/statement" variant="secondary">View wallet</ButtonLink>
                   : <Button disabled={rises.length > 0 && !acceptRise} onClick={() => (live ? setStep('guests') : confirm())}>
                       {live ? (hasHotels ? 'Continue to guest names' : 'Continue to passenger contact') : 'Confirm & book'}
                     </Button>}
