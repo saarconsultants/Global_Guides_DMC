@@ -37,12 +37,15 @@ interface Body {
   returnTime?: string;
 }
 
-const respond = (all: Transfer[], live: boolean, warnings: Array<string | undefined>) => NextResponse.json({
+// `failed`: nothing came back because a supplier errored or none is connected, so the screen says
+// "couldn't load" instead of "no rides on this route".
+const respond = (all: Transfer[], live: boolean, warnings: Array<string | undefined>, failed = false) => NextResponse.json({
   ok: true,
   transfer: pickDefault(all),
   alternatives: all,
   source: live ? 'live' : 'mock',
-  warning: warnings.filter(Boolean).join(' ') || (!hotelbedsIsLive('transfers') && !leamigoIsLive() ? 'No transfer supplier keys are set.' : undefined),
+  failed: all.length === 0 && (failed || (!hotelbedsIsLive('transfers') && !leamigoIsLive())),
+  warning: warnings.filter(Boolean).join(' ') || (!hotelbedsIsLive('transfers') && !leamigoIsLive() ? 'Live transfer prices aren\u2019t connected.' : undefined),
 });
 
 export async function POST(req: Request) {
@@ -64,7 +67,7 @@ export async function POST(req: Request) {
       kind: 'inter-city', from, to, fromName: `${cityInfo(input.fromCityCode!).name} (City)`, toName: `${cityInfo(input.cityCode!).name} (City)`,
       pickupDate: input.pickupDate, pickupTime: input.pickupTime, passengers: pax, timeoutMs: LEAMIGO_TIMEOUT_MS, ...ret,
     });
-    return respond([...res.transfers].sort((a, b) => a.pricePaise - b.pricePaise), res.live, [res.warning]);
+    return respond([...res.transfers].sort((a, b) => a.pricePaise - b.pricePaise), res.live, [res.warning], !!res.failed);
   }
 
   const hotelName = input.hotel?.name || `${input.cityCode ? cityInfo(input.cityCode).name : 'City'} centre`;
@@ -73,7 +76,7 @@ export async function POST(req: Request) {
   const fromName = arrival ? airportName : hotelName;
   const toName = arrival ? hotelName : airportName;
 
-  const hbTask = (async (): Promise<{ transfers: Transfer[]; live: boolean; warning?: string }> => {
+  const hbTask = (async (): Promise<{ transfers: Transfer[]; live: boolean; warning?: string; failed?: boolean }> => {
     if (!input.hotelAtlasCode || ret.returnDate) return { transfers: [], live: false };
     const res = await searchTransfers({
       fromType: arrival ? 'IATA' : 'ATLAS', fromCode: arrival ? input.airportCode! : input.hotelAtlasCode,
@@ -86,7 +89,7 @@ export async function POST(req: Request) {
   const lmTask = (async () => {
     const airport = airportPlace(input.airportCode!);
     const hotel = (input.hotel ? hotelPoint({ ...input.hotel, name: hotelName }) : null) ?? await cityPoint(input.cityCode);
-    if (!airport || !hotel) return { transfers: [] as Transfer[], live: false, warning: leamigoIsLive() && !hotel ? 'Leamigo skipped: this hotel has no coordinates from its supplier.' : undefined };
+    if (!airport || !hotel) return { transfers: [] as Transfer[], live: false, warning: leamigoIsLive() && !hotel ? 'Skipped one transfer search: this hotel has no map position.' : undefined };
     return quoteLeamigoLeg({
       kind: input.kind, from: arrival ? airport : hotel, to: arrival ? hotel : airport,
       fromName, toName, pickupDate: input.pickupDate, pickupTime: input.pickupTime, passengers: pax, timeoutMs: LEAMIGO_TIMEOUT_MS, ...ret,
@@ -94,9 +97,15 @@ export async function POST(req: Request) {
   })();
 
   const [hb, lm] = await Promise.allSettled([hbTask, lmTask]);
-  const parts = [hb, lm].map((r) => (r.status === 'fulfilled' ? r.value : { transfers: [] as Transfer[], live: false, warning: String((r as PromiseRejectedResult).reason?.message ?? r.reason) }));
+  const parts = [hb, lm].map((r) => {
+    if (r.status === 'fulfilled') return r.value;
+    console.error('[search-transfers] supplier error', r.reason?.message ?? r.reason);
+    return { transfers: [] as Transfer[], live: false, failed: true, warning: 'One transfer search couldn\u2019t load.' };
+  });
   const all = parts.flatMap((p) => p.transfers).sort((a, b) => a.pricePaise - b.pricePaise);
-  return respond(all, parts.some((p) => p.live), parts.map((p) => p.warning));
+  // Failed when every search that ran errored. A search that answered "no rides" is not a failure.
+  const ran = parts.filter((p) => p.live || 'failed' in p && p.failed);
+  return respond(all, parts.some((p) => p.live), parts.map((p) => p.warning), ran.length > 0 && ran.every((p) => 'failed' in p && p.failed));
 }
 
 function hbToApp(t: HotelbedsTransfer, kind: Transfer['kind'], fromName: string, toName: string): Transfer {

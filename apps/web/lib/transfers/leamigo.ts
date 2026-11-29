@@ -73,7 +73,7 @@ export function leamigoToTransfer(t: LeamigoTransfer, ctx: { kind: Transfer['kin
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
   Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('Leamigo timed out')), ms))]);
 
-/** Quote one leg. Never throws — failures come back as a warning. */
+/** Quote one leg. Never throws: a timeout or error comes back as `failed` (not as "no rides"). */
 export async function quoteLeamigoLeg(args: {
   kind: Transfer['kind'];
   from: PlacePoint; to: PlacePoint;
@@ -83,7 +83,7 @@ export async function quoteLeamigoLeg(args: {
   timeoutMs?: number;
   /** Both set: search as a return journey, which also finds routes only sold as a round trip. */
   returnDate?: string; returnTime?: string;
-}): Promise<{ transfers: Transfer[]; live: boolean; warning?: string }> {
+}): Promise<{ transfers: Transfer[]; live: boolean; warning?: string; failed?: boolean }> {
   if (!isLive()) return { transfers: [], live: false };
   const leg = {
     from: args.from, to: args.to, passengers: Math.max(1, args.passengers),
@@ -106,7 +106,8 @@ export async function quoteLeamigoLeg(args: {
       warning: res.warning,
     };
   } catch (e: any) {
-    return { transfers: [], live: true, warning: `Leamigo: ${e?.message ?? 'search failed'}` };
+    console.error('[transfers] live search failed', e?.message ?? e);
+    return { transfers: [], live: true, failed: true, warning: 'Live transfer prices couldn\u2019t load.' };
   }
 }
 

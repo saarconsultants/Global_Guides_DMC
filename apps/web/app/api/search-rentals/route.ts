@@ -51,6 +51,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ ok: true, rentals, warning: res.warning });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message ?? 'Rental search failed.' });
+    console.error('[search-rentals]', e?.message ?? e);
+    return NextResponse.json({ ok: false, error: 'Car-with-driver prices couldn\u2019t load. Try again in a minute.' });
   }
 }

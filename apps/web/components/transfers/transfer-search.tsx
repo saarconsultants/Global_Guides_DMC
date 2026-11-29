@@ -40,7 +40,7 @@ export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
   const [returnDate, setReturnDate] = useState(inDays(34));
   const [returnTime, setReturnTime] = useState('18:00');
   // What the shown results were searched for, so the labels don't change while the form is edited.
-  const [searched, setSearched] = useState<{ roundTrip: boolean; returnDate: string; returnTime: string } | null>(null);
+  const [searched, setSearched] = useState<{ roundTrip: boolean; returnDate: string; returnTime: string; date: string } | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
   const [results, setResults] = useState<Transfer[]>([]);
   const [vehicleClass, setVehicleClass] = useState<VehicleClass>('ALL');
@@ -58,7 +58,7 @@ export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
     const pax = parseInt(passengers, 10) || 1;
     const isReturn = roundTrip && mode !== 'rental';
     const back = isReturn ? { returnDate, returnTime } : {};
-    setSearched({ roundTrip: isReturn, returnDate, returnTime });
+    setSearched({ roundTrip: isReturn, returnDate, returnTime, date });
     try {
       const r = mode === 'rental'
         ? await fetch('/api/search-rentals', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -67,7 +67,8 @@ export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
             body: JSON.stringify(mode === 'city'
               ? { kind: 'inter-city', fromCityCode: fromCity, cityCode: city, pickupDate: date, pickupTime: time, adults: pax, ...back }
               : { kind: fromAirport ? 'arrival' : 'departure', airportCode: airport, airportName: airportByIata(airport)?.name, cityCode: city, pickupDate: date, pickupTime: time, adults: pax, ...back }) }).then((x) => x.json());
-      if (!r.ok) { setState('error'); setResults([]); return; }
+      // `failed`: a supplier errored or none is connected. That is not the same as "no rides".
+      if (!r.ok || r.failed) { setState('error'); setResults([]); return; }
       setResults(r.rentals ?? r.alternatives ?? []);
       setState('done');
     } catch {
@@ -112,7 +113,7 @@ export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
               {Array.from({ length: 16 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </HeroCell>
-          <HeroSubmit caption="Live prices">Search</HeroSubmit>
+          <HeroSubmit pending={state === 'loading'}>Search</HeroSubmit>
         </HeroBar>
         {mode !== 'rental' && (
           <div className="shell mt-3.5 flex flex-wrap items-center gap-2">
@@ -144,7 +145,7 @@ export function TransferSearch({ heroImg }: { heroImg?: string | null }) {
         {state === 'loading' && <p role="status" className="py-10 text-center text-sm text-[rgb(var(--text-secondary))]"><Spinner size="sm" className="inline mr-2" />Searching live rides…</p>}
         {state === 'error' && <p role="alert" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-sm">Live prices couldn&apos;t load. Try again in a minute.</p>}
         {state === 'done' && results.length === 0 && (
-          <p className="py-10 text-center text-sm text-[rgb(var(--text-secondary))]">No live rides for this route on {formatDateShort(date)}. Try another date or route.</p>
+          <p className="py-10 text-center text-sm text-[rgb(var(--text-secondary))]">No live rides for this route on {formatDateShort(searched?.date ?? date)}. Try another date or route.</p>
         )}
         {state === 'done' && results.length > 0 && (
           <>
