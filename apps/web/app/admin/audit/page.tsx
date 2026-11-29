@@ -81,7 +81,23 @@ export default async function AdminAuditPage({ searchParams }: Props) {
           {rows.length === 0 ? (
             <EmptyState dense icon={<ScrollText className="w-7 h-7" />} title="Nothing logged yet" body="Wallet entries, status changes, invites, look-only views and commission rule changes appear here." />
           ) : (
-            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log table">
+            <>
+            {/* Phones: one entry per row; the six-column table needs a wide screen. */}
+            <ul className="md:hidden divide-y divide-border-subtle">
+              {rows.map((r) => (
+                <li key={r.id} className="py-3 space-y-1 text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="font-medium text-ink">{auditLabel(r.action)}</span>
+                    {r.amountPaise != null && <span className="money whitespace-nowrap">{formatRupeesExact(r.amountPaise)}</span>}
+                  </div>
+                  {r.agencyId && <Link href={href({ agency: r.agencyId, page: 1 }) as any} className="inline-flex min-h-8 items-center text-crimson-700 hover:underline">{agencies.get(r.agencyId) ?? 'Deleted agency'}</Link>}
+                  {r.reason && <p className="text-ink">{r.reason}</p>}
+                  {r.meta && <p className="text-[12px] text-[rgb(var(--text-secondary))] break-words">{metaSummary(r.meta)}</p>}
+                  <p className="text-[12px] text-[rgb(var(--text-secondary))] break-all">{r.actorEmail ?? r.actorId} · {formatDateTimeIST(r.createdAt)}</p>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden md:block overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log table">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left label border-b border-border">
@@ -113,6 +129,7 @@ export default async function AdminAuditPage({ searchParams }: Props) {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </CardContent>
       </Card>

@@ -327,9 +327,11 @@ export async function setGroupRequestStatusAction(leadId: string, formData: Form
   if (admin.impersonating) return fail(STOP_VIEWING);
   const status = String(formData.get('status') ?? '');
   if (!INBOX_STATUSES.includes(status)) return fail('Choose a status.');
-  const r = await db.lead.updateMany({ where: { id: leadId, source: { in: ['group_request', 'adhoc-group'] } }, data: { status } });
-  if (r.count === 0) return fail('That request no longer exists.');
-  await adminAudit(admin, { action: 'inbox.status', meta: { leadId, status } });
+  // The platform's status lives in the audit log (latest inbox.status row wins), never in Lead.status:
+  // that column is the agency's own CRM stage for the same lead.
+  const lead = await db.lead.findFirst({ where: { id: leadId, source: { in: ['group_request', 'adhoc-group'] } }, select: { agencyId: true } });
+  if (!lead) return fail('That request no longer exists.');
+  await adminAudit(admin, { action: 'inbox.status', agencyId: lead.agencyId, meta: { leadId, status } });
   revalidatePath('/admin/inbox');
   return { ok: true };
 }

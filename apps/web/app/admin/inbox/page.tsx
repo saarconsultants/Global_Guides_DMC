@@ -34,17 +34,31 @@ export default async function GroupRequestsInbox({ searchParams }: Props) {
   const sp = await searchParams;
   const showAll = sp.show === 'all';
   const page = Math.max(1, Math.min(10_000, parseInt(sp.page ?? '1', 10) || 1));
-  const where = { source: SOURCE, ...(showAll ? {} : { status: { in: OPEN } }) };
 
-  const [rows, total, openCount, allCount] = await Promise.all([
-    db.lead.findMany({
-      where, orderBy: { createdAt: 'desc' }, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE,
-      include: { agency: { select: { id: true, name: true } }, notes: { orderBy: { createdAt: 'asc' }, take: 1, select: { body: true } } },
-    }),
-    db.lead.count({ where }),
-    db.lead.count({ where: { source: SOURCE, status: { in: OPEN } } }),
-    db.lead.count({ where: { source: SOURCE } }),
+  // The platform's own status is the latest inbox.status audit row for the lead (default New). Lead.status
+  // is the agency's CRM stage and is never read or written here.
+  // shortcut: every request id and status change is loaded to filter and count; fine for thousands of
+  // requests, move to a Lead.platformStatus column when the schema can change.
+  const [all, changes] = await Promise.all([
+    db.lead.findMany({ where: { source: SOURCE }, orderBy: { createdAt: 'desc' }, select: { id: true } }),
+    db.adminAuditLog.findMany({ where: { action: 'inbox.status' }, orderBy: { createdAt: 'asc' }, select: { meta: true } }),
   ]);
+  const statusOf = new Map<string, string>();
+  for (const c of changes) {
+    try { const m = JSON.parse(c.meta ?? '{}'); if (m.leadId && m.status in STATUS) statusOf.set(m.leadId, m.status); } catch { /* unreadable row */ }
+  }
+  const platformStatus = (id: string) => statusOf.get(id) ?? 'NEW';
+  const openIds = all.filter((l) => OPEN.includes(platformStatus(l.id))).map((l) => l.id);
+  const listed = showAll ? all.map((l) => l.id) : openIds;
+  const total = listed.length, openCount = openIds.length, allCount = all.length;
+  const pageIds = listed.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const rows = await db.lead.findMany({
+    where: { id: { in: pageIds } }, orderBy: { createdAt: 'desc' },
+    include: { agency: { select: { id: true, name: true, email: true, contact: true } }, notes: { orderBy: { createdAt: 'asc' }, take: 1, select: { body: true } } },
+  });
+  // Who asked: the agency user who sent the request (the lead's customer fields belong to the agency's traveller).
+  const askerIds = [...new Set(rows.map((l) => l.createdById).filter((x): x is string => !!x))];
+  const askers = new Map((askerIds.length ? await db.user.findMany({ where: { id: { in: askerIds } }, select: { id: true, name: true, email: true } }) : []).map((u) => [u.id, u]));
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const href = (o: { all?: boolean; page?: number }) => {
     const p = new URLSearchParams();
@@ -74,7 +88,10 @@ export default async function GroupRequestsInbox({ searchParams }: Props) {
       ) : (
         <div className="space-y-3">
           {rows.map((l) => {
-            const st = STATUS[l.status] ?? { label: l.status, variant: 'neutral' as const };
+            const status = platformStatus(l.id);
+            const st = STATUS[status]!;
+            const asker = l.createdById ? askers.get(l.createdById) : undefined;
+            const phone = l.agency.contact?.replace(/[^\d+]/g, '');
             const travellers = [l.adults ? `${l.adults} adult${l.adults === 1 ? '' : 's'}` : '', l.children ? `${l.children} child${l.children === 1 ? '' : 'ren'}` : ''].filter(Boolean).join(', ');
             const message = l.notes[0]?.body;
             return (
@@ -95,13 +112,14 @@ export default async function GroupRequestsInbox({ searchParams }: Props) {
                         {l.budgetPaise != null && l.budgetPaise > 0n && <div><dt className="inline font-semibold text-ink-soft">Budget: </dt><dd className="inline money">{formatINR(l.budgetPaise)}</dd></div>}
                       </dl>
                       {message && <p className="whitespace-pre-wrap break-words rounded-md bg-surface-2 border border-border-subtle px-3 py-2 text-[13px] text-ink-soft">{message}</p>}
-                      <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
-                        {l.customerEmail && <a href={`mailto:${l.customerEmail}`} className="inline-flex items-center gap-1.5 min-h-8 text-crimson-700 hover:underline"><Mail className="w-3.5 h-3.5" aria-hidden />{l.customerEmail}</a>}
-                        {l.customerPhone && <a href={`tel:${l.customerPhone.replace(/[^\d+]/g, '')}`} className="inline-flex items-center gap-1.5 min-h-8 text-crimson-700 hover:underline"><Phone className="w-3.5 h-3.5" aria-hidden />{l.customerPhone}</a>}
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px]">
+                        <span className="text-ink-soft">Requested by <span className="font-semibold text-ink">{asker ? asker.name || asker.email : l.agency.name}</span></span>
+                        {(asker?.email || l.agency.email) && <a href={`mailto:${asker?.email || l.agency.email}`} className="inline-flex items-center gap-1.5 min-h-8 text-crimson-700 hover:underline"><Mail className="w-3.5 h-3.5" aria-hidden />{asker?.email || l.agency.email}</a>}
+                        {phone && <a href={`tel:${phone}`} className="inline-flex items-center gap-1.5 min-h-8 text-crimson-700 hover:underline"><Phone className="w-3.5 h-3.5" aria-hidden />{l.agency.contact}</a>}
                       </div>
                     </div>
                     <ActionForm action={setGroupRequestStatusAction.bind(null, l.id)} success="Status saved" className="flex flex-col gap-2 shrink-0 w-full lg:w-48">
-                      <select name="status" defaultValue={l.status in STATUS ? l.status : 'NEW'} aria-label={`Status of the request from ${l.customerName}`} className="control">
+                      <select name="status" defaultValue={status} aria-label={`Status of the request from ${l.customerName}`} className="control">
                         {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                       </select>
                       <Button size="sm" variant="secondary">Save status</Button>
