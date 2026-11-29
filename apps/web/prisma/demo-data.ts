@@ -65,8 +65,9 @@ async function main() {
   const created = [] as Array<{ id: string; status: string; pricePaise: bigint }>;
   for (const p of proposalsSpec) {
     const it = build(p.t, p.origin, p.dep, p.adults ?? 2);
-    const total = BigInt(it.pricePaise);
-    const net = BigInt(Math.round(Number(total) * 0.85));
+    // The composed price is the supplier net; the agency's 15% markup goes on top (as saveProposal does).
+    const net = BigInt(it.pricePaise);
+    const total = net + (net * 1500n) / 10000n;
     const row = await db.proposal.create({
       data: {
         code: code(p.i), agencyId: agency.id, ownerUserId: owner?.id, leadId: p.lead?.id, templateId: p.t.id,
@@ -75,7 +76,7 @@ async function main() {
         travelers: JSON.stringify({ rooms: [{ adults: p.adults ?? 2, children: 0 }] }),
         destinations: JSON.stringify(it.destinations), days: JSON.stringify(it.days),
         flights: null, visa: JSON.stringify(it.visa), insurance: JSON.stringify(it.insurance),
-        netCostPaise: net, markupPaise: total - net, pricePaise: total, pricePerAdultPaise: BigInt(it.pricePerAdultPaise),
+        netCostPaise: net, markupPaise: total - net, pricePaise: total, pricePerAdultPaise: total / BigInt(p.adults ?? 2),
         shareToken: token(), status: p.status, lastViewedAt: p.lastViewedAt ?? null, acceptedAt: p.acceptedAt ?? null, createdAt: p.createdAt,
       },
     });

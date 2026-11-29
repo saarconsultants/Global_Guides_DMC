@@ -3,17 +3,21 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Input, Label } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { composeItineraryAction } from '@/app/actions/compose-itinerary';
+import { buildTripAction } from '@/app/actions/compose-itinerary';
+import { loadItineraryByIdAction } from '@/app/actions/load-itinerary';
 import { useItineraryStore } from '@/lib/itinerary/store';
+import { toast } from '@/components/ui/toast';
+import { formatTripDate, todayIST } from '@/lib/format';
 import { findCity, findCityCodeByName } from '@/lib/cities';
-import type { IntakeForm, StarRating, Room } from '@/lib/itinerary/types';
+import { itineraryNetPaise } from '@/lib/itinerary/price';
+import type { IntakeForm, Itinerary, StarRating, Room } from '@/lib/itinerary/types';
 import { SortableDestinationRow } from '@/components/itinerary/sortable-destination-row';
 import { AirportCombobox } from '@/components/flights/airport-combobox';
 import { airportByIata } from '@/lib/airports';
 import { Sparkles, Plus, X, Calendar, Users, Star, Car } from 'lucide-react';
 import { RouteCode } from '@/components/ui/pass';
 import { Stepper } from '@/components/itinerary/stepper';
-import { formatDateShort, openDatePicker } from '@/lib/utils';
+import { openDatePicker } from '@/lib/utils';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 
@@ -43,17 +47,50 @@ function NewItineraryForm() {
   const [starRating, setStarRating] = useState<StarRating | undefined>(4);
   const [addTransfers, setAddTransfers] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // ?edit=<trip id>: change the dates, travellers or cities of a trip already in the builder.
+  const editId = params.get('edit');
+  const [editing, setEditing] = useState<Itinerary | null>(null);
+
+  useEffect(() => {
+    if (!editId) return;
+    let cancelled = false;
+    const fill = (it: Itinerary) => {
+      if (cancelled) return;
+      setEditing(it);
+      const i = it.intake;
+      setDestinations(i.destinations.map((d) => ({ id: newId(), cityCode: d.cityCode, nights: d.nights })));
+      const from = i.leavingFromCode || findCityCodeByName(i.leavingFromName) || '';
+      if (from) setLeavingFromCode(from);
+      if (i.nationality) setNationality(i.nationality);
+      setDepartureDate(i.departureDate < todayIST() ? todayIST() : i.departureDate);
+      setRooms(i.rooms.map((r) => ({ ...r })));
+      setStarRating(i.starRating);
+      setAddTransfers(i.addTransfers !== false);
+    };
+    const inStore = useItineraryStore.getState().byId[editId];
+    if (inStore) { fill(inStore); return; }
+    try {
+      const draft = sessionStorage.getItem(`gg-trip:${editId}`);
+      if (draft) { fill(JSON.parse(draft)); return; }
+    } catch { /* unreadable draft: load the saved proposal */ }
+    loadItineraryByIdAction(editId).then((r) => { if (r.ok) fill(r.itinerary); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [editId]);
 
   // Arriving from the home-page pass (?ai=1&dest=&nights=&date=&adults=&from=):
   // prefill what we can and open the AI sheet straight away.
   const paramDefaults = useMemo(() => ({
     destinationsText: params.get('dest') || undefined,
-    totalNights: params.get('nights') ? parseInt(params.get('nights')!, 10) : undefined,
+    // "3" = nights in the first city; "3,2" (from Use this package) = nights per city.
+    nightsList: (params.get('nights') ?? '').split(',').map((n) => parseInt(n, 10)),
+    stars: params.get('stars'),
     departureDate: params.get('date') || undefined,
     originIATA: params.get('from') || undefined,
     adults: params.get('adults') ? parseInt(params.get('adults')!, 10) : undefined,
   }), [params]);
   useEffect(() => {
+    if (editId) return;
+    if (paramDefaults.stars === '3' || paramDefaults.stars === '4' || paramDefaults.stars === '5') setStarRating(Number(paramDefaults.stars) as StarRating);
     if (paramDefaults.departureDate) setDepartureDate(paramDefaults.departureDate);
     if (paramDefaults.originIATA) setLeavingFromCode(paramDefaults.originIATA);
     if (paramDefaults.adults) setRooms([{ adults: paramDefaults.adults, children: 0 }]);
@@ -62,15 +99,15 @@ function NewItineraryForm() {
     if (paramDefaults.destinationsText) {
       // Arriving from a hotel or flight result (?dest=PAR or ?dest=Paris):
       // start the trip with that city instead of the sample route.
-      const codes = paramDefaults.destinationsText.split(',')
-        .map((t) => t.trim()).filter(Boolean)
-        .map((t) => findCity(t)?.code ?? findCityCodeByName(t))
-        .filter((c): c is string => !!c);
-      const unique = [...new Set(codes)];
-      if (unique.length) {
-        const n = paramDefaults.totalNights && paramDefaults.totalNights > 0 ? paramDefaults.totalNights : 3;
-        setDestinations(unique.map((c, i) => ({ id: newId(), cityCode: c, nights: i === 0 ? n : 2 })));
-      }
+      const ns = paramDefaults.nightsList;
+      const rows: DestRow[] = [];
+      paramDefaults.destinationsText.split(',').forEach((t, k) => {
+        const c = findCity(t.trim())?.code ?? findCityCodeByName(t.trim());
+        if (!c || rows.some((r) => r.cityCode === c)) return;
+        const n = ns.length > 1 ? ns[k] : rows.length === 0 ? ns[0] : undefined;
+        rows.push({ id: newId(), cityCode: c, nights: n && n > 0 ? Math.min(n, 30) : rows.length === 0 ? 3 : 2 });
+      });
+      if (rows.length) setDestinations(rows);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -126,12 +163,27 @@ function NewItineraryForm() {
     };
     setComposing(true);
     try {
-      const itin = await composeItineraryAction(intake);
+      const r = await buildTripAction(intake);
+      if (!r.ok) { setError(r.error); setComposing(false); return; }
+      let itin = r.itinerary;
+      if (editing) {
+        // Same trip, same saved proposal: keep its visa choices, and its flights only when the
+        // date and the first and last cities are unchanged (otherwise the fares are for another trip).
+        const ends = (x: IntakeForm) => `${x.departureDate}|${x.destinations[0]?.cityCode}|${x.destinations.at(-1)?.cityCode}`;
+        itin = {
+          ...itin, id: editing.id, proposal: editing.proposal,
+          visa: itin.visa.map((v) => { const o = editing.visa.find((x) => x.countryCode === v.countryCode); return o ? { ...v, included: o.included, pricePaise: o.pricePaise } : v; }),
+          flights: ends(editing.intake) === ends(intake) ? editing.flights : undefined,
+        };
+        itin.pricePaise = itineraryNetPaise(itin);
+        itin.pricePerAdultPaise = Math.round(itin.pricePaise / (totalAdults || 1));
+      }
       upsert(itin);
+      if (itin.warnings?.length) toast.info('Live prices were slow', itin.warnings[0]);
       router.push(`/itinerary/${itin.id}/customize`);
     } catch (err: any) {
       console.error('[itinerary-new] compose failed', err);
-      setError('We couldn\'t build this trip just now. Please try again in a minute.');
+      setError('We couldn\'t build this trip just now. Check your connection and try again.');
       setComposing(false);
     }
   }
@@ -142,15 +194,17 @@ function NewItineraryForm() {
   const totalAdults = rooms.reduce((s, r) => s + r.adults, 0);
   const totalChildren = rooms.reduce((s, r) => s + (r.children ?? 0), 0);
   const codes = destinations.map((d) => d.cityCode);
-  const departLabel = departureDate ? formatDateShort(departureDate) : '—';
+  const departLabel = departureDate ? formatTripDate(departureDate) : '—';
 
   return (
     <div className="shell py-8 lg:py-10">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <Stepper step={1} />
-          <h1 className="mt-3 text-[28px] leading-[1.1] font-extrabold tracking-[-0.02em] text-ink">Where are they going?</h1>
-          <p className="mt-2 text-[14.5px] text-[rgb(var(--text-secondary))] max-w-xl">Cities and nights first. We fetch live rooms, transfers and a day-by-day plan; you tune it in the builder.</p>
+          <h1 className="mt-3 text-[28px] leading-[1.1] font-extrabold tracking-[-0.02em] text-ink">{editing ? 'Change trip details' : 'Where are they going?'}</h1>
+          <p className="mt-2 text-[14.5px] text-[rgb(var(--text-secondary))] max-w-xl">{editing
+            ? `Change the cities, nights, dates or travellers${editing.proposal ? ` of ${editing.proposal.code}` : ''}. Hotels, transfers and activities are then picked and priced again.`
+            : 'Cities and nights first. We fetch live rooms, transfers and a day-by-day plan; you tune it in the builder.'}</p>
         </div>
         <Button variant="outline" type="button" className="gap-1.5" onClick={() => router.push(`/itinerary/ai?${new URLSearchParams({
           dest: destinations.map((d) => d.cityCode).join(','),
@@ -215,7 +269,7 @@ function NewItineraryForm() {
                 <div className="relative h-11 rounded-md border border-border bg-surface px-3.5 flex items-center hover:border-border-strong focus-within:border-crimson-700 focus-within:ring-2 focus-within:ring-crimson-700/15 transition-colors">
                   <span className="font-mono text-[15px] font-bold text-ink tnum">{departLabel}</span>
                   <Calendar className="w-4 h-4 ml-auto text-[rgb(var(--text-tertiary))]" />
-                  <input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} min={new Date().toISOString().slice(0, 10)} aria-label="Leaving on" onClick={openDatePicker} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                  <input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} min={todayIST()} aria-label="Leaving on" onClick={openDatePicker} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
                 </div>
               </div>
               <div>
@@ -272,7 +326,7 @@ function NewItineraryForm() {
 
           <div className="bg-surface-2 border-t-2 border-dashed border-border px-5 lg:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-[13px] text-[rgb(var(--text-secondary))] tnum"><span className="font-bold text-ink">{destinations.length} {destinations.length === 1 ? 'city' : 'cities'}</span> · {totalNights} nights · {totalAdults} adult{totalAdults !== 1 ? 's' : ''}{totalChildren ? ` · ${totalChildren} child${totalChildren !== 1 ? 'ren' : ''}` : ''} · from {leavingFromCode}</p>
-            <Button type="submit" disabled={composing} size="lg" className="gap-2">{composing ? 'Fetching live rooms…' : 'Continue to builder'}</Button>
+            <Button type="submit" disabled={composing} size="lg" className="gap-2">{composing ? 'Fetching live rooms…' : editing ? 'Rebuild the trip' : 'Continue to builder'}</Button>
           </div>
         </form>
 
@@ -325,5 +379,5 @@ function Stepper2({ value, onChange, min = 0, max = 9 }: { value: number; onChan
 }
 
 function defaultDate() {
-  const d = new Date(); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 10);
+  const d = new Date(`${todayIST()}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10);
 }
