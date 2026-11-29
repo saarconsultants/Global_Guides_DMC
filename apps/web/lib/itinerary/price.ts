@@ -90,7 +90,8 @@ export function itineraryWalletPaise(it: PricedTrip): number {
 
 /**
  * What the agency wallet is charged when a saved proposal is booked (paise, bigint):
- * stays + transfers + activities, plus any supplier rise the agent accepted, and never less than
+ * stays + transfers + activities, moved by each live supplier price change (a rise the agent accepted
+ * is added, a fall is passed on: DECISIONS "the agent pays the actual supplier price"), and never less than
  * what the live suppliers are about to charge (sum of quote netPaise). Flights, visa and insurance are
  * not paid from the wallet. The stored Proposal.netCostPaise still counts, minus those parts, so a row
  * saved before the server priced trips is never debited less than it recorded.
@@ -103,14 +104,14 @@ export function walletDebitPaise(args: {
   quotes: Array<{ netPaise: number; quotedPaise: number }>;
 }): bigint {
   const { it, storedNetPaise, visaFeePaise, quotes } = args;
-  const increase = quotes.reduce((s, q) => s + Math.max(0, q.netPaise - q.quotedPaise), 0);
+  const change = quotes.reduce((s, q) => s + (q.netPaise - q.quotedPaise), 0);
   const liveNet = quotes.reduce((s, q) => s + q.netPaise, 0);
   const lines = itineraryPriceBreakdown(it);
   // The stored net may hold visa as line prices (old rows) or as the agency fee (new rows): take out the larger.
   const visaStored = Math.max(lines.visa, itineraryPriceBreakdown(it, { visaFeePaise }).visa);
   const insuranceStored = it.insurance?.included && ok(it.insurance.pricePaise) ? it.insurance.pricePaise : 0;
   const storedWallet = storedNetPaise - BigInt(lines.flights + visaStored + insuranceStored);
-  let net = (storedWallet > BigInt(lines.wallet) ? storedWallet : BigInt(lines.wallet)) + BigInt(increase);
+  let net = (storedWallet > BigInt(lines.wallet) ? storedWallet : BigInt(lines.wallet)) + BigInt(change);
   if (net < BigInt(liveNet)) net = BigInt(liveNet);
   return net;
 }

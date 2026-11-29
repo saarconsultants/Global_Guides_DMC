@@ -39,8 +39,8 @@ export type ConfirmResult =
   | { ok: true; bookingId: string; code: string; status: 'CONFIRMED' | 'PENDING'; hotels: SupplierItem[]; isTest: boolean; paidPaise: number; refundedPaise: number }
   | { ok: false; error: string; code?: 'not_found' | 'already_booked' | 'bad_status' | 'insufficient_funds' | 'quote' | 'guests' | 'price_change' | 'supplier_failed'; hotels?: SupplierItem[] };
 
-/** What the wallet is charged for one live item: the quoted price, or the supplier's when higher (see walletDebitPaise). */
-export const chargedFor = (q: { netPaise: number; quotedPaise: number }) => Math.max(q.netPaise, q.quotedPaise);
+/** What the wallet is charged for one live item: the supplier's price at booking, above or below the quote (see walletDebitPaise). */
+export const chargedFor = (q: { netPaise: number; quotedPaise: number }) => q.netPaise;
 
 /** Trip lines the platform does not book or charge (the agency arranges them), in words. */
 export function notChargedLines(it: Pick<Itinerary, 'flights' | 'visa'>): string[] {
@@ -130,10 +130,14 @@ export async function confirmProposalBooking(args: {
   // Wallet debit, worked out on the server from the saved trip (never a browser total): see walletDebitPaise.
   // A test booking charges nothing, so it skips the "no valid price" check below (FOUNDATION.md "Test bookings").
   let debit = 0n;
+  // How far live supplier prices moved the cost from what the proposal recorded (+ rise, - fall).
+  let costChange = 0n;
   if (!isTest) {
     const visaFee = (await db.agency.findUnique({ where: { id: agencyId }, select: { visaFeePaise: true } }))?.visaFeePaise ?? 0n;
-    debit = walletDebitPaise({ it, storedNetPaise: proposal.netCostPaise, visaFeePaise: visaFee, quotes: [...quoteHotels, ...quoteTransfers] });
+    const quotes = [...quoteHotels, ...quoteTransfers];
+    debit = walletDebitPaise({ it, storedNetPaise: proposal.netCostPaise, visaFeePaise: visaFee, quotes });
     if (debit <= 0n) return { ok: false, code: 'bad_status', error: NO_PRICE };
+    costChange = debit - walletDebitPaise({ it, storedNetPaise: proposal.netCostPaise, visaFeePaise: visaFee, quotes: quotes.map((q) => ({ netPaise: q.quotedPaise, quotedPaise: q.quotedPaise })) });
   }
   const priorStatus = proposal.status;
 
@@ -169,6 +173,11 @@ export async function confirmProposalBooking(args: {
         },
       });
       if (debit > 0n) await tx.walletTxn.create({ data: { agencyId, type: 'DEBIT', amountPaise: debit, ref: proposal.code, note: `Booking · ${proposal.name}`, createdById: userId, bookingId: b.id } });
+      // The customer price stays; the agency's cost and margin follow what the suppliers really charged.
+      if (costChange !== 0n) {
+        await tx.proposal.update({ where: { id: proposalId }, data: { netCostPaise: { increment: costChange }, markupPaise: { decrement: costChange } } });
+        if (proposal.leadId) await tx.leadNote.create({ data: { leadId: proposal.leadId, authorId: userId, kind: 'SYSTEM', body: `Supplier prices ${costChange > 0n ? 'rose' : 'fell'} by ${formatInr(costChange > 0n ? costChange : -costChange)} at booking ${proposal.code}. The customer price is unchanged; the cost and margin were updated.` } });
+      }
       return b;
     })).id;
   } catch (e: any) {
@@ -203,7 +212,7 @@ export async function confirmProposalBooking(args: {
         await tx.agency.update({ where: { id: agencyId }, data: { walletPaise: { increment: debit } } });
         await tx.walletTxn.create({ data: { agencyId, type: 'REFUND', amountPaise: debit, ref: proposal.code, note: 'Supplier booking failed · debit reversed', createdById: userId } });
       }
-      await tx.proposal.update({ where: { id: proposalId }, data: { status: priorStatus } });
+      await tx.proposal.update({ where: { id: proposalId }, data: { status: priorStatus, ...(costChange !== 0n ? { netCostPaise: { decrement: costChange }, markupPaise: { increment: costChange } } : {}) } });
       if (proposal.leadId) await tx.lead.updateMany({ where: { id: proposal.leadId, status: 'BOOKED' }, data: { status: proposal.lead?.status ?? 'ACCEPTED' } });
     });
     return { ok: false, code: 'supplier_failed', error: results.map((h) => `${itemLabel(h)}: ${h.error}`).join(' · '), hotels: results };

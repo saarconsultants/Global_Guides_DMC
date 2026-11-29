@@ -488,6 +488,8 @@ export async function reserveActivity(req: ActivityReserveRequest): Promise<{ pr
     const label = `${f.id} ${f.name}`;
     return /e-?mail/i.test(label) ? req.email : /phone|mobile/i.test(label) ? phone : /name/i.test(label) ? guestName : '';
   };
+  // A question we cannot answer (passport, hotel...) must not be sent blank.
+  if (asked.some((f) => !answer(f, req.leadName))) throw new LeamigoError('This activity needs extra guest details. Our team will book it.', 422, 'NEEDS_DETAILS', false);
   let guest = 0;
   const ticketTypes = req.lines.map((l) => ({
     id: l.ticketId, quantity: l.quantity,
@@ -516,7 +518,14 @@ export async function reserveActivity(req: ActivityReserveRequest): Promise<{ pr
     },
   });
   if (!res?.prebooking_id) throw new LeamigoError(res?.message ?? 'Leamigo could not hold this activity.', 409, undefined, false);
-  return { prebookingId: String(res.prebooking_id), expiresAt: res.expires_at, totalMinor: Number(res.total_amount ?? 0), currency: String(res.currency ?? ''), priceChange: String(res.price_change ?? 'none') };
+  // No currency on the hold: take the ticket's (or the option list's) from the cached options call.
+  let currency = String(res.currency ?? '');
+  if (!currency) {
+    const opts = await cached(optCache, req.activityId, `/v1/activities/${req.activityId}/options`).catch(() => null);
+    const opt = (opts?.options ?? []).find((o: any) => String(o.id) === String(req.optionId));
+    currency = String(opt?.tickets?.find((t: any) => String(t.id) === String(req.lines[0]?.ticketId))?.currency ?? opts?.currency ?? '');
+  }
+  return { prebookingId: String(res.prebooking_id), expiresAt: res.expires_at, totalMinor: Number(res.total_amount ?? 0), currency, priceChange: String(res.price_change ?? 'none') };
 }
 
 export async function bookActivity(prebookingId: string): Promise<{ reference: string; bookingId: string; status: string; supplierPayableMinor: number }> {

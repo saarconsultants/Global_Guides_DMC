@@ -180,8 +180,11 @@ async function quoteActivity(a: Activity, key: string, dayNo: number, date: stri
   const lm = a.leamigo;
   if (!lm) return 'Missing activity details. Re-add it in the builder.';
   if (lm.timed && !lm.startTime) return 'Needs a start time. Open this day in the builder and re-add the activity to pick one.';
-  if (!lm.openDated) {
-    const av = await activityAvailability(lm.activityId, lm.optionId, date, lm.startTime);
+  // Open-dated tickets have no visit date: ask about tomorrow only to learn the supplier's questions.
+  const av = lm.openDated
+    ? await activityAvailability(lm.activityId, lm.optionId, new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)).catch(() => null)
+    : await activityAvailability(lm.activityId, lm.optionId, date, lm.startTime);
+  if (!lm.openDated && av) {
     if (!av.available) return `Sold out on ${date}. Pick another day or activity.`;
     if (av.capacity !== null && av.capacity < lm.quantity) return `Only ${av.capacity} places left on ${date}.`;
     if (lm.startTime && av.timeslots.length) {
@@ -189,14 +192,14 @@ async function quoteActivity(a: Activity, key: string, dayNo: number, date: stri
       if (!slot || !slot.available) return `The ${lm.startTime} start is no longer available on ${date}. Re-add the activity to pick another time.`;
       if (slot.capacity !== null && slot.capacity < lm.quantity) return `Only ${slot.capacity} places left at ${lm.startTime} on ${date}.`;
     }
-    // Name, email and phone we can answer at booking; anything else needs our team.
-    const unknown = av.requiredFields.filter((f) => f.required && !/name|e-?mail|phone|mobile/i.test(`${f.id} ${f.name}`));
-    if (unknown.length) return `The supplier needs extra details (${unknown.map((f) => f.name).join(', ')}). Our team will book this one.`;
   }
+  // Name, email and phone we can answer at booking; anything else needs our team.
+  const unknown = (av?.requiredFields ?? []).filter((f) => f.required && !/name|e-?mail|phone|mobile/i.test(`${f.id} ${f.name}`));
+  if (unknown.length) return `The supplier needs extra details (${unknown.map((f) => f.name).join(', ')}). Our team will book this one.`;
   return {
     product: 'activity', key, dayNo, kind: 'activity', fromName: a.name, toName: a.description?.split(' · ')[0] ?? '',
     pickupDate: date, pickupTime: lm.startTime ?? '', passengers: lm.quantity,
-    vehicleName: `${lm.quantity} ticket${lm.quantity !== 1 ? 's' : ''}`, provider: 'Leamigo',
+    vehicleName: `${lm.quantity} ticket${lm.quantity !== 1 ? 's' : ''}`, provider: '',
     prebookingId: '', prebookExpiresAt: '',
     // The exact supplier total is restated when the place is reserved at confirm.
     netPaise: a.pricePaise, quotedPaise: a.pricePaise, priceChangePct: 0, sameVehicle: true,
@@ -284,7 +287,11 @@ async function bookOneActivity(q: TransferQuote, base: Omit<SupplierTransferBook
   // booked (the hold simply lapses) — the agent re-quotes instead.
   const fx = await inrRatesFor();
   const nowPaise = fx(hold.totalMinor, hold.currency);
-  if (nowPaise !== null && pct(nowPaise, q.netPaise) > ACTIVITY_PRICE_TOLERANCE_PCT) {
+  // No readable supplier total (unknown currency, rate feed down, missing amount): never book blind.
+  if (nowPaise === null || (nowPaise === 0 && q.netPaise > 0)) {
+    return { ...base, status: 'FAILED', error: 'The supplier price could not be checked at booking time, so this was not booked. Try again in a few minutes.' };
+  }
+  if (pct(nowPaise, q.netPaise) > ACTIVITY_PRICE_TOLERANCE_PCT) {
     return { ...base, status: 'FAILED', error: `Supplier price rose ${pct(nowPaise, q.netPaise)}% at booking time — not booked. Re-quote this activity.` };
   }
   const b = await bookActivity(hold.prebookingId);
@@ -292,6 +299,6 @@ async function bookOneActivity(q: TransferQuote, base: Omit<SupplierTransferBook
   const feePaise = det ? fx(det.platformFeeMinor, det.platformCurrency) ?? undefined : undefined;
   return {
     ...base, status: 'CONFIRMED', reference: b.reference, bookingId: b.bookingId,
-    netPaise: nowPaise ?? q.netPaise, platformFeePaise: feePaise, voucherUrl: det?.voucherUrl,
+    netPaise: nowPaise, platformFeePaise: feePaise, voucherUrl: det?.voucherUrl,
   };
 }
