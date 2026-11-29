@@ -10,6 +10,7 @@ const LABELS: Record<string, string> = {
   'agency.pending': 'Agency set to pending',
   'agency.suspended': 'Agency suspended',
   'agency.markup': 'Default markup changed',
+  'agency.details': 'Agency details changed',
   'agency.viewAs': 'Started look-only view',
   'agency.viewAsExit': 'Ended look-only view',
   'commission.ruleCreate': 'Commission rule added',

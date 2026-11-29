@@ -9,10 +9,10 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { formatINR, formatDateShort } from '@/lib/utils';
 import { StatCard } from '@/components/ui/stat-card';
 import { notFound } from 'next/navigation';
-import { setAgencyStatusAction, updateAgencyMarkupAction, adjustAgencyWalletAction, setAgencyCreditLimitAction, saveCommissionRuleAction, deleteCommissionRuleAction, sendOwnerInviteAction } from '@/app/actions/admin';
+import { setAgencyStatusAction, updateAgencyMarkupAction, adjustAgencyWalletAction, setAgencyCreditLimitAction, saveCommissionRuleAction, deleteCommissionRuleAction, sendOwnerInviteAction, updateAgencyDetailsAction } from '@/app/actions/admin';
 import { viewAsAgencyAction } from '@/app/actions/impersonation';
 import { platformCommissionTotalPaise } from '@/lib/db/commissions';
-import { ArrowLeft, FileText, Users as UsersIcon, Wallet, Percent, Coins, Trash2, Plus, Eye, Mail, History } from 'lucide-react';
+import { ArrowLeft, FileText, Users as UsersIcon, Wallet, Percent, Coins, Trash2, Plus, Eye, Mail, History, Building2 } from 'lucide-react';
 import Link from 'next/link';
 import { ActionForm } from '@/components/ui/action-form';
 import { statusLabel, roleLabel } from '@/lib/labels';
@@ -158,6 +158,19 @@ export default async function AdminAgencyDetail({ params, searchParams }: { para
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardContent className="pt-5">
+          <h2 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><Building2 className="w-4 h-4 text-crimson-700" />Agency details</h2>
+          <ActionForm action={updateAgencyDetailsAction.bind(null, agency.id)} success="Details saved" className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+            <div><Label required>Agency name</Label><Input name="name" required maxLength={120} defaultValue={agency.name} /></div>
+            <div><Label required>Agency email</Label><Input name="email" type="email" required defaultValue={agency.email ?? ''} /></div>
+            <div><Label>Contact phone</Label><Input name="contact" type="tel" maxLength={40} defaultValue={agency.contact ?? ''} /></div>
+            <Button size="sm" variant="secondary">Save details</Button>
+          </ActionForm>
+          <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">The agency&apos;s record only. People sign in with their own email, which this does not change.</p>
+        </CardContent>
+      </Card>
 
       <section>
         <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3 inline-flex items-center gap-2"><History className="w-5 h-5 text-crimson-700" />Wallet history</h2>

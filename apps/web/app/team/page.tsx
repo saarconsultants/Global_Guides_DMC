@@ -3,7 +3,9 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
 import { EmptyState } from '@/components/ui/empty-state';
+import { redirect } from 'next/navigation';
 import { requireAgency } from '@/lib/auth/ctx';
+import { can } from '@/lib/auth/permissions';
 import { agentPerformance } from '@/lib/db/performance';
 import { getDisplayMoney } from '@/lib/money-server';
 import { StatCard } from '@/components/ui/stat-card';
@@ -23,6 +25,7 @@ interface PageProps { searchParams: Promise<{ d?: string }> }
 
 export default async function TeamPerformancePage({ searchParams }: PageProps) {
   const actor = await requireAgency();
+  if (!can(actor.role, 'performance.viewAll')) redirect('/dashboard'); // counsellors: no team-wide figures
   const { fmt } = await getDisplayMoney();
   const sp = await searchParams;
   const win = WINDOWS.find((w) => w.key === sp.d) ?? WINDOWS[1];

@@ -88,7 +88,7 @@ export async function sendOwnerInviteAction(agencyId: string, formData: FormData
   if (agency._count.users > 0) return fail('This agency already has team members. Its owner invites more people from Settings, Team.');
   if (await db.user.findUnique({ where: { email }, select: { id: true } })) return fail('Someone already signs in with that email. Use a different one.');
   const status = await issueOwnerInvite(agency.id, agency.name, email);
-  await adminAudit(admin, { action: 'agency.invite', agencyId, meta: { email, email_status: status } });
+  await adminAudit(admin, { action: 'agency.invite', agencyId, meta: { email, emailStatus: status } });
   revalidatePath(`/admin/agencies/${agencyId}`);
   return status === 'SENT' ? { ok: true } : fail(status === 'SKIPPED'
     ? 'Invite created, but email is switched off. Copy the invite link below and send it to the owner yourself.'
@@ -101,6 +101,24 @@ export async function updateAgencyMarkupAction(agencyId: string, formData: FormD
   if (!Number.isFinite(markupPct) || markupPct < 0 || markupPct > 100) return fail('Markup must be between 0 and 100%.');
   await db.agency.update({ where: { id: agencyId }, data: { markupPct } });
   await adminAudit(admin, { action: 'agency.markup', agencyId, meta: { markupPct } });
+  revalidatePath(`/admin/agencies/${agencyId}`);
+  return { ok: true };
+}
+
+/** Name, contact email and phone on the agency record (not anyone's sign-in email). */
+export async function updateAgencyDetailsAction(agencyId: string, formData: FormData): Promise<Result> {
+  const admin = await requireSuperAdmin();
+  const name = String(formData.get('name') ?? '').trim().slice(0, 120);
+  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const contact = String(formData.get('contact') ?? '').trim().slice(0, 40) || null;
+  if (!name) return fail('Enter the agency name.');
+  if (!EMAIL_RE.test(email)) return fail('Enter a valid email address.');
+  const before = await db.agency.findUnique({ where: { id: agencyId }, select: { name: true, email: true, contact: true } });
+  if (!before) return fail('That agency no longer exists.');
+  if (await db.agency.findFirst({ where: { email: { equals: email, mode: 'insensitive' }, NOT: { id: agencyId } }, select: { id: true } })) return fail('Another agency already uses that email.');
+  await db.agency.update({ where: { id: agencyId }, data: { name, email, contact } });
+  await adminAudit(admin, { action: 'agency.details', agencyId, meta: { from: before, to: { name, email, contact } } });
+  revalidatePath('/admin/agencies');
   revalidatePath(`/admin/agencies/${agencyId}`);
   return { ok: true };
 }
@@ -185,7 +203,7 @@ export async function saveCommissionRuleAction(formData: FormData): Promise<Resu
   const data = { agencyId, productType, percent, flatPaise, appliesTo, active, note: String(formData.get('note') ?? '').trim().slice(0, 200) || null };
   if (id) await db.commissionRule.update({ where: { id }, data });
   else await db.commissionRule.create({ data });
-  await adminAudit(admin, { action: id ? 'commission.ruleUpdate' : 'commission.ruleCreate', agencyId, meta: { ...data, flatPaise: flatPaise?.toString() ?? null } });
+  await adminAudit(admin, { action: id ? 'commission.ruleUpdate' : 'commission.ruleCreate', agencyId, meta: { productType, percent, flatFee: flatPaise != null ? formatRupeesExact(flatPaise) : null, appliesTo, active, note: data.note } });
   revalidatePath('/admin/commissions');
   if (agencyId) revalidatePath(`/admin/agencies/${agencyId}`);
   return { ok: true };

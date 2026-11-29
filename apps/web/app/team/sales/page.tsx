@@ -3,7 +3,9 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent } from '@/components/ui/card';
 import { StatCard } from '@/components/ui/stat-card';
 import { ButtonLink } from '@/components/ui/button';
-import { requirePermission } from '@/lib/auth/permissions';
+import { redirect } from 'next/navigation';
+import { requireAgency } from '@/lib/auth/ctx';
+import { can } from '@/lib/auth/permissions';
 import { salesByMonth } from '@/lib/db/reports';
 import { getDisplayMoney } from '@/lib/money-server';
 import { ArrowLeft, Download } from 'lucide-react';
@@ -11,7 +13,9 @@ import { ArrowLeft, Download } from 'lucide-react';
 export const dynamic = 'force-dynamic';
 
 export default async function MonthlySalesPage() {
-  const actor = await requirePermission('performance.viewAll');
+  const actor = await requireAgency();
+  // Counsellors don't see agency-wide sales (role matrix); send them home instead of an error page.
+  if (!can(actor.role, 'performance.viewAll')) redirect('/dashboard');
   const { fmt } = await getDisplayMoney();
   const months = await salesByMonth(actor.agencyId);
   const t = months.reduce((s, m) => ({ quotes: s.quotes + m.quotes, sent: s.sent + m.sent, won: s.won + m.won, booked: s.booked + m.booked, sales: s.sales + m.salesPaise }), { quotes: 0, sent: 0, won: 0, booked: 0, sales: 0n });
