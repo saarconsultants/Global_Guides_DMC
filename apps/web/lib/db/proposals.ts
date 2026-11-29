@@ -163,7 +163,7 @@ export function tripChanged(
  * Save edits to an existing proposal in place: same code, same customer link, same lead.
  * An accepted proposal goes back to SENT only when the trip or price the customer accepted changed.
  */
-export async function updateProposal(args: SaveProposalArgs & { proposalId: string }): Promise<{ id: string; code: string; shareToken: string }> {
+export async function updateProposal(args: SaveProposalArgs & { proposalId: string }): Promise<{ id: string; code: string; shareToken: string; status: string }> {
   const actor = await requirePermission('trip.build');
   const it = args.itinerary;
   const p = await db.proposal.findFirst({ where: { id: args.proposalId, agencyId: actor.agencyId, ...proposalScope(actor) } });
@@ -186,6 +186,8 @@ export async function updateProposal(args: SaveProposalArgs & { proposalId: stri
       ...price.record,
       leadId,
       ...(reopen ? { status: 'SENT', acceptedAt: null } : {}),
+      // An acceptance that stands keeps the exchange rate and validity the customer accepted.
+      ...(p.status === 'ACCEPTED' && !reopen ? { currency: p.currency, fxRate: p.fxRate, validUntil: p.validUntil } : {}),
     },
   });
   if (p.leadId) {
@@ -204,7 +206,7 @@ export async function updateProposal(args: SaveProposalArgs & { proposalId: stri
     await db.leadNote.create({ data: { leadId: p.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Updated ${p.code}${changedPrice ? ' with a new price' : ''}${reopen ? '. The customer needs to accept it again.' : ''}` } });
   }
   await computeAndRecordCommissions(p.id);
-  return { id: p.id, code: p.code, shareToken: p.shareToken };
+  return { id: p.id, code: p.code, shareToken: p.shareToken, status: reopen ? 'SENT' : p.status };
 }
 
 /** A new lead's fields from the trip and the customer typed in the save dialog. */
@@ -226,7 +228,7 @@ function tripName(it: Itinerary): string {
   return `${cities} · ${nights}N`;
 }
 
-export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string; code: string; shareToken: string }> {
+export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string; code: string; shareToken: string; status: string }> {
   const actor = await requirePermission('trip.build');
   const it = args.itinerary;
 
@@ -276,7 +278,7 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
   // Record commission ledger entries (platform revenue)
   await computeAndRecordCommissions(proposal.id);
 
-  return { id: proposal.id, code: proposal.code, shareToken: proposal.shareToken };
+  return { id: proposal.id, code: proposal.code, shareToken: proposal.shareToken, status: proposal.status };
 }
 
 export interface ProposalListFilter {

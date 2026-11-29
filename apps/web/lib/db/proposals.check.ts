@@ -10,6 +10,7 @@ import { customerDayText, stayFreeUntil, vehicleLabel } from '@/lib/itinerary/di
 import { textOn, contrastRatio, readableBrand } from '@/app/p/public-page';
 
 const DAY = 86_400_000;
+delete process.env.RESEND_API_KEY;   // the response checks notify staff: never email real people from a self-check
 
 (async () => {
   // ── Tax: only with a GSTIN and a non-zero rate ──
@@ -45,6 +46,7 @@ const DAY = 86_400_000;
   const arrival = { type: 'arrival', cityName: 'Paris', narrative: 'Take the stress out of arrival with a private transfer from Paris CDG to your hotel.' };
   assert.equal(customerDayText({ ...arrival, inclusions: [{ kind: 'transfer', transfer: { vehicle: 'PRIVATE' } }] }), arrival.narrative);
   assert.match(customerDayText({ ...arrival, inclusions: [{ kind: 'transfer', transfer: { vehicle: 'SHARED' } }] }), /shared transfer/);
+  assert.equal(customerDayText({ ...arrival, inclusions: [{ kind: 'transfer', transfer: {} }] }), arrival.narrative);   // unknown class: unchanged
   assert.equal(customerDayText({ ...arrival, inclusions: [] }), 'Arrive in Paris and check in at your hotel.');
   const dep = { type: 'departure', cityName: 'Paris', narrative: 'After breakfast you will be transferred to Paris CDG to catch your return flight back home.' };
   assert.equal(customerDayText({ ...dep, inclusions: [{ kind: 'transfer', transfer: { vehicle: 'PRIVATE' } }] }, { mealPlan: 'Breakfast Included' }), dep.narrative);

@@ -86,7 +86,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
       {!result ? (
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-[rgb(var(--text-secondary))]">{editing ? 'This updates the saved proposal. The customer link stays the same.' : 'Customer details (optional — you can fill these later from the lead page).'}</p>
-          {editing?.status === 'ACCEPTED' && <p role="status" className="rounded-md bg-amber-50 text-amber-800 px-3 py-2 text-xs">The customer already accepted this proposal. After you save changes, they&apos;ll need to accept it again.</p>}
+          {editing?.status === 'ACCEPTED' && <p role="status" className="rounded-md bg-amber-50 text-amber-800 px-3 py-2 text-xs">The customer already accepted this proposal. If you change the trip or the price, they&apos;ll need to accept it again.</p>}
           <div><Label>Customer name</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rakesh Mehta" /></div>
           <div className="grid grid-cols-2 gap-3">
             <div><Label>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="rakesh@example.com" /></div>

@@ -19,6 +19,7 @@ import { isLive as leamigoLive } from '@gg/leamigo';
 import { isLive as unifyLive } from '@gg/unifystays';
 import { bookUnifyStays, missingGuestDetails, type SupplierUnifyBooking } from './unifystays';
 import { validateItineraryPrices, walletDebitPaise } from '@/lib/itinerary/price';
+import { todayIST } from '@/lib/format';
 
 const NO_PRICE = 'This trip has no valid price. Open it in the builder, save it again, then book.';
 
@@ -43,6 +44,7 @@ export async function confirmProposalBooking(args: {
 
   const it = proposalToItinerary(proposal as any);
   if (!it) return { ok: false, code: 'bad_status', error: 'Proposal data is unreadable.' };
+  if (it.intake.departureDate.slice(0, 10) < todayIST()) return { ok: false, code: 'bad_status', error: 'This trip’s travel date has passed. Revise the proposal with new dates to book it.' };
 
   // Never take payment on a made-up price, however this was reached.
   const samples = sampleItems(it);

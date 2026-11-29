@@ -3,7 +3,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { db } from '@/lib/db/client';
-import { requireAgency } from '@/lib/auth/ctx';
+import { checkPermission } from '@/lib/auth/permissions';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 import { MAX_SHARED_HOTELS, type SharedHotel } from '@/lib/hotels/share';
 import type { Hotel } from '@/lib/itinerary/types';
@@ -17,7 +17,10 @@ export async function createHotelShareAction(args: {
   rooms: Array<{ adults: number; children?: number }>;
   hotels: Array<Pick<Hotel, 'id' | 'name' | 'stars' | 'address' | 'thumb' | 'room' | 'mealPlan' | 'refundable' | 'pricePerNightPaise'> & { cityCode?: string }>;
 }): Promise<{ ok: true; token: string; markupPct: number } | { ok: false; error: string }> {
-  const actor = await requireAgency();
+  // Sending prices to a customer is a trip.build write (refused while an admin views as the agency).
+  const perm = await checkPermission('trip.build');
+  if (!perm.ok) return { ok: false, error: perm.error };
+  const actor = perm.actor;
   const picked = (args.hotels ?? []).slice(0, MAX_SHARED_HOTELS);
   if (picked.length < 2) return { ok: false, error: 'Pick at least two hotels to compare.' };
   if (!ISO.test(args.checkIn) || !ISO.test(args.checkOut) || args.checkOut <= args.checkIn) return { ok: false, error: 'Search with valid dates first.' };

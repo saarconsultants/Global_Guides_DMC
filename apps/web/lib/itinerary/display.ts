@@ -89,7 +89,8 @@ export function customerDayText(
   // Older proposals saved builder instructions as the day text.
   if (text.includes('Use morning, afternoon and evening slots')) return `A free day in ${d.cityName ?? 'the city'} to explore at your own pace.`;
   const rides = (d.inclusions ?? []).filter((i) => i.kind === 'transfer').map((i) => i.transfer?.vehicle);
-  const hasPrivate = rides.some((v) => v && v !== 'SHARED');
+  // A ride with no known class is not claimed to be shared: only all-SHARED rides rewrite the text.
+  const hasPrivate = rides.some((v) => v !== 'SHARED');
   if (!hasPrivate && /private transfer|you will be transferred/i.test(text)) {
     if (rides.length) {
       text = text.replace(/private transfer/gi, (m) => (m[0] === 'P' ? 'Shared transfer' : 'shared transfer'));

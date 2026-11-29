@@ -166,7 +166,7 @@ export async function recordProposalAcceptance(token: string): Promise<true | Re
   const r = await db.proposal.updateMany({ where: { id: p.id, status: { in: ['DRAFT', 'SENT', 'VIEWED'] } }, data: { status: 'ACCEPTED', acceptedAt: new Date() } });
   if (r.count === 0) return 'closed';
   await moveLead(p.leadId, 'ACCEPTED', p.lead?.status);
-  const customerName = p.lead?.customerName ?? 'The customer';
+  const customerName = p.lead?.customerName && p.lead.customerName !== 'Unknown customer' ? p.lead.customerName : 'The customer';
   await emitNotification({
     agencyId: p.agencyId, userId: staffFor(p),
     kind: 'PROPOSAL_ACCEPTED',

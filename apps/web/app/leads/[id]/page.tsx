@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { requireAgency } from '@/lib/auth/ctx';
 import { formatDateShort, formatDayMonth } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
 import { getDisplayMoney } from '@/lib/money-server';
 import { setLeadStatusAction } from '@/app/actions/leads';
 import { notFound } from 'next/navigation';
@@ -253,7 +254,7 @@ function tripFromLead(lead: { id: string; destinations: string; nights: number |
   const q = new URLSearchParams({ lead: lead.id });
   if (lead.destinations && lead.destinations !== 'Unspecified') q.set('dest', lead.destinations);
   if (lead.nights) q.set('nights', String(lead.nights));
-  if (lead.travelDate && lead.travelDate.toISOString().slice(0, 10) >= new Date().toISOString().slice(0, 10)) q.set('date', lead.travelDate.toISOString().slice(0, 10));
+  if (lead.travelDate && lead.travelDate.toISOString().slice(0, 10) >= todayIST()) q.set('date', lead.travelDate.toISOString().slice(0, 10));
   if (lead.adults) q.set('adults', String(lead.adults));
   return `/itinerary/new?${q}`;
 }

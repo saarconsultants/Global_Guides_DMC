@@ -16,7 +16,7 @@ export async function saveProposalAction(args: {
   markupPct?: number;
   /** Set when the builder is editing a saved proposal: it is updated, not duplicated. */
   proposalId?: string;
-}): Promise<{ ok: true; id: string; code: string; shareToken: string } | { ok: false; error: string }> {
+}): Promise<{ ok: true; id: string; code: string; shareToken: string; status: string } | { ok: false; error: string }> {
   try {
     const r = await (args.proposalId ? updateProposal : saveProposal)({
       proposalId: args.proposalId!,
@@ -29,7 +29,7 @@ export async function saveProposalAction(args: {
     revalidatePath('/proposals');
     revalidatePath('/leads');
     revalidatePath('/dashboard');
-    return { ok: true, id: r.id, code: r.code, shareToken: r.shareToken };
+    return { ok: true, id: r.id, code: r.code, shareToken: r.shareToken, status: r.status };
   } catch (e: any) {
     console.error('[saveProposalAction]', e);
     // Database errors are not for the agent; our own messages (price, permission, locked proposal) are.
@@ -65,6 +65,7 @@ export async function emailProposalToCustomerAction(proposalId: string): Promise
   });
   if (!p) return { ok: false, error: 'Proposal not found.' };
   if (p.status === 'SUPERSEDED') return { ok: false, error: 'This version was replaced. Email the latest version instead.' };
+  if (p.status === 'DECLINED') return { ok: false, error: 'The customer declined this proposal. Use Copy to send them a new one.' };
   const to = p.lead?.customerEmail?.trim();
   if (!to) return { ok: false, error: 'Add the customer’s email on the lead first.' };
   if (!(await hit(`email:agency:${actor.agencyId}`, 100, 3600)).ok) return { ok: false, error: 'Too many emails sent in the last hour. Try again later.' };

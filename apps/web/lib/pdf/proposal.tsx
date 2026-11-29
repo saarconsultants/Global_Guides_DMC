@@ -404,7 +404,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
                   <View style={s.xferIcon}><Text style={s.xferEmoji}>🚗</Text></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.xferTitle}>{t.from} to {t.to}</Text>
-                    <Text style={s.xferSub}>{longDate(t.date)}{t.vehicle ? `  •  ${vehicleLabel(t.vehicle)}` : ''}{t.kind ? `  •  ${t.kind} transfer` : ''}</Text>
+                    <Text style={s.xferSub}>{longDate(t.date)}{vehicleLabel(t.vehicle) ? `  •  ${vehicleLabel(t.vehicle)}` : ''}{t.kind ? `  •  ${t.kind} transfer` : ''}</Text>
                   </View>
                 </View>
               </View>
