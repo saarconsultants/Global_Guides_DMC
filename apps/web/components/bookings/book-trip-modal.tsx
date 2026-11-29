@@ -17,6 +17,8 @@ import { toast } from '@/components/ui/toast';
 import { useMoney } from '@/components/providers/currency-provider';
 import { CheckCircle2, Wallet, AlertTriangle, Briefcase, Loader2, Info } from 'lucide-react';
 import { COUNTRIES } from '@/lib/countries';
+import { supplierDateTime } from '@/lib/bookings/dates';
+import { formatTripDate } from '@/lib/format';
 
 interface Props {
   proposalId: string;
@@ -50,7 +52,6 @@ interface Booked { supplier?: string; product?: string; hotelName?: string; from
 
 type Step = 'check' | 'review' | 'guests' | 'booking' | 'done';
 
-const fmtDate = (s: string) => new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 /** "3:07 pm" in India time. */
 const heldUntil = (s: string) => new Date(s).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
@@ -179,12 +180,12 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-semibold text-ink">{h.hotelName}</p>
-                      <p className="text-xs text-[rgb(var(--text-secondary))]">{h.cityName} · <span className="font-mono">{h.checkIn} → {h.checkOut}</span></p>
+                      <p className="text-xs text-[rgb(var(--text-secondary))]">{h.cityName} · <span className="tnum">{formatTripDate(h.checkIn)} → {formatTripDate(h.checkOut)}</span></p>
                     </div>
                     <div className="text-right">
                       <p className="money font-bold text-ink">{money(h.netPaise)}</p>
                       {Math.abs(h.priceChangePct) >= 0.5 && (
-                        <p className={`text-xs ${h.priceChangePct > 0 ? 'text-danger-500' : 'text-emerald-700'}`}>
+                        <p className={`text-xs ${h.priceChangePct > 0 ? 'text-danger-500' : 'text-success-600'}`}>
                           {h.priceChangePct > 0 ? '+' : ''}{h.priceChangePct.toFixed(1)}% vs quoted {money(h.quotedPaise)}
                         </p>
                       )}
@@ -197,9 +198,9 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
                       {r.promotions && r.promotions.length > 0 && <p className="text-xs text-crimson-700">{r.promotions.join(' · ')}</p>}
                       <p className="text-xs text-[rgb(var(--text-secondary))]">
                         {r.cancellationPolicies.length === 0 ? 'Non-refundable — no refund if cancelled.' :
-                          r.cancellationPolicies.map((c, k) => <span key={k} className="block">From {fmtDate(c.from)} (hotel local time): cancellation fee {money(c.amountPaise)}</span>)}
+                          r.cancellationPolicies.map((c, k) => <span key={k} className="block">From {supplierDateTime(c.from)} (hotel local time): cancellation fee {money(c.amountPaise)}</span>)}
                       </p>
-                      {r.rateComments && <p className="text-xs bg-[rgb(var(--surface-sunken,245_245_245))] rounded p-2 whitespace-pre-line"><span className="font-semibold">Hotel remarks: </span>{r.rateComments}</p>}
+                      {r.rateComments && <p className="text-xs bg-surface-2 rounded p-2 whitespace-pre-line"><span className="font-semibold">Hotel remarks: </span>{r.rateComments}</p>}
                     </div>
                   ))}
                 </div>
@@ -210,12 +211,12 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-semibold text-ink">{t.product === 'activity' ? t.fromName : t.product === 'rental' ? `Car with driver · ${t.fromName}` : `${t.fromName} → ${t.toName}`}</p>
-                      <p className="text-xs text-[rgb(var(--text-secondary))]"><span className="font-mono">{t.pickupDate}{t.pickupTime ? ` ${t.pickupTime}` : ''}</span> · {t.vehicleName}{t.product === 'rental' ? ` · ${t.toName}` : t.product === 'activity' && t.toName ? ` · ${t.toName}` : ''} · {t.product === 'activity' ? 'Leamigo' : `${t.provider} via Leamigo`}</p>
+                      <p className="text-xs text-[rgb(var(--text-secondary))]"><span className="tnum">{formatTripDate(t.pickupDate)}{t.pickupTime ? ` ${t.pickupTime}` : ''}</span> · {t.vehicleName}{t.product === 'rental' ? ` · ${t.toName}` : t.product === 'activity' && t.toName ? ` · ${t.toName}` : ''}{t.product !== 'activity' && t.provider ? ` · ${t.provider}` : ''}</p>
                     </div>
                     <div className="text-right">
                       <p className="money font-bold text-ink">{money(t.netPaise)}</p>
                       {Math.abs(t.priceChangePct) >= 0.5 && (
-                        <p className={`text-xs ${t.priceChangePct > 0 ? 'text-danger-500' : 'text-emerald-700'}`}>{t.priceChangePct > 0 ? '+' : ''}{t.priceChangePct.toFixed(1)}% vs quoted {money(t.quotedPaise)}</p>
+                        <p className={`text-xs ${t.priceChangePct > 0 ? 'text-danger-500' : 'text-success-600'}`}>{t.priceChangePct > 0 ? '+' : ''}{t.priceChangePct.toFixed(1)}% vs quoted {money(t.quotedPaise)}</p>
                       )}
                     </div>
                   </div>
@@ -339,7 +340,7 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
           {step === 'done' && result && (
             <>
               {result.isTest && <TestBanner text="TEST BOOKING - not a real reservation" />}
-              <div role="status" className={`rounded-md px-3 py-3 text-sm ${result.status === 'CONFIRMED' && !result.hotels.some((h) => h.status === 'FAILED') ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
+              <div role="status" className={`rounded-md px-3 py-3 text-sm ${result.status === 'CONFIRMED' && !result.hotels.some((h) => h.status === 'FAILED') ? 'bg-success-100 text-success-600' : 'bg-amber-50 text-amber-900'}`}>
                 {result.hotels.some((h) => h.status === 'PENDING')
                   ? `${code} is booked. Some items are waiting for the supplier: check them in Bookings before sending vouchers. Do not book them again.`
                   : result.hotels.some((h) => h.status === 'FAILED')
@@ -351,7 +352,7 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
                   {result.hotels.map((h, i) => (
                     <div key={i} className="flex items-center justify-between px-3 py-2 gap-3">
                       <span className="text-ink">{h.hotelName ?? (h.product === 'activity' ? h.fromName : h.product === 'rental' ? `Car with driver · ${h.fromName}` : `${h.fromName} → ${h.toName}`)}</span>
-                      {h.status === 'CONFIRMED' ? <span className="font-mono text-xs text-emerald-700">{h.reference}</span> : h.status === 'PENDING' ? <span className="text-xs text-amber-700">{h.error ?? 'Waiting for the supplier to confirm'}</span> : <span className="text-xs text-danger-500">Not booked: {h.error ?? 'the supplier refused it'}{(h.cancellation?.refundPaise ?? 0) > 0 ? ` ${money(h.cancellation!.refundPaise)} returned to your wallet.` : ''}</span>}
+                      {h.status === 'CONFIRMED' ? <span className="font-mono text-xs text-success-600">{h.reference}</span> : h.status === 'PENDING' ? <span className="text-xs text-amber-700">{h.error ?? 'Waiting for the supplier to confirm'}</span> : <span className="text-xs text-danger-500">Not booked: {h.error ?? 'the supplier refused it'}{(h.cancellation?.refundPaise ?? 0) > 0 ? ` ${money(h.cancellation!.refundPaise)} returned to your wallet.` : ''}</span>}
                     </div>
                   ))}
                 </div>
@@ -372,7 +373,7 @@ function TestBanner({ text }: { text: string }) {
 
 function Note({ tone, children }: { tone: 'warn' | 'info'; children: React.ReactNode }) {
   return (
-    <div className={`rounded-md border px-3 py-2 text-xs inline-flex items-start gap-2 w-full ${tone === 'warn' ? 'border-warning-500/30 bg-amber-50 text-amber-700' : 'border-border-subtle bg-[rgb(var(--surface-sunken,245_245_245))] text-[rgb(var(--text-secondary))]'}`}>
+    <div className={`rounded-md border px-3 py-2 text-xs inline-flex items-start gap-2 w-full ${tone === 'warn' ? 'border-warning-500/30 bg-amber-50 text-amber-700' : 'border-border-subtle bg-surface-2 text-[rgb(var(--text-secondary))]'}`}>
       {tone === 'warn' ? <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" /> : <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />}<span>{children}</span>
     </div>
   );

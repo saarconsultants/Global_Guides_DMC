@@ -12,7 +12,7 @@ import { simulateCancellation, cancelBooking, toInrPaise } from '@gg/hotelbeds';
 import { cancellationQuote, cancelBooking as unifyCancel, waitForBooking, bookingStatus } from '@gg/unifystays';
 import type { SupplierItem } from '@/lib/bookings/confirm';
 import type { SupplierUnifyBooking } from '@/lib/bookings/unifystays';
-import { changeSupplierItems, announceCancellation, refundBase, type ChangeResult } from '@/lib/bookings/settle';
+import { changeSupplierItems, announceCancellation, refundBase, feeChanged, type ChangeResult } from '@/lib/bookings/settle';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   const reference = String(body?.reference ?? '');
   const found = hotels.find((h) => (h.supplier === 'HOTELBEDS' || h.supplier === 'UNIFYSTAYS') && h.reference === reference);
   if (!found || found.status !== 'CONFIRMED') return NextResponse.json({ ok: false, error: 'No active hotel booking with that reference.' }, { status: 404 });
-  const ctx = { bookingId: booking.id, agencyId: actor.agencyId, userId: actor.userId, isTest: booking.isTest, confirm: body?.confirm === true };
+  const ctx = { bookingId: booking.id, agencyId: actor.agencyId, userId: actor.userId, isTest: booking.isTest, confirm: body?.confirm === true, expectedFeePaise: body?.expectedFeePaise };
   if (found.supplier === 'UNIFYSTAYS') return cancelUnify(found, ctx);
   if (found.supplier !== 'HOTELBEDS') return NextResponse.json({ ok: false, error: 'Not a hotel booking.' }, { status: 404 });
   const entry = found;
@@ -43,16 +43,18 @@ export async function POST(req: Request) {
     if (!ctx.confirm) {
       return NextResponse.json({ ok: true, preview: true, feePaise, feeAmount: sim.feeAmount, currency: sim.currency, refundPaise, test: booking.isTest });
     }
+    const changed = feeChanged(ctx.expectedFeePaise, feePaise, refundPaise);
+    if (changed) return NextResponse.json(changed, { status: 409 });
 
     const res = await cancelBooking(entry.reference!);
     if (res.status !== 'CANCELLED') return NextResponse.json({ ok: false, error: `The supplier returned status ${res.status || 'unknown'}, so it was not cancelled.` }, { status: 502 });
-    return finish(ctx, 'HOTELBEDS', entry.reference!, feePaise, `Hotel cancelled · ${entry.hotelName} · HB ${entry.reference}`, res.cancellationReference);
+    return finish(ctx, 'HOTELBEDS', entry.reference!, feePaise, `Hotel cancelled · ${entry.hotelName} · ref ${entry.reference}`, res.cancellationReference);
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message ?? 'Cancellation failed.' }, { status: 502 });
   }
 }
 
-interface Ctx { bookingId: string; agencyId: string; userId: string; isTest: boolean; confirm: boolean }
+interface Ctx { bookingId: string; agencyId: string; userId: string; isTest: boolean; confirm: boolean; expectedFeePaise?: unknown }
 
 /** Record a supplier-confirmed cancellation and refund it, once. */
 async function finish(ctx: Ctx, supplier: 'HOTELBEDS' | 'UNIFYSTAYS', reference: string, feePaise: number, note: string, cancellationReference?: string, unifyStatus?: string) {
@@ -85,7 +87,7 @@ async function patchUnify(ctx: Ctx, reference: string, patch: (e: SupplierUnifyB
 /** Unifystays: quote (never treat an unknown fee as zero) → cancel with an Idempotency-Key → refund once CANCELLED. */
 async function cancelUnify(entry: SupplierUnifyBooking, ctx: Ctx) {
   const ref = entry.reference!;
-  const note = `Hotel cancelled · ${entry.hotelName} · US ${ref}`;
+  const note = `Hotel cancelled · ${entry.hotelName} · ref ${ref}`;
   try {
     // A cancellation sent earlier that the supplier was still finishing: look first, never send it twice.
     if (entry.cancelFeePaise !== undefined) {
@@ -99,7 +101,10 @@ async function cancelUnify(entry: SupplierUnifyBooking, ctx: Ctx) {
     if (!quote.cancellable) return NextResponse.json({ ok: false, error: 'The supplier says this booking can no longer be cancelled.' }, { status: 409 });
     if (quote.penaltyPaise === null) return NextResponse.json({ ok: false, error: 'The supplier could not say what cancelling would cost. Contact Global Guides before cancelling.' }, { status: 409 });
     const feePaise = Math.min(entry.netPaise, quote.penaltyPaise);
-    if (!ctx.confirm) return NextResponse.json({ ok: true, preview: true, feePaise, refundPaise: ctx.isTest ? 0 : Math.max(0, refundBase(entry) - feePaise), test: ctx.isTest });
+    const refundPaise = ctx.isTest ? 0 : Math.max(0, refundBase(entry) - feePaise);
+    if (!ctx.confirm) return NextResponse.json({ ok: true, preview: true, feePaise, refundPaise, test: ctx.isTest });
+    const changed = feeChanged(ctx.expectedFeePaise, feePaise, refundPaise);
+    if (changed) return NextResponse.json(changed, { status: 409 });
 
     // Keep the fee before sending, so a cancellation the supplier finishes later can still be refunded.
     if (!(await patchUnify(ctx, ref, (e) => { e.cancelFeePaise = feePaise; }))) return NextResponse.json({ ok: false, error: ALREADY }, { status: 409 });

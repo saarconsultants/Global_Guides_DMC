@@ -12,7 +12,7 @@ import { db } from '@/lib/db/client';
 import { transferCancellationPolicy, cancelTransferBooking, chargePctNow, rentalCancellationPolicy, cancelRentalBooking, activityCancellationPolicy, cancelActivityBooking, leamigoBookingLive } from '@gg/leamigo';
 import { productOf } from '@/lib/bookings/leamigo';
 import type { SupplierItem } from '@/lib/bookings/confirm';
-import { changeSupplierItems, announceCancellation, refundBase } from '@/lib/bookings/settle';
+import { changeSupplierItems, announceCancellation, refundBase, feeChanged } from '@/lib/bookings/settle';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,9 +39,12 @@ export async function POST(req: Request) {
       : await transferCancellationPolicy(entry.reference!);
     const pct = chargePctNow(policy, pickupAt);
     const feePaise = Math.round((entry.netPaise * pct) / 100);
+    const refundPaise = booking.isTest ? 0 : Math.max(0, refundBase(entry) - feePaise);
     if (body?.confirm !== true) {
-      return NextResponse.json({ ok: true, preview: true, feePaise, chargePct: pct, refundPaise: booking.isTest ? 0 : Math.max(0, refundBase(entry) - feePaise), test: booking.isTest });
+      return NextResponse.json({ ok: true, preview: true, feePaise, chargePct: pct, refundPaise, estimate: true, test: booking.isTest });
     }
+    const changed = feeChanged(body?.expectedFeePaise, feePaise, refundPaise);
+    if (changed) return NextResponse.json(changed, { status: 409 });
 
     // Already cancelled at Leamigo (by the supplier or in its portal): record it, don't cancel twice.
     const live = await leamigoBookingLive(product, entry.reference!).catch(() => null);
@@ -58,7 +61,7 @@ export async function POST(req: Request) {
     }
 
     const what = product === 'activity' ? 'Activity' : product === 'rental' ? 'Car with driver' : 'Transfer';
-    const note = `${what} cancelled${cancelledThere ? ' at supplier' : ''} · ${entry.fromName}${product === 'activity' ? '' : ` → ${entry.toName}`} · LM ${entry.reference}`;
+    const note = `${what} cancelled${cancelledThere ? ' at supplier' : ''} · ${entry.fromName}${product === 'activity' ? '' : ` → ${entry.toName}`} · ref ${entry.reference}`;
     let item: SupplierItem | undefined;
     const r = await changeSupplierItems(booking.id, actor.agencyId, (fresh) => {
       const e = fresh.find((h) => h.supplier === 'LEAMIGO' && h.reference === reference);

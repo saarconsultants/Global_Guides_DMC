@@ -29,11 +29,9 @@ export function bookingStatusOf(items: Array<Pick<SupplierItem, 'status'>>): Boo
   return 'CANCELLED';
 }
 
-const PREFIX = { HOTELBEDS: 'HB', UNIFYSTAYS: 'US', LEAMIGO: 'LM' } as const;
-
-/** "HB 123, LM 456" for the confirmed items, or null. */
+/** "123, 456": supplier references of the confirmed items (no supplier names: agents never see them), or null. */
 export function pnrsOf(items: SupplierItem[]): string | null {
-  return items.filter((h) => h.status === 'CONFIRMED' && h.reference).map((h) => `${PREFIX[h.supplier]} ${h.reference}`).join(', ') || null;
+  return items.filter((h) => h.status === 'CONFIRMED' && h.reference).map((h) => h.reference).join(', ') || null;
 }
 
 /** Item name in words, as agents see it. */
@@ -45,6 +43,15 @@ export function itemLabel(h: SupplierItem): string {
 /** What a cancellation refund starts from: what the wallet was charged for the item (older rows: its supplier net). */
 export function refundBase(h: Pick<SupplierItem, 'netPaise' | 'chargedPaise'>): number {
   return Math.max(0, h.chargedPaise ?? h.netPaise);
+}
+
+/**
+ * The confirm click carries the fee the agent saw in the preview. If the fee is now higher (a deadline
+ * passed, a new rate), stop and show the new figure instead of cancelling. Null = go ahead.
+ */
+export function feeChanged(expectedFeePaise: unknown, feePaise: number, refundPaise: number): { ok: false; feeChanged: true; feePaise: number; refundPaise: number; error: string } | null {
+  if (typeof expectedFeePaise !== 'number' || !Number.isFinite(expectedFeePaise) || feePaise <= expectedFeePaise) return null;
+  return { ok: false, feeChanged: true, feePaise, refundPaise, error: 'The cancellation fee has changed. Check the new fee and confirm again.' };
 }
 
 /** Fees the suppliers kept on cancelled items (paise). */

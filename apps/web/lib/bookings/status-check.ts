@@ -31,7 +31,7 @@ export async function checkUnifyItem(bookingId: string, agencyId: string, match:
       : next.status === 'FAILED' ? s.message ?? 'The supplier did not confirm the booking.'
       : next.status === 'CANCELLED' ? 'The supplier cancelled this booking before confirming it.'
       : s.status === 'AWAITING_REVIEW' ? AWAITING_REVIEW : undefined;
-    return ended ? { refunds: [{ item: e, amountPaise: refundBase(e), note: `Hotel not confirmed · ${e.hotelName}${e.reference ? ` · US ${e.reference}` : ''}` }] } : {};
+    return ended ? { refunds: [{ item: e, amountPaise: refundBase(e), note: `Hotel not confirmed · ${e.hotelName}${e.reference ? ` · ref ${e.reference}` : ''}` }] } : {};
   }, { userId });
   if (!r || !item || item.supplier !== 'UNIFYSTAYS') return { ok: true, status: 'UNCHANGED', message: 'This item was already updated. Reload to see it.' };
   if (ended) await announceCancellation(r, item, 'was not confirmed by the supplier');

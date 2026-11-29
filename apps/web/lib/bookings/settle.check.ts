@@ -3,7 +3,7 @@
 // Run from apps/web: ../../node_modules/.bin/tsx lib/bookings/settle.check.ts
 import assert from 'node:assert';
 import { db } from '../db/client';
-import { bookingStatusOf, refundRoom, remainderPaise, feesKept, refundBase, pnrsOf, changeSupplierItems } from './settle';
+import { bookingStatusOf, refundRoom, remainderPaise, feesKept, refundBase, pnrsOf, changeSupplierItems, feeChanged } from './settle';
 import { chargedFor, notChargedLines } from './confirm';
 import type { SupplierItem } from './confirm';
 
@@ -15,7 +15,7 @@ const hb = (status: SupplierItem['status'], netPaise: number, extra: Partial<Sup
   assert.equal(bookingStatusOf([hb('CONFIRMED', 1), hb('PENDING', 1)]), 'PENDING');
   assert.equal(bookingStatusOf([hb('CONFIRMED', 1), hb('FAILED', 1)]), 'CONFIRMED');
   assert.equal(bookingStatusOf([hb('CANCELLED', 1), hb('FAILED', 1)]), 'CANCELLED');
-  assert.equal(pnrsOf([hb('CONFIRMED', 1, { reference: 'A' }), hb('CANCELLED', 1, { reference: 'B' })]), 'HB A');
+  assert.equal(pnrsOf([hb('CONFIRMED', 1, { reference: 'A' }), hb('CANCELLED', 1, { reference: 'B' })]), 'A');
 
   // Caps and the remainder.
   assert.equal(refundRoom(100n, 30n), 70n);
@@ -25,7 +25,12 @@ const hb = (status: SupplierItem['status'], netPaise: number, extra: Partial<Sup
   assert.equal(feesKept([hb('CANCELLED', 500, { cancellation: { at: '', feePaise: 120, refundPaise: 380 } }), hb('FAILED', 300)]), 120);
   assert.equal(refundBase({ netPaise: 900, chargedPaise: 1000 }), 1000);
   assert.equal(refundBase({ netPaise: 900 }), 900);
-  assert.equal(chargedFor({ netPaise: 900, quotedPaise: 1000 }), 1000);
+  assert.equal(chargedFor({ netPaise: 900, quotedPaise: 1000 }), 900, 'a price fall is passed on');
+  // Fee checked again on confirm.
+  assert.equal(feeChanged(undefined, 500, 0), null, 'no preview figure: go ahead');
+  assert.equal(feeChanged(500, 500, 0), null);
+  assert.equal(feeChanged(600, 500, 0), null, 'a lower fee goes ahead');
+  assert.equal(feeChanged(0, 500, 300)?.feePaise, 500, 'a higher fee stops the cancel');
   assert.equal(chargedFor({ netPaise: 1100, quotedPaise: 1000 }), 1100);
   assert.deepEqual(notChargedLines({ flights: { segments: [{ fromIATA: 'DEL', toIATA: 'DXB' } as any], totalPaise: 1, cabin: 'ECONOMY' as any, return: { segments: [{ fromIATA: 'DXB', toIATA: 'DEL' } as any], totalPaise: 1, cabin: 'ECONOMY' as any } } as any, visa: [{ country: 'UAE', countryCode: 'AE', description: '', included: true }] }), ['Flight DEL → DXB', 'Return flight DXB → DEL', 'Visa for UAE']);
 
