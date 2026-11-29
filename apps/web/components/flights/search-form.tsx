@@ -10,6 +10,7 @@ import { AIRLINES } from '@/lib/airlines';
 import { AirportCombobox } from './airport-combobox';
 import { AirportCodeCell, AirportSwapButton } from './airport-code-cell';
 import { HeroBand, HeroTabs, HeroTab, HeroBar, HeroCell, HeroSubmit, HeroDate, HeroChip, heroControl } from '@/components/ui/hero-search';
+import { todayIST } from '@/lib/format';
 
 interface Props {
   defaults: {
@@ -50,14 +51,18 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
   const [rdate, setRdate] = useState(defaults.rdate ?? defaults.date);
   const [dateError, setDateError] = useState<string | null>(null);
 
+  const today = todayIST();
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!(multi && !returnTo) && from === to) { setDateError('Pick two different airports.'); return; }
     if (roundTrip && !returnTo && new Date(rdate) < new Date(date)) {
       setDateError('Return date must be on or after the departure date.');
       return;
     }
     if (multi && !returnTo) {
       if (legs.some((l) => !l.from || !l.to || !l.date)) { setDateError('Fill in every flight.'); return; }
+      if (legs.some((l) => l.from === l.to)) { setDateError('Each flight needs two different airports.'); return; }
       if (legs.some((l, i) => i > 0 && l.date < legs[i - 1]!.date)) { setDateError('Each flight must be on or after the one before it.'); return; }
     }
     const params = new URLSearchParams(multi && !returnTo ? { adults, cabin } : { from, to, date, adults, cabin });
@@ -110,7 +115,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
                 <div key={i} className="flex flex-col lg:flex-row border-b border-border-subtle" role="group" aria-label={`Flight ${i + 1}`}>
                   <HeroCell eyebrow={`Flight ${i + 1} from`} grow><AirportCodeCell code={l.from} onPick={(v) => setLeg(i, { from: v })} label={`Flight ${i + 1} from`} /></HeroCell>
                   <HeroCell eyebrow="To" grow><AirportCodeCell code={l.to} onPick={(v) => setLeg(i, { to: v })} label={`Flight ${i + 1} to`} rotate /></HeroCell>
-                  <HeroCell eyebrow="Date"><HeroDate value={l.date} min={legs[i - 1]?.date} onChange={(v) => setLeg(i, { date: v })} label={`Flight ${i + 1} date`} sub="Depart" /></HeroCell>
+                  <HeroCell eyebrow="Date"><HeroDate value={l.date} min={legs[i - 1]?.date ?? today} onChange={(v) => setLeg(i, { date: v })} label={`Flight ${i + 1} date`} sub="Depart" /></HeroCell>
                   <div className="flex items-center justify-end px-3 lg:w-14 py-2 lg:py-0">
                     {legs.length > 2 && <button type="button" aria-label={`Remove flight ${i + 1}`} onClick={() => setLegs((all) => all.filter((_, k) => k !== i))} className="w-11 h-11 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-secondary))] hover:bg-danger-100 hover:text-danger-500 transition-colors"><Trash2 className="w-4 h-4" /></button>}
                   </div>
@@ -137,7 +142,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
             <AirportCodeCell code={to} onPick={setTo} label="To" rotate />
           </HeroCell>
           <HeroCell eyebrow={roundTrip ? 'Depart' : 'Travel date'}>
-            <HeroDate value={date} onChange={setDate} label="Travel date" sub="Depart" />
+            <HeroDate value={date} min={today} onChange={setDate} label="Travel date" sub="Depart" />
           </HeroCell>
           {roundTrip && (
             <HeroCell eyebrow="Return">
@@ -198,7 +203,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
           <AirportCombobox label="To" value={to} onChange={setTo} placeholder="City or airport" iconRotate />
           <div>
             <Label>{roundTrip && !returnTo ? 'Depart' : 'Travel date'}</Label>
-            <Input type="date" value={date} onChange={(e) => { setDate(e.target.value); setDateError(null); }} />
+            <Input type="date" required value={date} min={today} onChange={(e) => { setDate(e.target.value); setDateError(null); }} />
           </div>
           {roundTrip && !returnTo && (
             <div>

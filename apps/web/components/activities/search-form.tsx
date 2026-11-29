@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { CitySearchCombobox } from '@/components/common/city-search-combobox';
 import type { SupportedCity } from '@/lib/supported-cities';
 import { HeroBar, HeroCell, HeroSubmit, HeroDate, heroControl } from '@/components/ui/hero-search';
+import { todayIST } from '@/lib/format';
 
 interface Props {
   defaults: { city: string; from: string; to: string; adults: string; cityName?: string; country?: string };
@@ -36,7 +37,7 @@ export function ActivitySearchForm({ defaults }: Props) {
     <form onSubmit={submit}>
       <HeroBar>
         <HeroCell eyebrow="Destination" grow><CitySearchCombobox bare label="Destination" value={city} onChange={(code, c) => { setCity(code); setPicked(c); }} cities={picked && !cities?.some((c) => c.code === picked.code) ? [...(cities ?? []), picked] : cities} searchMore={searchDirectory} placeholder="Search by city" /></HeroCell>
-        <HeroCell eyebrow="From"><HeroDate value={from} onChange={setFrom} label="From date" sub="First tour" /></HeroCell>
+        <HeroCell eyebrow="From"><HeroDate value={from} min={todayIST()} onChange={setFrom} label="From date" sub="First tour" /></HeroCell>
         <HeroCell eyebrow="To"><HeroDate value={to} min={from} onChange={setTo} label="To date" sub="Last tour" /></HeroCell>
         <HeroCell eyebrow="Travellers">
           <select value={adults} onChange={(e) => setAdults(e.target.value)} className={heroControl} aria-label="Adults">
