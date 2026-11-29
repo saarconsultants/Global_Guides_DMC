@@ -1,7 +1,8 @@
 'use server';
-import { getProposal, proposalToItinerary } from '@/lib/db/proposals';
+import { proposalToItinerary } from '@/lib/db/proposals';
+import { db } from '@/lib/db/client';
 import { getActor } from '@/lib/auth/ctx';
-import { can } from '@/lib/auth/permissions';
+import { can, proposalScope } from '@/lib/auth/permissions';
 import { itineraryNetPaise } from '@/lib/itinerary/price';
 import type { Itinerary } from '@/lib/itinerary/types';
 
@@ -10,7 +11,8 @@ export async function loadItineraryByIdAction(id: string): Promise<{ ok: true; i
   const actor = await getActor();
   if (!actor?.agencyId) return { ok: false, error: 'not_found' };
   // Treat the id as either a proposal id OR a fresh in-memory id (it_xxx) — only proposal ids resolve.
-  const p = await getProposal(id);
+  // Counsellors open only their own or assigned proposals (same scope as the Proposals list).
+  const p = await db.proposal.findFirst({ where: { id: String(id), agencyId: actor.agencyId, ...proposalScope(actor) }, include: { lead: true } });
   if (!p) return { ok: false, error: 'not_found' };
   const itin = proposalToItinerary(p);
   if (!itin) return { ok: false, error: 'not_found' };

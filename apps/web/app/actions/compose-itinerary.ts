@@ -41,6 +41,8 @@ function intakeProblem(intake: IntakeForm): string | null {
   const rooms = intake.rooms;
   if (!Array.isArray(rooms) || rooms.length < 1 || rooms.length > 5) return 'Pick between 1 and 5 rooms.';
   if (rooms.some((r) => !Number.isInteger(r?.adults) || r.adults < 1 || r.adults > 9 || !Number.isInteger(r.children ?? 0) || (r.children ?? 0) < 0 || (r.children ?? 0) > 6)) return 'Each room needs 1 to 9 adults and up to 6 children.';
+  if (rooms.some((r) => r.childAges != null && (!Array.isArray(r.childAges) || r.childAges.some((a) => !Number.isInteger(a) || a < 0 || a > 17)))) return 'Each child\u2019s age must be between 0 and 17.';
+  if (intake.nationality && !/^[A-Z]{2}$/.test(intake.nationality)) return 'Pick the travellers\u2019 nationality.';
   if (typeof intake.departureDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(intake.departureDate)) return 'Pick a departure date.';
   if (intake.departureDate < todayIST()) return 'The departure date is in the past. Pick a later date.';
   return null;

@@ -89,7 +89,9 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       });
       // Live transfers were searched and priced to the old hotel's address: drop them (the agent re-adds
       // them from the day card). Sample placeholders only carry a name, so they are renamed.
-      const stale = new Set(transfersTiedToHotel(cur, stop).map((x) => x.id));
+      // A room change keeps the same hotel, so its transfers still fit.
+      const sameHotel = cur.destinations[stop]?.stay?.hotel.id === hotel.id;
+      const stale = new Set(sameHotel ? [] : transfersTiedToHotel(cur, stop).map((x) => x.id));
       next.days = cur.days.map((day) => {
         if (!touchesStop(cur, day, stop)) return day;
         const here = stopIndexOfDay(cur, day) === stop;

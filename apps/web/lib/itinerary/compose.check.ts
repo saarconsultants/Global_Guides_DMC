@@ -70,6 +70,14 @@ after = useItineraryStore.getState().byId[it.id]!;
 assert.equal(after.destinations[0]!.stay, undefined); assert.ok(after.destinations[2]!.stay);
 assert.ok(after.pricePaise < it.pricePaise, 'removing a hotel lowers the net');
 assert.deepEqual(transfersTiedToHotel(after, 1), [], 'sample transfers are not tied to a hotel');
+// A live transfer priced to a hotel survives a room change (same hotel) but not a hotel change.
+const liveTx = { ...(after.days[0]!.inclusions[0] as { transfer: import('./types').Transfer }).transfer, id: 'HBT-1' };
+useItineraryStore.getState().addTransfer(it.id, 4, liveTx);   // day 4: an Amsterdam day
+const amsHotel = after.destinations[1]!.stay!.hotel;
+useItineraryStore.getState().changeHotel(it.id, 1, { ...amsHotel, room: { ...amsHotel.room, name: 'Bigger room' } });
+assert.ok(useItineraryStore.getState().byId[it.id]!.days[3]!.inclusions.some((i) => i.kind === 'transfer' && i.transfer.id === 'HBT-1'), 'room change keeps live transfers');
+useItineraryStore.getState().changeHotel(it.id, 1, { ...amsHotel, id: 'sample-ams-2' });
+assert.ok(!useItineraryStore.getState().byId[it.id]!.days[3]!.inclusions.some((i) => i.kind === 'transfer' && i.transfer.id === 'HBT-1'), 'hotel change drops live transfers');
 
 // A package's own day text replaces the generic one (same day and city only); prices unchanged.
 it = composeItinerary(intake([['PAR', 'Paris', 3]]));

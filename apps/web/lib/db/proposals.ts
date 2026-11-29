@@ -3,7 +3,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { db } from './client';
 import { requireAgency } from '@/lib/auth/ctx';
-import { can, requirePermission } from '@/lib/auth/permissions';
+import { can, proposalScope, requirePermission } from '@/lib/auth/permissions';
 import { itineraryPriceBreakdown, validateItineraryPrices } from '@/lib/itinerary/price';
 import { computeAndRecordCommissions } from './commissions';
 import { emitNotification } from './notifications';
@@ -92,7 +92,7 @@ const contentOf = (it: Itinerary) => ({
 export async function updateProposal(args: SaveProposalArgs & { proposalId: string }): Promise<{ id: string; code: string; shareToken: string }> {
   const actor = await requirePermission('trip.build');
   const it = tripForSave(args.itinerary);
-  const p = await db.proposal.findFirst({ where: { id: args.proposalId, agencyId: actor.agencyId } });
+  const p = await db.proposal.findFirst({ where: { id: args.proposalId, agencyId: actor.agencyId, ...proposalScope(actor) } });
   if (!p) throw new Error('Proposal not found.');
   if (p.status === 'BOOKED') throw new Error('This trip is already booked, so it can\u2019t be changed here. Use Copy on the Proposals page to quote a new one.');
   if (p.status === 'SUPERSEDED' || p.status === 'DECLINED') throw new Error('This proposal is closed. Use Copy on the Proposals page to start a new one from it.');
