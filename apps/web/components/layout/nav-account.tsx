@@ -6,12 +6,8 @@ import { Headphones, Wallet, ChevronDown, LogOut, ShieldCheck, Settings, Users, 
 import { Dialog } from '@/components/ui/dialog';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { roleLabel } from '@/lib/labels';
 import { WalletTopupDetails } from '@/components/wallet/wallet-topup-details';
-
-/** "AGENCY_OWNER" -> "Agency Owner" */
-function formatRole(role: string): string {
-  return role.split('_').filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
-}
 
 export interface Actor {
   name: string;
@@ -20,8 +16,16 @@ export interface Actor {
   logoUrl: string | null;
 }
 
+/** What the signed-in role may use, computed on the server with can() (lib/auth/permissions). */
+export interface NavPerms {
+  wallet: boolean;     // see balance + statement
+  topup: boolean;      // recharge the wallet
+  settings: boolean;   // agency settings pages (ops see them read-only)
+  team: boolean;       // manage the team
+}
+
 /** Wallet stub, support menu and account menu for the top bar (white ground). */
-export function NavAccount({ actor, walletLabel, compact }: { actor: Actor; walletLabel: string; compact?: boolean }) {
+export function NavAccount({ actor, walletLabel, perms, compact }: { actor: Actor; walletLabel: string; perms: NavPerms; compact?: boolean }) {
   const [supportOpen, setSupportOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [rechargeOpen, setRechargeOpen] = useState(false);
@@ -67,17 +71,28 @@ export function NavAccount({ actor, walletLabel, compact }: { actor: Actor; wall
 
   return (
     <div className={cn('flex items-center', compact ? 'gap-2' : 'gap-2.5')}>
-      {/* Wallet stub */}
-      <button
-        type="button"
-        onClick={() => setRechargeOpen(true)}
-        className="hidden sm:inline-flex items-center gap-2 h-9 rounded-md border border-dashed border-border px-3 hover:border-border-strong hover:bg-surface-2 transition-colors"
-        aria-label={`Wallet ${walletLabel}. Recharge`}
-      >
-        <span className="label hidden min-[1600px]:inline">Wallet</span>
-        <span className="money text-[13px] text-ink">{walletLabel}</span>
-        <span className="text-[12px] font-bold text-crimson-700 hidden min-[1600px]:inline">Recharge</span>
-      </button>
+      {/* Wallet stub: recharge for the owner, the statement for ops, nothing for counsellors */}
+      {perms.topup ? (
+        <button
+          type="button"
+          onClick={() => setRechargeOpen(true)}
+          className="hidden sm:inline-flex items-center gap-2 h-9 rounded-md border border-dashed border-border px-3 hover:border-border-strong hover:bg-surface-2 transition-colors"
+          aria-label={`Wallet ${walletLabel}. Recharge`}
+        >
+          <span className="label hidden min-[1600px]:inline">Wallet</span>
+          <span className="money text-[13px] text-ink">{walletLabel}</span>
+          <span className="text-[12px] font-bold text-crimson-700 hidden min-[1600px]:inline">Recharge</span>
+        </button>
+      ) : perms.wallet ? (
+        <Link
+          href="/statement"
+          className="hidden sm:inline-flex items-center gap-2 h-9 rounded-md border border-dashed border-border px-3 hover:border-border-strong hover:bg-surface-2 transition-colors"
+          aria-label={`Wallet ${walletLabel}. Open statement`}
+        >
+          <span className="label hidden min-[1600px]:inline">Wallet</span>
+          <span className="money text-[13px] text-ink">{walletLabel}</span>
+        </Link>
+      ) : null}
 
       {/* Support */}
       <div ref={supportRef} className="relative" onBlur={closeOnBlur(supportRef, () => setSupportOpen(false))}>
@@ -111,7 +126,7 @@ export function NavAccount({ actor, walletLabel, compact }: { actor: Actor; wall
         <button
           type="button"
           onClick={() => { setProfileOpen(!profileOpen); setSupportOpen(false); }}
-          className="inline-flex items-center gap-2 h-9 pl-1 pr-2 rounded-md hover:bg-navy-50 transition-colors"
+          className="inline-flex items-center gap-2 h-11 lg:h-9 pl-1 pr-2 rounded-md hover:bg-navy-50 transition-colors"
           aria-label="Account menu"
           aria-expanded={profileOpen}
         >
@@ -124,11 +139,11 @@ export function NavAccount({ actor, walletLabel, compact }: { actor: Actor; wall
               {actor.logoUrl && <img src={actor.logoUrl} alt="" className="h-7 w-auto max-w-[120px] object-contain mb-2 rounded-sm bg-ink/90 p-1" />}
               <p className="text-sm font-bold truncate">{actor.name}</p>
               <p className="text-[12px] text-[rgb(var(--text-secondary))] mt-0.5 truncate">{actor.agencyName}</p>
-              <p className="label mt-1.5 text-crimson-700">{formatRole(actor.role)}</p>
+              <p className="label mt-1.5 text-crimson-700">{roleLabel(actor.role)}</p>
             </div>
-            <Link href="/settings" onClick={() => setProfileOpen(false)} className={item}><Settings className="w-4 h-4 text-navy-500" /> Agency settings</Link>
-            <Link href="/settings/team" onClick={() => setProfileOpen(false)} className={item}><Users className="w-4 h-4 text-navy-500" /> Team</Link>
-            <Link href="/statement" onClick={() => setProfileOpen(false)} className={item}><Wallet className="w-4 h-4 text-navy-500" /> Wallet &amp; statement</Link>
+            {perms.settings && <Link href="/settings" onClick={() => setProfileOpen(false)} className={item}><Settings className="w-4 h-4 text-navy-500" /> Agency settings</Link>}
+            {perms.team && <Link href="/settings/team" onClick={() => setProfileOpen(false)} className={item}><Users className="w-4 h-4 text-navy-500" /> Team</Link>}
+            {perms.wallet && <Link href="/statement" onClick={() => setProfileOpen(false)} className={item}><Wallet className="w-4 h-4 text-navy-500" /> Wallet &amp; statement</Link>}
             <Link href="/settings/password" onClick={() => setProfileOpen(false)} className={item}><KeyRound className="w-4 h-4 text-navy-500" /> Change password</Link>
             {actor.role === 'SUPER_ADMIN' && (
               <Link href="/admin" onClick={() => setProfileOpen(false)} className={item}><ShieldCheck className="w-4 h-4 text-crimson-700" /> Platform admin</Link>
@@ -139,7 +154,7 @@ export function NavAccount({ actor, walletLabel, compact }: { actor: Actor; wall
       </div>
 
       {/* Recharge */}
-      <Dialog open={rechargeOpen} onClose={() => setRechargeOpen(false)} title="Recharge wallet" size="sm">
+      {perms.topup && <Dialog open={rechargeOpen} onClose={() => setRechargeOpen(false)} title="Recharge wallet" size="sm">
         <div className="space-y-4">
           <WalletTopupDetails />
           <div className="flex justify-end gap-2 pt-2 border-t border-border-subtle">
@@ -147,12 +162,12 @@ export function NavAccount({ actor, walletLabel, compact }: { actor: Actor; wall
             <Button variant="ghost" onClick={() => setRechargeOpen(false)}>Close</Button>
           </div>
         </div>
-      </Dialog>
+      </Dialog>}
 
       {/* Escalate */}
       <Dialog open={escalateOpen} onClose={() => setEscalateOpen(false)} title="Escalate a live issue" size="sm">
         <div className="space-y-4">
-          <p className="text-sm text-ink">Use this when something blocks a booking <strong>right now</strong>: payment stuck, customer waiting on the phone, API error during a live demo. We pick these up within 15 minutes in business hours.</p>
+          <p className="text-sm text-ink">Use this when something blocks a booking <strong>right now</strong>: payment stuck, customer waiting on the phone, API error during a live demo. We treat these as urgent during business hours (Mon–Sat, 9 AM – 7 PM IST).</p>
           <div className="grid grid-cols-2 gap-2">
             <a href="https://wa.me/918378073375?text=ESCALATE%3A%20" target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 h-11 rounded-md bg-[#107C41] text-white font-bold hover:bg-[#0B6334] transition-colors"><MessageCircle className="w-4 h-4" /> WhatsApp now</a>
             <a href="tel:+918378073375" className="inline-flex items-center justify-center gap-2 h-11 rounded-md bg-crimson-700 text-white font-bold hover:bg-crimson-900 transition-colors"><Phone className="w-4 h-4" /> Call now</a>

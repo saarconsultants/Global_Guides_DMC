@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Bug, Check } from 'lucide-react';
+import { isCustomerFacing } from '@/lib/routes';
 
 type Severity = 'LOW' | 'MEDIUM' | 'HIGH' | 'BLOCKER';
 type Category = 'BUG' | 'UX' | 'DATA' | 'PERFORMANCE' | 'FEATURE_REQUEST' | 'OTHER';
@@ -27,12 +28,6 @@ const CATEGORIES: { v: Category; label: string }[] = [
   { v: 'OTHER',           label: 'Other' },
 ];
 
-/** Routes customers or signed-out visitors land on: no bug-report button there. */
-function isCustomerFacing(pathname: string | null): boolean {
-  if (!pathname) return false;
-  if (pathname === '/login' || pathname === '/signup') return true;
-  return ['/p/', '/widget/', '/invite/'].some((prefix) => pathname.startsWith(prefix));
-}
 
 export function BugReportButton() {
   const [open, setOpen] = useState(false);
@@ -126,10 +121,10 @@ export function BugReportButton() {
 
             <div>
               <Label>Severity</Label>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Severity">
                 {SEVERITIES.map((s) => (
-                  <button type="button" key={s.v} onClick={() => setSeverity(s.v)}
-                    className={`h-auto py-2 px-2 rounded-md border text-xs font-semibold transition-colors ${severity === s.v ? 'border-crimson-700 bg-crimson-50 text-crimson-900' : 'border-border bg-surface text-navy-700 hover:bg-surface-2'}`}
+                  <button type="button" key={s.v} onClick={() => setSeverity(s.v)} aria-pressed={severity === s.v}
+                    className={`min-h-11 sm:min-h-9 py-2 px-2 rounded-md border text-xs font-semibold transition-colors ${severity === s.v ? 'border-crimson-700 bg-crimson-50 text-crimson-900' : 'border-border bg-surface text-navy-700 hover:bg-surface-2'}`}
                     title={s.hint}>{s.label}</button>
                 ))}
               </div>

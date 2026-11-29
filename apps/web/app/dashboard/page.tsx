@@ -13,12 +13,15 @@ import { db } from '@/lib/db/client';
 import { Prisma } from '@prisma/client';
 import { TEMPLATE_CARD_SELECT } from '@/lib/db/templates';
 import { formatDateShort, formatDayMonth } from '@/lib/utils';
+import { hourIST } from '@/lib/format';
+import { flightsEnabled } from '@/lib/flags';
 import { getDisplayMoney } from '@/lib/money-server';
 import { StatCard } from '@/components/ui/stat-card';
 import { cloneAndRedirectAction } from '@/app/actions/clone-template';
 import { ArrowRight, Eye, MessageCircleQuestion, Clock, CheckCircle2 } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Home' };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -103,7 +106,7 @@ export default async function DashboardPage() {
   const convRate = propCount > 0 ? Math.round((bookedCount / propCount) * 100) : 0;
 
   const greeting = (() => {
-    const h = new Date().getHours();
+    const h = hourIST();
     if (h < 12) return 'Good morning';
     if (h < 17) return 'Good afternoon';
     return 'Good evening';
@@ -157,7 +160,7 @@ export default async function DashboardPage() {
         {/* ── Shop window + the pass ── */}
         <PromoCarousel banners={banners} />
       </div>
-      <DashboardSearch />
+      <DashboardSearch flightsOn={flightsEnabled()} />
 
       <div className="shell py-10 lg:py-12 space-y-12">
         {/* ── Ready to sell + your desk ── */}

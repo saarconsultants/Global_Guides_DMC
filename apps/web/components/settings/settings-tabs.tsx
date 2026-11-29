@@ -2,16 +2,20 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
 const TABS = [
-  { key: 'profile', href: '/settings', label: 'Profile & branding' },
-  { key: 'sales', href: '/settings/sales', label: 'Sales & markup' },
-  { key: 'team', href: '/settings/team', label: 'Team' },
+  { key: 'profile', href: '/settings', label: 'Profile & branding', agency: true },
+  { key: 'sales', href: '/settings/sales', label: 'Sales & markup', agency: true },
+  { key: 'team', href: '/settings/team', label: 'Team', agency: true },
+  { key: 'password', href: '/settings/password', label: 'Password', agency: false },
 ] as const;
 
-/** The same three tabs on /settings, /settings/sales and /settings/team. */
-export function SettingsTabs({ active }: { active: (typeof TABS)[number]['key'] }) {
+/** The same tabs on every settings page. `agencyTabs: false` (counsellors, platform admin without an
+ *  agency) shows only the tabs that person can use. */
+export function SettingsTabs({ active, agencyTabs = true }: { active: (typeof TABS)[number]['key']; agencyTabs?: boolean }) {
+  const tabs = TABS.filter((t) => agencyTabs || !t.agency);
+  if (tabs.length < 2) return null;
   return (
     <nav aria-label="Settings sections" className="flex flex-wrap gap-2 text-[13px]">
-      {TABS.map((t) => (
+      {tabs.map((t) => (
         <Link
           key={t.key}
           href={t.href}
