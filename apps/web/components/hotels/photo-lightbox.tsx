@@ -1,6 +1,8 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { focusables } from '@/components/ui/dialog';
 
 interface Props {
   open: boolean;
@@ -12,6 +14,35 @@ interface Props {
 
 export function PhotoLightbox({ open, onClose, images, startIndex = 0, hotelName }: Props) {
   const [index, setIndex] = useState(startIndex);
+  const [mounted, setMounted] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  // Portal to <body>: inside a result card a hover transform would trap the fixed overlay in the card.
+  useEffect(() => { setMounted(true); }, []);
+
+  // Like the house Dialog: lock page scroll, move focus in, and give it back to the photo on close.
+  useEffect(() => {
+    if (!open || !mounted) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      if (trigger && trigger.isConnected && trigger !== document.body) trigger.focus({ preventScroll: true });
+    };
+  }, [open, mounted]);
+
+  function trapTab(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Tab' || !boxRef.current) return;
+    const items = focusables(boxRef.current);
+    if (!items.length) return;
+    const first = items[0]!, last = items[items.length - 1]!;
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !boxRef.current.contains(active))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (active === last || !boxRef.current.contains(active))) { e.preventDefault(); first.focus(); }
+  }
 
   useEffect(() => { if (open) setIndex(startIndex); }, [open, startIndex]);
 
@@ -26,10 +57,13 @@ export function PhotoLightbox({ open, onClose, images, startIndex = 0, hotelName
     return () => window.removeEventListener('keydown', onKey);
   }, [open, images.length, onClose]);
 
-  if (!open || images.length === 0) return null;
+  if (!mounted || !open || images.length === 0) return null;
 
-  return (
+  return createPortal(
     <div
+      ref={boxRef}
+      onKeyDown={trapTab}
+      tabIndex={-1}
       onClick={onClose}
       className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4"
       role="dialog"
@@ -38,6 +72,8 @@ export function PhotoLightbox({ open, onClose, images, startIndex = 0, hotelName
     >
       {/* Close */}
       <button
+        ref={closeRef}
+        type="button"
         onClick={(e) => { e.stopPropagation(); onClose(); }}
         className="absolute top-4 right-4 w-10 h-10 inline-flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white"
         aria-label="Close"
@@ -53,6 +89,7 @@ export function PhotoLightbox({ open, onClose, images, startIndex = 0, hotelName
       {/* Prev */}
       {images.length > 1 && (
         <button
+          type="button"
           onClick={(e) => { e.stopPropagation(); setIndex((i) => (i - 1 + images.length) % images.length); }}
           className="absolute left-4 w-12 h-12 inline-flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white"
           aria-label="Previous photo"
@@ -72,6 +109,7 @@ export function PhotoLightbox({ open, onClose, images, startIndex = 0, hotelName
       {/* Next */}
       {images.length > 1 && (
         <button
+          type="button"
           onClick={(e) => { e.stopPropagation(); setIndex((i) => (i + 1) % images.length); }}
           className="absolute right-4 w-12 h-12 inline-flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white"
           aria-label="Next photo"
@@ -97,6 +135,7 @@ export function PhotoLightbox({ open, onClose, images, startIndex = 0, hotelName
           ))}
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

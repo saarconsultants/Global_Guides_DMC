@@ -15,7 +15,7 @@ function Row({ label, hint, value, min, max, onChange }: { label: string; hint: 
       <span className="text-[14px] font-medium text-ink">{label}<span className="block text-[12px] font-normal text-[rgb(var(--text-secondary))]">{hint}</span></span>
       <div className="inline-flex items-center rounded-md border border-border divide-x divide-border">
         <button type="button" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(value - 1)} className={btn}><Minus className="w-4 h-4" /></button>
-        <span aria-live="polite" className="w-11 text-center text-[15px] font-semibold tnum">{value}</span>
+        <span aria-live="polite" aria-label={`${label}: ${value}`} className="w-11 text-center text-[15px] font-semibold tnum">{value}</span>
         <button type="button" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(value + 1)} className={btn}><Plus className="w-4 h-4" /></button>
       </div>
     </div>
@@ -26,6 +26,7 @@ function Row({ label, hint, value, min, max, onChange }: { label: string; hint: 
 export function PassengerPicker({ value, onChange }: { value: Passengers; onChange: (p: Passengers) => void }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const { adults, children, infants, cabin } = value;
   const total = adults + children + infants;
 
@@ -37,8 +38,9 @@ export function PassengerPicker({ value, onChange }: { value: Passengers; onChan
   }, [open]);
 
   return (
-    <div ref={wrap} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
-      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full text-left inline-flex items-start justify-between gap-2 min-h-11 lg:min-h-0">
+    <div ref={wrap} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); trigger.current?.focus(); } }}
+      onBlur={(e) => { if (open && e.relatedTarget && !wrap.current?.contains(e.relatedTarget as Node)) setOpen(false); }}>
+      <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full text-left inline-flex items-start justify-between gap-2 min-h-11 lg:min-h-0">
         <span className="min-w-0">
           <span className="block text-[15px] font-bold leading-tight text-ink truncate">{total} Passenger{total !== 1 ? 's' : ''}</span>
           <span className="block mt-1 text-[12px] text-[rgb(var(--text-secondary))] truncate">{CABINS.find(([c]) => c === cabin)?.[1] ?? 'Economy'}</span>
@@ -56,7 +58,7 @@ export function PassengerPicker({ value, onChange }: { value: Passengers; onChan
               {CABINS.map(([c, name]) => <option key={c} value={c}>{name}</option>)}
             </select>
           </label>
-          <div className="flex justify-end"><Button type="button" size="sm" onClick={() => setOpen(false)}>Done</Button></div>
+          <div className="flex justify-end"><Button type="button" size="sm" onClick={() => { setOpen(false); trigger.current?.focus(); }}>Done</Button></div>
         </div>
       )}
     </div>

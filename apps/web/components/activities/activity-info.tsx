@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useMoney } from '@/components/providers/currency-provider';
+import { useSearchMoney } from '@/components/search/price-view';
 import { Spinner } from '@/components/ui/spinner';
 import { bookableFrom, cancellationRulesText } from '@/lib/activities/format';
 import type { Activity, ActivityOptionChoice } from '@/lib/itinerary/types';
@@ -31,18 +31,43 @@ const nice = (v: string) => { const t = v.replace(/_/g, ' ').replace(/\bqr\b/i, 
 
 interface Availability { available: boolean; capacity?: number | null; questions?: string[]; times: Array<{ start: string; available: boolean; seatsLeft: number | null }> }
 
-/** Places and start times for one option on the searched date. */
-function OptionAvailability({ activityId, option, date }: { activityId: number; option: ActivityOptionChoice; date: string }) {
+/**
+ * Places and start times for one option on the searched date. `auto`: ask at once. Otherwise only when
+ * the agent asks (`askable`), so opening an activity with many options doesn't fire a call per option.
+ */
+function OptionAvailability({ activityId, option, date, auto, askable }: { activityId: number; option: ActivityOptionChoice; date: string; auto: boolean; askable: boolean }) {
   const [av, setAv] = useState<Availability | null>(null);
+  const [tries, setTries] = useState(auto ? 1 : 0);
+  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
+  useEffect(() => { if (auto) setTries((t) => Math.max(t, 1)); }, [auto]);
   useEffect(() => {
+    if (!tries) return;
     let live = true;
+    setState('loading');
     fetch('/api/activity-times', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ activityId, optionId: option.optionId, ticketId: option.ticketId, quantity: option.quantity, lines: option.lines, date }) })
-      .then((r) => r.json()).then((r) => { if (live && r.ok) setAv({ available: !!r.available, capacity: r.capacity, questions: r.questions, times: r.times ?? [] }); }).catch(() => {});
+      .then((r) => r.json()).then((r) => {
+        if (!live) return;
+        if (r.ok) { setAv({ available: !!r.available, capacity: r.capacity, questions: r.questions, times: r.times ?? [] }); setState('idle'); } else setState('failed');
+      }).catch(() => { if (live) setState('failed'); });
     return () => { live = false; };
-  }, [activityId, option.optionId, option.ticketId, option.quantity, option.lines, date]);
-  if (!av) return null;
+  }, [tries, activityId, option.optionId, option.ticketId, option.quantity, option.lines, date]);
   const day = new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  if (!av) {
+    if (state === 'loading') return <p role="status" className="mt-1 text-xs text-[rgb(var(--text-secondary))]"><Spinner size="sm" className="inline mr-1.5" />Checking {day}…</p>;
+    if (!askable) return state === 'failed' ? <p className="mt-1 text-xs text-[rgb(var(--text-secondary))]">Couldn&apos;t check {day} just now.</p> : null;
+    if (!tries || state === 'failed') {
+      return (
+        <p className="mt-1 text-xs">
+          {state === 'failed' && <span className="text-[rgb(var(--text-secondary))]">Couldn&apos;t check just now. </span>}
+          <button type="button" onClick={() => setTries((t) => t + 1)} className="font-bold text-crimson-700 hover:underline">
+            {state === 'failed' ? 'Try again' : `Check availability on ${day}`}
+          </button>
+        </p>
+      );
+    }
+    return null;
+  }
   const open = av.times.filter((t) => t.available);
   return (
     <div className="mt-1 text-xs">
@@ -56,7 +81,8 @@ function OptionAvailability({ activityId, option, date }: { activityId: number; 
 
 /** The option list. With `onChoose` an agent can switch option; without it, it reads as a price list. */
 export function ActivityOptions({ a, chosenOptionId, onChoose, date }: { a: Activity; chosenOptionId?: number; onChoose?: (o: ActivityOptionChoice) => void; date?: string }) {
-  const money = useMoney();
+  // Follows the search screen's Net / Customer price switch; net inside the builder.
+  const { fmt: money } = useSearchMoney('ACTIVITY');
   const options = a.options ?? [];
   if (options.length === 0) return null;
   return (
@@ -77,7 +103,7 @@ export function ActivityOptions({ a, chosenOptionId, onChoose, date }: { a: Acti
                   {[o.instantConfirmation ? 'Instant confirmation' : 'Confirmed by supplier', o.voucherType && `${nice(o.voucherType)} voucher`, o.capacity ? `Up to ${o.capacity} guests` : null, o.freeCancellation ? 'Free cancellation' : 'Non-refundable', o.bookingType === 'date_time_required' ? 'Pick a start time' : o.bookingType === 'open_dated' ? 'Open date' : null].filter(Boolean).join(' · ')}
                 </p>
                 {!o.freeCancellation && cancellationRulesText(o.cancellationRules) && cancellationRulesText(o.cancellationRules) !== 'Non-refundable' && <p className="mt-1 text-xs text-[rgb(var(--text-secondary))]">Cancellation: {cancellationRulesText(o.cancellationRules)}</p>}
-                {date && o.bookingType !== 'open_dated' && a.leamigo && <OptionAvailability activityId={a.leamigo.activityId} option={o} date={date} />}
+                {date && o.bookingType !== 'open_dated' && a.leamigo && <OptionAvailability activityId={a.leamigo.activityId} option={o} date={date} auto={options.length <= 3 || active} askable={!onChoose} />}
               </div>
               <div className="text-right flex-shrink-0">
                 <p className="money text-[15px] text-ink">{money(o.pricePaise)}</p>

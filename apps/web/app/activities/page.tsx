@@ -11,13 +11,18 @@ import type { Activity } from '@/lib/itinerary/types';
 import { HeroBand } from '@/components/ui/hero-search';
 import { promoSrc } from '@/lib/promos';
 import { RouteCode } from '@/components/ui/pass';
-import { formatDateRange } from '@/lib/utils';
+import Link from 'next/link';
+import { formatDateShort, addDaysIso } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
+import { oneRoomOcc } from '@/lib/hotels/occupancy';
+import { searchPriceView } from '@/lib/search/sell-markups';
+import { PriceViewProvider } from '@/components/search/price-view';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 interface PageProps {
-  searchParams: Promise<{ city?: string; from?: string; to?: string; adults?: string; name?: string; country?: string }>;
+  searchParams: Promise<{ city?: string; from?: string; adults?: string; children?: string; name?: string; country?: string }>;
 }
 
 export const metadata = { title: 'Activities' };
@@ -25,9 +30,12 @@ export const metadata = { title: 'Activities' };
 export default async function ActivitiesPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const city = (sp.city ?? 'PAR').toUpperCase();
-  const from = sp.from ?? nextWeekIso();
-  const to = sp.to ?? nextWeekIso(2);
-  const adults = sp.adults ?? '2';
+  // The live supplier prices activities without a date; the date is checked when an activity is opened.
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(sp.from ?? '') ? sp.from! : nextWeekIso();
+  // Same limits as the search form, so an odd address can't show one party and price another.
+  const adults = String(Math.min(12, Math.max(1, parseInt(sp.adults ?? '2', 10) || 2)));
+  const children = String(Math.min(6, Math.max(0, parseInt(sp.children ?? '0', 10) || 0)));
+  const party = { adults, ...(children !== '0' ? { children } : {}) };
   const hasQuery = !!sp.city;
   return (
     <div className="pb-12">
@@ -36,7 +44,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps) {
         subtitle="Live tours, tickets and day trips. Browse to quote, then add them inside any itinerary."
         img={promoSrc('hero-activities.jpg')}
       />
-      <ActivitySearchForm defaults={{ city, from, to, adults, cityName: sp.name, country: sp.country }} />
+      <ActivitySearchForm defaults={{ city, from, adults, children, cityName: sp.name, country: sp.country }} />
 
       <div className="shell pt-6 relative space-y-6">
 
@@ -50,34 +58,34 @@ export default async function ActivitiesPage({ searchParams }: PageProps) {
             {PHOTO_CITIES.map((d) => {
               const src = promoSrc(d.img);
               return (
-                <a key={d.code} href={`/activities?${new URLSearchParams({ city: d.code, from, to, adults })}`} className="relative aspect-[4/5] rounded-lg overflow-hidden group bg-navy-900 lift">
+                <Link key={d.code} href={`/activities?${new URLSearchParams({ city: d.code, from, ...party })}` as any} className="relative aspect-[4/5] rounded-lg overflow-hidden group bg-navy-900 lift">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {src && <img src={src} alt={d.city} className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300 ease-out" />}
+                  {src && <img src={src} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300 ease-out" />}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/5 to-transparent" />
                   <div className="absolute top-3 left-3"><RouteCode codes={[d.code]} light /></div>
                   <div className="absolute bottom-0 left-0 right-0 p-3 text-white">
                     <p className="font-extrabold text-[17px] leading-tight tracking-[-0.01em]">{d.city}</p>
                     <p className="text-[12px] text-white/75">{d.country}</p>
                   </div>
-                </a>
+                </Link>
               );
             })}
           </div>
           {MORE_CITIES.length > 0 && <p className="label mt-6 mb-2.5">More cities</p>}
           <div className="flex flex-wrap gap-2">
             {MORE_CITIES.map((c) => (
-              <a key={c} href={`/activities?${new URLSearchParams({ city: c, from, to, adults })}`} className="inline-flex items-center gap-2 h-10 pl-2 pr-4 rounded-md bg-surface border border-border-subtle shadow-sm hover:border-border-strong transition-colors">
+              <Link key={c} href={`/activities?${new URLSearchParams({ city: c, from, ...party })}` as any} className="inline-flex items-center gap-2 h-10 pl-2 pr-4 rounded-md bg-surface border border-border-subtle shadow-sm hover:border-border-strong transition-colors">
                 <span className="font-mono text-[11.5px] font-bold bg-ink text-white rounded-[5px] px-1.5 py-0.5">{c}</span>
                 <span className="text-[14px] font-bold text-ink">{CITY_BANK[c]?.name ?? c}</span>
-              </a>
+              </Link>
             ))}
           </div>
         </section>
       )}
 
       {hasQuery && (
-        <Suspense key={`${city}|${from}|${to}|${adults}`} fallback={<ResultsLoading />}>
-          <ActivityResults city={city} from={from} to={to} adults={adults} name={sp.name} />
+        <Suspense key={`${city}|${from}|${adults}|${children}`} fallback={<ResultsLoading />}>
+          <ActivityResults city={city} from={from} adults={adults} children={children} name={sp.name} />
         </Suspense>
       )}
       </div>
@@ -86,8 +94,9 @@ export default async function ActivitiesPage({ searchParams }: PageProps) {
 }
 
 /** Supplier search, streamed in so the page and search bar appear straight away. */
-async function ActivityResults({ city, from, to, adults, name }: { city: string; from: string; to: string; adults: string; name?: string }) {
-  const res = await searchAllActivities({ cityCode: city, fromDate: from, toDate: to, adults: parseInt(adults, 10) || 2, includeListOnly: true });
+async function ActivityResults({ city, from, adults, children, name }: { city: string; from: string; adults: string; children: string; name?: string }) {
+  const nAdults = parseInt(adults, 10) || 2, nChildren = parseInt(children, 10) || 0;
+  const res = await searchAllActivities({ cityCode: city, fromDate: from, toDate: from, adults: nAdults, children: nChildren, includeListOnly: true });
   const { activities, source, warning, counts } = res;
   const cityName = name ?? res.cityName;
   const partial = !!res.partial;
@@ -109,7 +118,7 @@ async function ActivityResults({ city, from, to, adults, name }: { city: string;
 
         <>
           <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 text-sm text-[rgb(var(--text-secondary))]">
-            <p className="min-w-0">Activities in <span className="font-bold text-ink">{cityName}</span> · <span className="font-mono font-bold text-ink tnum whitespace-nowrap">{formatDateRange(from, to)}</span></p>
+            <p className="min-w-0">Activities in <span className="font-bold text-ink">{cityName}</span> · availability checked for <span className="font-mono font-bold text-ink tnum whitespace-nowrap">{formatDateShort(from)}</span> when you open one</p>
             <Pill variant={badge.variant} className="max-w-full whitespace-normal text-left leading-tight">{badge.label}</Pill>
           </div>
           {counts.listOnly > 0 && (
@@ -121,11 +130,16 @@ async function ActivityResults({ city, from, to, adults, name }: { city: string;
           )}
           {partial && counts.listOnly === 0 && <p role="status" className="text-xs text-[rgb(var(--text-secondary))]">Some activities couldn&apos;t be loaded just now. Search again in a minute.</p>}
           {activities.length === 0 ? (
-            <Card><CardContent className="py-12"><EmptyState dense icon={<Sparkles className="w-7 h-7" />} title="No activities found" body="Try a different city or wider date range." /></CardContent></Card>
+            <Card><CardContent className="py-12"><EmptyState dense icon={<Sparkles className="w-7 h-7" />} title="No activities found" body="Try a different city." /></CardContent></Card>
           ) : (
-            <ActivitiesBrowser activities={activities} cityName={cityName} travellers={parseInt(adults, 10) || 2} date={from} />
+            <PriceViewProvider view={await searchPriceView()}>
+              <ActivitiesBrowser activities={activities} cityName={cityName} cityCode={city} travellers={nAdults} childCount={nChildren} date={from} />
+            </PriceViewProvider>
           )}
-          <p className="text-xs text-[rgb(var(--text-tertiary))] text-center pt-2">To add an activity to a customer trip, open the itinerary builder and use <span className="font-bold">Add activity</span> on any day.</p>
+          <p className="text-xs text-[rgb(var(--text-tertiary))] text-center pt-2">
+            To add an activity to a customer trip, use <span className="font-bold">Add activity</span> on any day in the builder.
+            {!city.startsWith('LM-') && <> <Link href={`/itinerary/new?${new URLSearchParams({ dest: city, date: from, adults, ...(nChildren > 0 && oneRoomOcc(nAdults, nChildren) ? { occ: oneRoomOcc(nAdults, nChildren)! } : {}) })}` as any} className="font-bold text-crimson-700 hover:underline">Plan a trip to {cityName}</Link></>}
+          </p>
         </>
     </>
   );
@@ -134,7 +148,7 @@ async function ActivityResults({ city, from, to, adults, name }: { city: string;
 function ResultsLoading() {
   return (
     <div role="status" className="space-y-4">
-      <p className="text-sm text-[rgb(var(--text-secondary))]">Getting live prices… The first search for a big city can take up to 40 seconds. After that it&apos;s instant.</p>
+      <p className="text-sm text-[rgb(var(--text-secondary))]">Getting live prices… The first search for a big city can take up to 40 seconds. Searches are kept for a few minutes after that.</p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
         {Array.from({ length: 6 }, (_, i) => <div key={i} className="h-72 rounded-lg bg-surface border border-border-subtle animate-pulse" />)}
       </div>
@@ -150,8 +164,8 @@ const PHOTO_CITIES = [
   { city: 'Zurich', country: 'Switzerland', code: 'ZRH', img: 'alps.jpg' },
   { city: 'Bangkok', country: 'Thailand', code: 'BKK', img: 'bangkok.jpg' },
 ];
-const MORE_CITIES = ['ROM', 'LON', 'AMS', 'IST'].filter((c) => !!CITY_BANK[c]);
+const MORE_CITIES = ['ROM', 'LON', 'AMS', 'ISL'].filter((c) => !!CITY_BANK[c]);
 
 function nextWeekIso(offset = 0) {
-  const d = new Date(); d.setDate(d.getDate() + 7 + offset); return d.toISOString().slice(0, 10);
+  return addDaysIso(todayIST(), 7 + offset);
 }

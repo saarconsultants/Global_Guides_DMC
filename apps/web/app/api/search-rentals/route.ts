@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   if (!pickup || !/^\d{4}-\d{2}-\d{2}$/.test(b?.pickupDate ?? '') || !/^\d{2}:\d{2}$/.test(b?.pickupTime ?? '') || !(hours >= 1 && hours <= 24)) {
     return NextResponse.json({ ok: false, error: 'Missing pickup location, date, time or hours.' }, { status: 400 });
   }
-  if (!isLive()) return NextResponse.json({ ok: true, rentals: [], warning: 'Car-with-driver rentals need the Leamigo connection.' });
+  if (!isLive()) return NextResponse.json({ ok: true, rentals: [], warning: 'Car-with-driver rentals aren\u2019t available right now.', failed: true });
   const passengers = Math.max(1, Number(b.passengers) || 1);
   try {
     const res = await searchRentals({ pickup, pickupDate: b.pickupDate, pickupTime: b.pickupTime, hours, passengers });
@@ -33,12 +33,12 @@ export async function POST(req: Request) {
       rentals.push({
         id: r.id,
         kind: 'rental',
-        fromName: b.hotel.name,
+        fromName: b.hotel?.name ?? 'City centre',
         toName: `${r.hours} hours at disposal`,
         vehicle: 'PRIVATE',
         bagsAllowed: r.maxLuggage,
         pricePaise: r.pricePaise,
-        description: [`Leamigo · ${r.vehicleName}`, `${r.hours}h`, r.kmsIncluded ? `${r.kmsIncluded} km included` : '', r.minimumHours ? `${r.minimumHours}h minimum` : '', r.instantConfirmation ? 'instant confirmation' : '', r.cityRadiusOnly ? 'within city' : '', r.tollsAndParkingIncluded ? 'tolls & parking included' : 'tolls & parking extra', r.freeCancellation ? 'free cancellation' : ''].filter(Boolean).join(' · '),
+        description: [r.vehicleName, `${r.hours}h`, r.kmsIncluded ? `${r.kmsIncluded} km included` : '', r.minimumHours ? `${r.minimumHours}h minimum` : '', r.instantConfirmation ? 'instant confirmation' : '', r.cityRadiusOnly ? 'within city' : '', r.tollsAndParkingIncluded ? 'tolls & parking included' : 'tolls & parking extra', r.freeCancellation ? 'free cancellation' : ''].filter(Boolean).join(' · '),
         supplierInfo: {
           operator: r.provider, vehicleName: r.vehicleName, models: r.vehicleModels, photo: r.vehicleImg,
           maxPassengers: r.maxPax, maxLuggage: r.maxLuggage, kmsIncluded: r.kmsIncluded, minimumHours: r.minimumHours,
@@ -54,6 +54,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ ok: true, rentals, warning: res.warning });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message ?? 'Rental search failed.' });
+    console.error('[search-rentals]', e?.message ?? e);
+    return NextResponse.json({ ok: false, error: 'Car-with-driver prices couldn\u2019t load. Try again in a minute.' });
   }
 }

@@ -4,7 +4,8 @@
 import type { Room } from '@/lib/itinerary/types';
 
 export const MAX_ROOMS = 5;
-export const MAX_ADULTS = 5;   // the strictest hotel supplier's limit per room (Unifystays: 5 guests)
+// The live hotel supplier prices at most 5 adults per room: a bigger party takes another room.
+export const MAX_ADULTS = 5;
 export const MAX_CHILDREN = 4;
 export const MAX_CHILD_AGE = 17;
 
@@ -38,4 +39,14 @@ export function roomsSummary(rooms: Room[]): { rooms: string; guests: string } {
     rooms: `${rooms.length} Room${rooms.length !== 1 ? 's' : ''}`,
     guests: `${adults} Adult${adults !== 1 ? 's' : ''}${children ? `, ${children} Child${children !== 1 ? 'ren' : ''}` : ''}`,
   };
+}
+
+/**
+ * The `occ` URL value for a party that fits one room, when only head counts are known (flights,
+ * activities): children get age 8, the hotel search default, editable on the new-trip page.
+ * Null when the party doesn't fit one room; the caller then passes `adults` alone.
+ */
+export function oneRoomOcc(adults: number, children: number): string | null {
+  if (!(adults >= 1 && adults <= MAX_ADULTS && children >= 0 && children <= MAX_CHILDREN)) return null;
+  return encodeRooms([{ adults, children, childAges: Array.from({ length: children }, () => 8) }]);
 }

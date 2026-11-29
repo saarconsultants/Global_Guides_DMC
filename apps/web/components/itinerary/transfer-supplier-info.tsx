@@ -1,20 +1,21 @@
 'use client';
 import { Pill } from '@/components/ui/pill';
-import { useMoney } from '@/components/providers/currency-provider';
+import { useSearchMoney } from '@/components/search/price-view';
 import type { TransferSupplierInfo } from '@/lib/itinerary/types';
 
 export function TransferSupplierPhoto({ info }: { info?: TransferSupplierInfo }) {
   if (!info?.photo) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={info.photo} alt="" loading="lazy" className="w-24 h-16 rounded-md object-contain bg-surface-2 shrink-0"
+    <img src={info.photo} alt="" loading="lazy" className="hidden sm:block w-24 h-16 rounded-md object-contain bg-surface-2 shrink-0"
       onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
   );
 }
 
 /** Everything the supplier says about a ride: who runs it, the car, what's included, the terms. */
 export function TransferSupplierDetails({ info, chosen, onToggleExtra }: { info?: TransferSupplierInfo; chosen?: string[]; onToggleExtra?: (name: string) => void }) {
-  const money = useMoney();
+  // Follows the Transfers page's Net / Customer price switch; net inside the builder.
+  const { fmt: money } = useSearchMoney('TRANSFER');
   if (!info) return null;
   const facts = [
     info.operator && `Operator: ${info.operator}`,

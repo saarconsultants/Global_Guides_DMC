@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
@@ -9,8 +9,9 @@ import { PassengerPicker } from './passenger-picker';
 import { AIRLINES } from '@/lib/airlines';
 import { AirportCombobox } from './airport-combobox';
 import { AirportCodeCell, AirportSwapButton } from './airport-code-cell';
-import { HeroBand, HeroTabs, HeroTab, HeroBar, HeroCell, HeroSubmit, HeroDate, HeroChip, heroControl } from '@/components/ui/hero-search';
+import { HeroBand, HeroTabs, HeroTab, HeroBar, HeroCell, HeroSubmit, HeroDate, HeroChip } from '@/components/ui/hero-search';
 import { todayIST } from '@/lib/format';
+import { addDaysIso, daysBetweenIso } from '@/lib/utils';
 
 interface Props {
   defaults: {
@@ -30,6 +31,7 @@ const FARE_TYPES = [['REGULAR', 'Regular'], ['STUDENT', 'Student'], ['SENIOR_CIT
 
 export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Props) {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const [from, setFrom] = useState(defaults.from);
   const [to, setTo] = useState(defaults.to);
   const [date, setDate] = useState(defaults.date);
@@ -75,7 +77,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
     if (roundTrip && !returnTo && !multi) params.set('rdate', rdate);
     if (returnTo) params.set('returnTo', returnTo);
     if (leg) params.set('leg', leg);
-    router.push(`/flights?${params}`);
+    startTransition(() => router.push(`/flights?${params}`));
   }
 
   function swap() {
@@ -83,7 +85,20 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
     setTo(from);
   }
 
-  const setLeg = (i: number, patch: Partial<{ from: string; to: string; date: string }>) => setLegs((all) => all.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  // A flight moved past the next one's date pushes the later flights along by the same gap.
+  const setLeg = (i: number, patch: Partial<{ from: string; to: string; date: string }>) => setLegs((all) => {
+    const next = all.map((l, k) => (k === i ? { ...l, ...patch } : l));
+    for (let k = i + 1; patch.date && k < next.length; k++) {
+      if (next[k]!.date >= next[k - 1]!.date) break;
+      next[k] = { ...next[k]!, date: addDaysIso(next[k - 1]!.date, Math.max(0, daysBetweenIso(all[k - 1]!.date, all[k]!.date))) };
+    }
+    return next;
+  });
+  // Moving the departure past the return keeps the same trip length.
+  const changeDate = (v: string) => {
+    if (v && rdate && rdate < v) setRdate(addDaysIso(v, Math.max(0, daysBetweenIso(date, rdate))));
+    setDate(v); setDateError(null);
+  };
   const passengerPicker = (
     <PassengerPicker
       value={{ adults: parseInt(adults, 10) || 1, children, infants, cabin }}
@@ -97,7 +112,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
         <HeroBand
           title="Book flights and explore"
           accent="the world."
-          subtitle="Live consolidator fares · attach legs to any itinerary · one-click branded quotes"
+          subtitle="Fares for every traveller, taxes included · add a flight to any trip"
           ghost="wander"
           img={heroImg}
         >
@@ -128,7 +143,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
                     : <span className="text-xs text-[rgb(var(--text-secondary))]">{MAX_LEGS} flights maximum</span>}
                 </div>
                 <HeroCell eyebrow="Travellers & cabin" className="lg:flex-1 lg:border-l border-border-subtle">{passengerPicker}</HeroCell>
-                <HeroSubmit caption="Live fares">Search flights</HeroSubmit>
+                <HeroSubmit pending={pending}>Search flights</HeroSubmit>
               </div>
             </div>
           </div>
@@ -142,7 +157,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
             <AirportCodeCell code={to} onPick={setTo} label="To" rotate />
           </HeroCell>
           <HeroCell eyebrow={roundTrip ? 'Depart' : 'Travel date'}>
-            <HeroDate value={date} min={today} onChange={setDate} label="Travel date" sub="Depart" />
+            <HeroDate value={date} min={today} onChange={changeDate} label="Travel date" sub="Depart" />
           </HeroCell>
           {roundTrip && (
             <HeroCell eyebrow="Return">
@@ -150,7 +165,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
             </HeroCell>
           )}
           <HeroCell eyebrow="Travellers & cabin">{passengerPicker}</HeroCell>
-          <HeroSubmit caption="Live fares">Search flights</HeroSubmit>
+          <HeroSubmit pending={pending}>Search flights</HeroSubmit>
         </HeroBar>
         )}
 
@@ -203,7 +218,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
           <AirportCombobox label="To" value={to} onChange={setTo} placeholder="City or airport" iconRotate />
           <div>
             <Label>{roundTrip && !returnTo ? 'Depart' : 'Travel date'}</Label>
-            <Input type="date" required value={date} min={today} onChange={(e) => { setDate(e.target.value); setDateError(null); }} />
+            <Input type="date" required value={date} min={today} onChange={(e) => changeDate(e.target.value)} />
           </div>
           {roundTrip && !returnTo && (
             <div>
@@ -216,7 +231,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
             <Label>Travellers &amp; cabin</Label>
             <div className="relative rounded-md border border-border bg-surface px-3 py-1.5">{passengerPicker}</div>
           </div>
-          <Button type="submit" className="gap-2"><Search className="w-4 h-4" />Search</Button>
+          <Button type="submit" className="gap-2" disabled={pending}><Search className="w-4 h-4" />{pending ? 'Searching…' : 'Search'}</Button>
         </form>
         {dateError && (
           <p className="mt-3 text-sm text-danger-500" role="alert">{dateError}</p>

@@ -13,9 +13,10 @@ interface Props {
 
 export function HotelPhoto({ thumb, allImages, hotelName, className, placeholder }: Props) {
   const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
   const images = allImages && allImages.length > 0 ? allImages : (thumb ? [thumb] : []);
 
-  if (!thumb) {
+  if (!thumb || failed) {
     return <>{placeholder ?? null}</>;
   }
 
@@ -33,7 +34,7 @@ export function HotelPhoto({ thumb, allImages, hotelName, className, placeholder
           alt={hotelName}
           loading="lazy"
           className="w-full h-full object-cover bg-navy-900 transition-transform group-hover:scale-105"
-          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+          onError={() => setFailed(true)}
         />
         {images.length > 1 && (
           <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/65 text-white">

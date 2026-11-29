@@ -55,6 +55,8 @@ export interface Hotel {
   needsPriceCheck?: boolean;
   latitude?: number;           // supplier coordinates, when the supplier sent them
   longitude?: number;
+  /** A few property facilities from the supplier (pool, wifi...), for the search card. */
+  facilities?: string[];
 }
 
 export interface Stay {

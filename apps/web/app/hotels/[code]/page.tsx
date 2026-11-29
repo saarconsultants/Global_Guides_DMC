@@ -2,7 +2,7 @@ import { getHotelDetail, isLive } from '@gg/hotelbeds';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { HotelDetailGallery } from '@/components/hotels/hotel-detail-gallery';
 import { Star, MapPin, Mail, Phone, Globe, Check, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
@@ -51,7 +51,7 @@ export default async function HotelDetailPage({ params, searchParams }: PageProp
   const backHref = from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/\\') ? from : '/hotels';
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8 space-y-6">
+    <div className="shell py-8 lg:py-10 space-y-6">
       <Link href={backHref as any} className="inline-flex items-center gap-1.5 text-sm text-crimson-700 hover:underline">
         <ArrowLeft className="w-4 h-4" /> Back to results
       </Link>
@@ -66,7 +66,7 @@ export default async function HotelDetailPage({ params, searchParams }: PageProp
           )}
           <Pill variant="live">Live</Pill>
         </div>
-        <h1 className="text-3xl font-bold text-ink tracking-tight">{hotel.name}</h1>
+        <h1 className="text-[28px] leading-[1.1] font-extrabold tracking-[-0.02em] text-ink">{hotel.name}</h1>
         {hotel.address && (
           <p className="text-sm text-[rgb(var(--text-secondary))] mt-1 inline-flex items-center gap-1.5">
             <MapPin className="w-4 h-4" /> {hotel.address}{hotel.city ? `, ${hotel.city}` : ''}

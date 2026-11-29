@@ -67,43 +67,42 @@ export async function searchFlights(input: FlightSearchInput): Promise<FlightSea
   try { return await promise; } finally { inflight.delete(key); }
 }
 
+/** Fare for the whole party from Tripjack's per-passenger fares (fd.<PAXTYPE>.fC is ONE traveller's fare).
+ *  A child pays the adult fare unless the supplier sent a child fare. No adult fare, or an infant searched
+ *  with no infant fare, gives null: the offer is dropped rather than priced with a guess. Rupees in, paise out. */
+export function partyFare(
+  fd: { ADULT?: { fC?: { TF?: number; BF?: number } }; CHILD?: { fC?: { TF?: number; BF?: number } }; INFANT?: { fC?: { TF?: number; BF?: number } } } | undefined,
+  pax: { adults: number; children: number; infants: number },
+): { baseFarePaise: number; taxesPaise: number; totalPaise: number; perAdultPaise: number } | null {
+  const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? x : 0; };
+  const a = { tf: n(fd?.ADULT?.fC?.TF), bf: n(fd?.ADULT?.fC?.BF) };
+  if (!a.tf) return null;
+  const c = fd?.CHILD?.fC?.TF != null ? { tf: n(fd.CHILD.fC.TF), bf: n(fd.CHILD.fC.BF) } : a;
+  const adults = Math.max(1, Math.floor(pax.adults) || 1), children = Math.max(0, Math.floor(pax.children) || 0), infants = Math.max(0, Math.floor(pax.infants) || 0);
+  if (infants && fd?.INFANT?.fC?.TF == null) return null;
+  const i = { tf: n(fd?.INFANT?.fC?.TF), bf: n(fd?.INFANT?.fC?.BF) };
+  const total = Math.round((a.tf * adults + c.tf * children + i.tf * infants) * 100);
+  const base = Math.round((a.bf * adults + c.bf * children + i.bf * infants) * 100);
+  return { baseFarePaise: base, taxesPaise: total - base, totalPaise: total, perAdultPaise: Math.round(a.tf * 100) };
+}
+
 function mockResult(input: FlightSearchInput): FlightSearchResult {
-  // Use baked fixture but swap the route codes so the UI looks accurate.
-  // The fixture fare is per adult; scale it to the party like a live result.
+  // Baked fixture with the searched airports at the ends. Fixture city names would be wrong for
+  // another route, so only the codes are kept; intermediate stops stay as they are.
   const fx = JSON.parse(JSON.stringify(flightFixture)) as FlightSearchResult;
-  const seats = Math.max(1, input.adults + input.children);
+  const leg = input.legs[0]!;
   fx.offers.forEach((o) => {
-    o.segments.forEach((s) => {
-      const leg = input.legs[0]!;
-      s.departureAirport = { ...s.departureAirport, code: leg.fromIATA };
-      s.arrivalAirport = { ...s.arrivalAirport, code: leg.toIATA };
-    });
-    o.fare = { ...o.fare, perAdultPaise: o.fare.totalPaise, baseFarePaise: o.fare.baseFarePaise * seats, taxesPaise: o.fare.taxesPaise * seats, totalPaise: o.fare.totalPaise * seats };
+    const first = o.segments[0]!, last = o.segments[o.segments.length - 1]!;
+    first.departureAirport = { code: leg.fromIATA };
+    last.arrivalAirport = { code: leg.toIATA };
+    // Fixture fares are per adult and carry no infant fare: price the party like live, infants at no charge.
+    const f = partyFare({ ADULT: { fC: { TF: o.fare.totalPaise / 100, BF: o.fare.baseFarePaise / 100 } } }, { ...input, infants: 0 })!;
+    o.fare = { ...o.fare, ...f, travellers: input.adults + input.children + input.infants };
   });
   fx.offers.sort((a, b) => a.fare.totalPaise - b.fare.totalPaise);
   fx.source = 'mock';
   fx.searchedAt = new Date().toISOString();
   return fx;
-}
-
-type PaxType = 'ADULT' | 'CHILD' | 'INFANT';
-
-/** Party fare for one price entry. Tripjack's fd.<PAXTYPE>.fC is the fare for ONE traveller of that
- *  type, so each is multiplied by the head count. A child with no child fare pays the adult fare. */
-function partyFare(tp: any, input: Pick<FlightSearchInput, 'adults' | 'children' | 'infants'>): { total: number; base: number; perAdult: number } | null {
-  const fc = (k: PaxType) => tp?.fd?.[k]?.fC ?? (k === 'CHILD' ? tp?.fd?.ADULT?.fC : undefined);
-  const perAdult = Number(fc('ADULT')?.TF ?? 0);
-  if (!(perAdult > 0)) return null;
-  const counts: Array<[PaxType, number]> = [['ADULT', input.adults], ['CHILD', input.children], ['INFANT', input.infants]];
-  let total = 0, base = 0;
-  for (const [k, n] of counts) {
-    if (!n) continue;
-    const f = fc(k);
-    if (!f) return null;   // an infant was searched but no infant fare came back: don't guess
-    total += Number(f.TF ?? 0) * n;
-    base += Number(f.BF ?? 0) * n;
-  }
-  return Number.isFinite(total) && total > 0 ? { total, base, perAdult } : null;
 }
 
 export function normalise(raw: any, input: Pick<FlightSearchInput, 'adults' | 'children' | 'infants'>): FlightSearchResult {
@@ -129,7 +128,7 @@ export function normalise(raw: any, input: Pick<FlightSearchInput, 'adults' | 'c
     // shortcut: uses the first fare family as Tripjack lists it; picking the cheapest blindly could surface a
     // restricted (corporate/SME) fare. Revisit with a captured live response.
     const tp = t?.totalPriceList?.[0];
-    const fare = partyFare(tp, input);
+    const fare = partyFare(tp?.fd, input);
     if (!fare) continue;
     const bI = tp?.fd?.ADULT?.bI ?? {};
     const checkInBag = bI?.iB ? String(bI.iB) : undefined;
@@ -144,13 +143,8 @@ export function normalise(raw: any, input: Pick<FlightSearchInput, 'adults' | 'c
       cabin,
       fareType: fareId,
       baggage,
-      fare: {
-        baseFarePaise: Math.round(fare.base * 100),
-        taxesPaise: Math.round(fare.total * 100) - Math.round(fare.base * 100),
-        totalPaise: Math.round(fare.total * 100),
-        perAdultPaise: Math.round(fare.perAdult * 100),
-        currency: 'INR',
-      },
+      // Tripjack prices each passenger type; the offer carries the whole party's fare.
+      fare: { ...fare, currency: 'INR', travellers: input.adults + input.children + input.infants },
     });
   }
   offers.sort((a, b) => a.fare.totalPaise - b.fare.totalPaise);

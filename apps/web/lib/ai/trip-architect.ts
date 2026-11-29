@@ -23,10 +23,10 @@ import { searchLiveHotels, anyHotelSupplierLive } from '@/lib/hotels/live';
 import { searchAllActivities } from '@/lib/activities/search';
 import { forTrip } from '@/lib/activities/format';
 import { searchFlights, type FlightOffer } from '@gg/tripjack';
+import { flightsEnabled } from '@/lib/flags';
 import { hotelsForCity, activitiesForCity, cityInfo } from '@/lib/itinerary/mock-inventory';
 import type { Activity, CabinClass, FlightLeg, Hotel, IntakeForm, Itinerary, StarRating } from '@/lib/itinerary/types';
 import { itineraryNetPaise } from '@/lib/itinerary/price';
-import { flightsEnabled } from '@/lib/flags';
 
 export interface ArchitectInput {
   destinationsText: string;
@@ -145,6 +145,7 @@ export async function architectTrip(input: ArchitectInput, onProgress?: (p: Arch
   const lastCity = intake.destinations[intake.destinations.length - 1]!;
   const firstAirport = cityInfo(firstCity.cityCode)?.airportCode;
   const lastAirport = cityInfo(lastCity.cityCode)?.airportCode;
+  // Sample fares never go into a trip: flights only when switched on and the fares are live.
   const wantFlights = flightsEnabled() && !!input.originIATA && !!firstAirport && !!lastAirport;
   const cabin: CabinClass = input.cabin ?? 'ECONOMY';
 
@@ -185,6 +186,7 @@ export async function architectTrip(input: ArchitectInput, onProgress?: (p: Arch
       if (!wantFlights) return null;
       try {
         const res = await withTimeout(searchFlights({ legs: [{ fromIATA: input.originIATA!, toIATA: firstAirport!, date: input.departureDate }], adults, children, infants: 0, cabin, directOnly: false }), 12_000);
+        if (res.source !== 'live') { warnings.push("Live flight fares aren't available right now, so the trip was built without flights."); return null; }
         return res.offers.slice(0, CAND_FLIGHTS);
       } catch (e: any) { console.error('[architect] outbound flights', e?.message); warnings.push("Flights couldn't be priced right now, so the trip was built without them. Add flights in the builder."); return null; }
     })(),
@@ -192,7 +194,7 @@ export async function architectTrip(input: ArchitectInput, onProgress?: (p: Arch
       if (!wantFlights) return null;
       try {
         const res = await withTimeout(searchFlights({ legs: [{ fromIATA: lastAirport!, toIATA: input.originIATA!, date: endDate }], adults, children, infants: 0, cabin, directOnly: false }), 12_000);
-        return res.offers.slice(0, CAND_FLIGHTS);
+        return res.source === 'live' ? res.offers.slice(0, CAND_FLIGHTS) : null;
       } catch { return null; }
     })(),
   ]);

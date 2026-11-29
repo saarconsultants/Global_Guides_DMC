@@ -17,8 +17,20 @@ const SEARCH_CACHE_S = 15 * 60;
 type LeamigoResult = Awaited<ReturnType<typeof searchLeamigoActivities>>;
 class IncompleteSearch extends Error { constructor(readonly result: LeamigoResult) { super('incomplete'); } }
 
-const cachedSearch = unstable_cache(async (input: { cityId?: number; cityName?: string; countryCode?: string; adults: number; children: number; childAges?: number[]; optionsBudgetMs?: number }) => {
-  const result = await searchLeamigoActivities(input);
+type LeamigoInput = { cityId?: number; cityName?: string; countryCode?: string; adults: number; children: number; childAges?: number[]; optionsBudgetMs?: number };
+
+// Inner cache, 3 minutes: keeps any usable answer, including one that ran out of time, so the next
+// search for a big city is instant instead of waiting the full 30-45 s budget again. Only a search
+// that found nothing because Leamigo failed is never kept.
+const SHORT_CACHE_S = 3 * 60;
+const shortSearch = unstable_cache(async (input: LeamigoInput) => {
+  const r = await searchLeamigoActivities(input);
+  if (r.partial && !r.activities.length && !r.listOnly.length) throw new Error('leamigo-failed');
+  return r;
+}, ['leamigo-activity-search-short-v1'], { revalidate: SHORT_CACHE_S });
+
+const cachedSearch = unstable_cache(async (input: LeamigoInput) => {
+  const result = await shortSearch(input);
   // A big city can't all be checked in one go, and that's kept: unchecked rows are checked when opened.
   // Only a search that found nothing because Leamigo failed isn't kept.
   // Nor is one that ran out of time, or a slow moment would show a low bookable count for 15 minutes.

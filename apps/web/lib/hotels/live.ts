@@ -26,7 +26,7 @@ export async function searchLiveHotels(input: {
   fast?: boolean;
   /** Also return live hotels with no price yet (`needsPriceCheck`), after the priced ones. Only for screens with a Check price button. */
   includeUnpriced?: boolean;
-}): Promise<{ hotels: Hotel[]; source: 'live' | 'mock' | 'unsupported-city'; warning?: string }> {
+}): Promise<{ hotels: Hotel[]; source: 'live' | 'mock' | 'unsupported-city'; warning?: string; failed: boolean }> {
   const [hb, us] = await Promise.allSettled([
     hotelbedsLive('hotels')
       ? hotelbedsSearch({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, minStars: input.minStars, ...(input.market ? { sourceMarket: input.market } : {}) })
@@ -54,6 +54,9 @@ export async function searchLiveHotels(input: {
   return {
     hotels,
     source: hotels.length ? 'live' : hbSource === 'unsupported-city' ? 'unsupported-city' : 'mock',
-    warning: warnings.join(' ') || undefined,
+    // Supplier detail (names, file paths) stays in the server log above; screens get neutral wording.
+    warning: warnings.length ? 'Some hotel rates could not load.' : undefined,
+    // A supplier errored (timeout, outage), as opposed to answering "no hotels for these dates".
+    failed: hb.status === 'rejected' || us.status === 'rejected',
   };
 }

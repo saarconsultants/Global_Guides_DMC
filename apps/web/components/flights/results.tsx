@@ -2,38 +2,58 @@ import type { FlightSearchResult, FlightOffer } from '@gg/tripjack';
 import { Pill } from '@/components/ui/pill';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Pass, PassMain, PassStub, Perforation } from '@/components/ui/pass';
-import { getDisplayMoney } from '@/lib/money-server';
 import { Plane, Luggage } from 'lucide-react';
 import { SelectFlightButton, type FlightLegKind } from './select-flight-button';
+import { OfferSort } from './offer-sort';
+import { SearchPrice, SearchPriceLabel, PriceViewToggle } from '@/components/search/price-view';
 import type { CabinClass } from '@/lib/itinerary/types';
 
-export async function FlightResults({ result, returnTo, cabin, leg, travellers }: { result: FlightSearchResult; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; travellers?: number }) {
-  const { fmt } = await getDisplayMoney();
+/**
+ * `planTrip` (default true): show "Plan a trip on this route" when not attaching to a trip. Off for
+ * a round trip's return list and later multi-city flights, where that trip would start in the wrong city.
+ */
+export async function FlightResults({ result, returnTo, cabin, leg, planTrip = true }: { result: FlightSearchResult; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; planTrip?: boolean }) {
   if (!result.offers.length) {
     return <EmptyState icon={<Plane className="w-5 h-5" />} title="No fares on this route and date" body="Try the day before or after, or switch to a nearby airport." />;
   }
+  const sample = result.source !== 'live';
+  const rows = result.offers.map((offer, i) => ({
+    id: offer.priceId || `offer-${i}`,
+    totalPaise: offer.fare.totalPaise,
+    durationMin: doorToDoorMin(offer),
+    departAt: offer.segments[0]?.departureAt ?? '',
+    stops: offer.segments.length - 1,
+    refundable: offer.refundable,
+    card: <OfferPass offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} sample={sample} planTrip={planTrip} />,
+  }));
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-[rgb(var(--text-secondary))]"><span className="font-bold text-ink tnum">{result.offers.length}</span> fares · sorted by price</p>
-        {returnTo && <Pill variant="info">Attaching {leg === 'return' ? 'return leg' : 'outbound leg'}</Pill>}
-      </div>
-      {result.offers.map((offer) => (
-        <OfferPass key={offer.priceId} offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} fmt={fmt} travellers={travellers} sample={result.source !== 'live'} />
-      ))}
-    </div>
+    <OfferSort rows={rows}>
+      {returnTo && <Pill variant="info">Attaching {leg === 'return' ? 'return leg' : 'outbound leg'}</Pill>}
+      <PriceViewToggle />
+    </OfferSort>
   );
 }
 
-/** Minutes between two local times at the same airport (a connection), from their wall-clock values. */
-const groundMin = (arrive: string, depart: string) => Math.max(0, Math.round((Date.parse(`${depart.slice(0, 16)}:00Z`) - Date.parse(`${arrive.slice(0, 16)}:00Z`)) / 60000) || 0);
+/** Door to door: flying time plus every connection. */
+function doorToDoorMin(offer: FlightOffer) {
+  return offer.segments.reduce((sum, s) => sum + s.durationMin, 0) + layoversOf(offer).reduce((sum, l) => sum + l.min, 0);
+}
 
-function OfferPass({ offer, returnTo, cabin, leg, fmt, travellers, sample }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; fmt: (p: number | bigint) => string; travellers?: number; sample: boolean }) {
+/** Connection airport and waiting time between consecutive segments. Times are local to that airport. */
+export function layoversOf(offer: FlightOffer): Array<{ at: string; min: number }> {
+  return offer.segments.slice(1).flatMap((s, i) => {
+    const min = Math.round((Date.parse(s.departureAt) - Date.parse(offer.segments[i]!.arrivalAt)) / 60000);
+    return Number.isFinite(min) ? [{ at: s.departureAirport.code, min: Math.max(0, min) }] : [];
+  });
+}
+
+function OfferPass({ offer, returnTo, cabin, leg, sample, planTrip }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; sample: boolean; planTrip: boolean }) {
   const first = offer.segments[0]!;
   const last = offer.segments[offer.segments.length - 1]!;
-  // Flying time plus time on the ground between connections (each layover is local to one airport).
-  const totalDuration = offer.segments.reduce((sum, s, i) => sum + s.durationMin + (i ? groundMin(offer.segments[i - 1]!.arrivalAt, s.departureAt) : 0), 0);
+  const layovers = layoversOf(offer);
+  const totalDuration = doorToDoorMin(offer);
   const stops = offer.segments.length - 1;
+  const travellers = offer.fare.travellers ?? 1;
   return (
     <Pass className="lift">
       <PassMain>
@@ -42,8 +62,10 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt, travellers, sample }: { o
           <span className="font-bold text-ink text-[14px]">{first.airlineName}</span>
           <span className="font-mono text-[12px] text-[rgb(var(--text-secondary))] tnum">{offer.segments.map((s) => `${s.airlineCode} ${s.flightNumber}`).join(' · ')}</span>
           <span className="ml-auto flex items-center gap-1.5">
+            {offer.fareType && offer.fareType !== 'REGULAR' && <Pill>{fareFamily(offer.fareType)}</Pill>}
             {offer.refundable ? <Pill variant="success">Refundable</Pill> : <Pill>Non-refundable</Pill>}
             {first.isLcc && <Pill>LCC</Pill>}
+            {sample && <Pill variant="warning">Sample fare</Pill>}
           </span>
         </div>
         <div className="mt-4 grid grid-cols-[1fr_minmax(120px,0.9fr)_1fr] items-center gap-4">
@@ -56,6 +78,7 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt, travellers, sample }: { o
               <span className="absolute right-0 -top-[3px] w-[7px] h-[7px] rounded-full bg-ink" />
             </div>
             <div className="text-[12px] font-semibold text-[rgb(var(--text-secondary))]">{stops === 0 ? 'Non-stop' : `${stops} stop${stops > 1 ? 's' : ''}`}</div>
+            {layovers.length > 0 && <div className="text-[11.5px] text-[rgb(var(--text-secondary))] tnum">{layovers.map((l) => `${minutesToHM(l.min)} in ${l.at}`).join(' · ')}</div>}
           </div>
           <Endpoint label="Arrive" when={last.arrivalAt} airport={last.arrivalAirport.code} city={last.arrivalAirport.city} terminal={last.arrivalAirport.terminal} align="right" />
         </div>
@@ -63,12 +86,12 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt, travellers, sample }: { o
       </PassMain>
       <Perforation />
       <PassStub>
-        <div className="label">{travellers && travellers > 1 ? `Total · ${travellers} travellers` : 'Total fare'}</div>
-        <div className="money text-[24px] text-ink leading-none">{fmt(offer.fare.totalPaise)}</div>
-        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">
-          taxes included{offer.fare.perAdultPaise && offer.fare.perAdultPaise !== offer.fare.totalPaise ? <> · {fmt(offer.fare.perAdultPaise)} per adult</> : null}
-        </div>
-        <SelectFlightButton offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} sample={sample} />
+        <div className="label"><SearchPriceLabel product="FLIGHT" net="Net fare" /> · {travellers} traveller{travellers !== 1 ? 's' : ''}</div>
+        <div className="money text-[24px] text-ink leading-none"><SearchPrice paise={offer.fare.totalPaise} product="FLIGHT" /></div>
+        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">taxes included{travellers > 1 && offer.fare.perAdultPaise ? <> · <SearchPrice paise={offer.fare.perAdultPaise} product="FLIGHT" /> per adult</> : ''}</div>
+        {sample
+          ? <p className="mt-1 text-[12px] font-semibold text-amber-700">Sample fare: can&apos;t be added to a trip</p>
+          : (returnTo || planTrip) && <SelectFlightButton offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} />}
       </PassStub>
     </Pass>
   );
@@ -85,6 +108,12 @@ function Endpoint({ label, when, airport, city, terminal, align }: { label: stri
       <p className="text-[12px] text-[rgb(var(--text-secondary))] tnum">{d}{terminal && ` · T${terminal}`}</p>
     </div>
   );
+}
+
+/** "SPECIAL_RETURN" -> "Special return": the supplier's fare family, in words. */
+function fareFamily(t: string) {
+  const w = t.replace(/_/g, ' ').toLowerCase();
+  return w.charAt(0).toUpperCase() + w.slice(1);
 }
 
 function minutesToHM(m: number) {

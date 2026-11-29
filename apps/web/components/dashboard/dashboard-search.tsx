@@ -8,14 +8,14 @@ import { RoomsGuestsPicker } from '@/components/common/rooms-guests-picker';
 import { encodeRooms } from '@/lib/hotels/occupancy';
 import type { Room } from '@/lib/itinerary/types';
 import { HeroCell, HeroSubmit, HeroDate, heroControl } from '@/components/ui/hero-search';
-import { findCity } from '@/lib/cities';
-import { cn } from '@/lib/utils';
+import { findCity, CITIES } from '@/lib/cities';
+import { cn, addDaysIso } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
 
 type Tab = 'flights' | 'hotels' | 'activities' | 'ai';
 
-function iso(daysFromNow: number) {
-  const d = new Date(); d.setDate(d.getDate() + daysFromNow); return d.toISOString().slice(0, 10);
-}
+// India calendar date, so 'today' is not yesterday between midnight and 5:30 am.
+const iso = (daysFromNow: number) => addDaysIso(todayIST(), daysFromNow);
 
 const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'flights', label: 'Flights', icon: Plane },
@@ -24,8 +24,10 @@ const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ classNam
   { id: 'ai', label: 'Plan with AI', icon: Sparkles },
 ];
 
-/** The pass-shaped unified search on the agent home page. Flights shows only when the flag is on. */
-export function DashboardSearch({ flightsOn = false }: { flightsOn?: boolean }) {
+const CITY_LIST = CITIES.map((c) => ({ code: c.code, name: c.name, country: c.country }));
+
+/** The pass-shaped unified search on the agent home page. `flightsOn` comes from flightsEnabled() on the server. */
+export function DashboardSearch({ flightsOn = process.env.NEXT_PUBLIC_FLIGHTS_ENABLED === '1' }: { flightsOn?: boolean } = {}) {
   const router = useRouter();
   const tabs = flightsOn ? TABS : TABS.filter((t) => t.id !== 'flights');
   const [tab, setTab] = useState<Tab>(flightsOn ? 'flights' : 'hotels');
@@ -98,11 +100,11 @@ export function DashboardSearch({ flightsOn = false }: { flightsOn?: boolean }) 
         )}
         {tab === 'hotels' && (
           <>
-            <HeroCell eyebrow="Destination" grow><CitySearchCombobox bare label="Destination" value={city} onChange={setCity} placeholder="Search destination" /></HeroCell>
+            <HeroCell eyebrow="Destination" grow><CitySearchCombobox bare label="Destination" value={city} onChange={setCity} placeholder="Search destination" cities={CITY_LIST} /></HeroCell>
             <HeroCell eyebrow="Check-in"><HeroDate value={checkin} min={iso(0)} onChange={setCheckin} label="Check-in" sub="Arrive" /></HeroCell>
             <HeroCell eyebrow="Check-out"><HeroDate value={checkout} min={checkin} onChange={setCheckout} label="Check-out" sub="Depart" /></HeroCell>
             <HeroCell eyebrow="Rooms & guests"><RoomsGuestsPicker value={rooms} onChange={setRooms} /></HeroCell>
-            <HeroSubmit caption="Wholesale rates">Search hotels</HeroSubmit>
+            <HeroSubmit>Search hotels</HeroSubmit>
           </>
         )}
         {tab === 'activities' && (

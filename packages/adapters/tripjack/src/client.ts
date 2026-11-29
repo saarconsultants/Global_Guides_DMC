@@ -16,10 +16,11 @@ export class TripjackHttpError extends Error {
   constructor(public status: number, public body: string) {
     const upstream = status >= 500 || status === 429 || looksLikeHtml(body);
     const userMessage =
-      status === 429 ? 'Tripjack rate-limited the request. Wait ~60–120s and try again.'
-      : status === 504 ? 'Tripjack took too long to respond. Please try again in a moment.'
-      : upstream ? `Tripjack is temporarily unavailable (gateway error ${status}). This is a supplier-side outage — please retry shortly.`
-      : `Tripjack rejected the request (HTTP ${status}).`;
+      // Shown to agents, so no supplier name (the status stays in .status and the logs).
+      status === 429 ? 'Too many flight searches just now. Wait a minute or two and try again.'
+      : status === 504 ? 'The airline system took too long to respond. Please try again in a moment.'
+      : upstream ? 'Flight fares are temporarily unavailable. Please try again shortly.'
+      : 'This flight search could not be completed. Check the route and dates and try again.';
     // Keep .message clean so it is safe to surface to users. Raw body stays on .body for server logs.
     super(userMessage);
     this.name = 'TripjackHttpError';

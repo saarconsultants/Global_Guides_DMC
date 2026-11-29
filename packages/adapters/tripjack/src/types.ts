@@ -47,12 +47,15 @@ export interface Segment {
 
 /** Whole-party amounts: every traveller searched (adults, children, infants) is included. */
 export interface FareBreakup {
+  /** Whole party (all adults, children and infants searched), like the two below. */
   baseFarePaise: number;
   taxesPaise: number;
   totalPaise: number;
   /** One adult's fare, for display beside the party total. */
   perAdultPaise?: number;
   currency: 'INR';
+  /** Passengers the totals cover. */
+  travellers?: number;
 }
 
 export interface FlightOffer {

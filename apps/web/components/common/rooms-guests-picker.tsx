@@ -66,7 +66,8 @@ export function RoomsGuestsPicker({ value, onChange }: { value: Room[]; onChange
   }
 
   return (
-    <div ref={wrap} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(true); } }}>
+    <div ref={wrap} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(true); } }}
+      onBlur={(e) => { if (open && e.relatedTarget && !wrap.current?.contains(e.relatedTarget as Node)) close(); }}>
       <button
         ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open}
         onClick={() => { if (!open) { setDraft(toDraft(value)); setShowErrors(false); } setOpen(!open); }}
@@ -91,7 +92,7 @@ export function RoomsGuestsPicker({ value, onChange }: { value: Room[]; onChange
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[14px] font-medium text-ink">Adults</span>
+                  <span className="text-[14px] font-medium text-ink">Adults<span className="block text-[12px] font-normal text-[rgb(var(--text-secondary))]">Up to {MAX_ADULTS} per room</span></span>
                   <Stepper label={`adults in room ${i + 1}`} value={r.adults} min={1} max={MAX_ADULTS} onChange={(v) => setRoom(i, { adults: v })} />
                 </div>
                 <div className="flex items-center justify-between gap-3">

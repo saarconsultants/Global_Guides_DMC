@@ -6,6 +6,7 @@ import { db } from '@/lib/db/client';
 import { checkPermission } from '@/lib/auth/permissions';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 import { MAX_SHARED_HOTELS, type SharedHotel } from '@/lib/hotels/share';
+import { sellMarkups, withMarkup } from '@/lib/search/price-math';
 import type { Hotel } from '@/lib/itinerary/types';
 import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
 import { searchCities } from '@/lib/cities';
@@ -27,10 +28,9 @@ export async function createHotelShareAction(args: {
   const nights = Math.round((Date.parse(args.checkOut) - Date.parse(args.checkIn)) / 86_400_000);
 
   // Same precedence as proposals: a destination/season rule, else the Hotels markup from Settings → Sales, else the default.
+  // The base is the search screens' "Customer price (est.)" rule, so a bad per-product override is ignored the same way.
   const agency = await db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupConfigJson: true, markupRulesJson: true } });
-  let overrides: Record<string, number> = {};
-  try { overrides = agency?.markupConfigJson ? JSON.parse(agency.markupConfigJson) : {}; } catch { /* unreadable config: use the default */ }
-  const base = Number.isFinite(overrides.HOTEL) ? overrides.HOTEL! : agency?.markupPct ?? 15;
+  const base = sellMarkups(agency?.markupPct, agency?.markupConfigJson).HOTEL;
   const cityCode = picked.find((h) => h.cityCode)?.cityCode || searchCities(String(args.cityName ?? ''), 1)[0]?.code;
   const markupPct = resolveTripMarkupPct(base, {
     rules: parseMarkupRules(agency?.markupRulesJson),
@@ -39,7 +39,7 @@ export async function createHotelShareAction(args: {
   }).pct;
 
   const hotels: SharedHotel[] = picked.map((h) => {
-    const perNight = Math.round(Math.max(0, Number(h.pricePerNightPaise) || 0) * (1 + markupPct / 100));
+    const perNight = withMarkup(Math.max(0, Number(h.pricePerNightPaise) || 0), markupPct);
     return {
       name: String(h.name).slice(0, 160), stars: Math.min(5, Math.max(0, Number(h.stars) || 0)), address: String(h.address ?? '').slice(0, 240),
       thumb: typeof h.thumb === 'string' && /^https:\/\//.test(h.thumb) ? h.thumb : undefined,

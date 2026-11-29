@@ -8,9 +8,13 @@ import { loadItineraryByIdAction } from '@/app/actions/load-itinerary';
 import { useItineraryStore } from '@/lib/itinerary/store';
 import { toast } from '@/components/ui/toast';
 import { formatTripDate, todayIST } from '@/lib/format';
-import { findCity, findCityCodeByName } from '@/lib/cities';
+import { findCity, findCityCodeByName, CITIES } from '@/lib/cities';
 import { itineraryNetPaise } from '@/lib/itinerary/price';
-import type { IntakeForm, Itinerary, StarRating, Room } from '@/lib/itinerary/types';
+import { cityInfo } from '@/lib/itinerary/mock-inventory';
+import { decodeRooms } from '@/lib/hotels/occupancy';
+import { HOTEL_HANDOFF_KEY } from '@/components/hotels/select-hotel-button';
+import { FLIGHT_HANDOFF_KEY } from '@/components/flights/select-flight-button';
+import type { IntakeForm, Itinerary, StarRating, Room, Hotel } from '@/lib/itinerary/types';
 import { SortableDestinationRow } from '@/components/itinerary/sortable-destination-row';
 import { AirportCombobox } from '@/components/flights/airport-combobox';
 import { airportByIata } from '@/lib/airports';
@@ -35,6 +39,10 @@ function NewItineraryForm() {
   const router = useRouter();
   const params = useSearchParams();
   const upsert = useItineraryStore((s) => s.upsert);
+  const changeHotel = useItineraryStore((s) => s.changeHotel);
+  // A hotel picked on /hotels, read once on arrival; it becomes the stay in its city once the trip is built.
+  const [pendingHotel, setPendingHotel] = useState<{ cityCode: string; hotel: Hotel } | null>(null);
+  const [pendingFlight, setPendingFlight] = useState<{ itineraryId: string; leg: string; selection: { segments: Array<{ fromIATA: string }> } } | null>(null);
 
   // Fixed ids for the first render — a module counter differs between the
   // server and the browser, which broke hydration of the drag-and-drop rows.
@@ -95,7 +103,23 @@ function NewItineraryForm() {
     if (paramDefaults.stars === '3' || paramDefaults.stars === '4' || paramDefaults.stars === '5') setStarRating(Number(paramDefaults.stars) as StarRating);
     if (paramDefaults.departureDate) setDepartureDate(paramDefaults.departureDate);
     if (paramDefaults.originIATA) setLeavingFromCode(paramDefaults.originIATA);
-    if (paramDefaults.adults) setRooms([{ adults: paramDefaults.adults, children: 0 }]);
+    const occ = decodeRooms(params.get('occ'));
+    if (occ) setRooms(occ);
+    else if (paramDefaults.adults) setRooms([{ adults: paramDefaults.adults, children: 0 }]);
+    try {
+      const raw = sessionStorage.getItem(HOTEL_HANDOFF_KEY);
+      sessionStorage.removeItem(HOTEL_HANDOFF_KEY);
+      const p = raw ? JSON.parse(raw) : null;
+      if (p?.hotel?.id && p.cityCode && p.cityCode === params.get('dest')) setPendingHotel(p);
+      // A fare picked on /flights: kept only when this page was opened from it (same departure
+      // airport), so an abandoned pick never lands in a later, unrelated trip.
+      const rawF = sessionStorage.getItem(FLIGHT_HANDOFF_KEY);
+      const f = rawF ? JSON.parse(rawF) : null;
+      if (f?.itineraryId === 'new') {
+        sessionStorage.removeItem(FLIGHT_HANDOFF_KEY);
+        if (f.selection?.segments?.[0]?.fromIATA && f.selection.segments[0].fromIATA === params.get('from')) setPendingFlight(f);
+      }
+    } catch { /* unreadable: the builder picks a hotel; the flight is added from the trip */ }
     // Old links (?ai=1) go to the full-page AI planner.
     if (params.get('ai') === '1') { const q = new URLSearchParams(params); q.delete('ai'); router.replace(`/itinerary/ai?${q}`); return; }
     if (paramDefaults.destinationsText) {
@@ -104,7 +128,10 @@ function NewItineraryForm() {
       const ns = paramDefaults.nightsList;
       const picked: Array<{ code: string; n?: number }> = [];
       paramDefaults.destinationsText.split(',').forEach((t, k) => {
-        const c = findCity(t.trim())?.code ?? findCityCodeByName(t.trim());
+        const q = t.trim();
+        if (!q) return;
+        // City code, city name, or the airport a flight lands at (CDG → PAR, MLE → Maldives).
+        const c = findCity(q)?.code ?? findCityCodeByName(q) ?? CITIES.find((x) => cityInfo(x.code).airportCode === q.toUpperCase())?.code;
         if (!c || picked.at(-1)?.code === c) return;   // the same city twice in a row is one stay
         picked.push({ code: c, n: ns.length > 1 ? ns[k] : undefined });
       });
@@ -115,6 +142,7 @@ function NewItineraryForm() {
         return { id: newId(), cityCode: p.code, nights: n && n > 0 ? Math.min(n, 30) : i === 0 ? 3 : 2 };
       });
       if (rows.length) setDestinations(rows);
+      else setError(`We could not match "${paramDefaults.destinationsText}" to a destination. Pick it below.`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -190,6 +218,13 @@ function NewItineraryForm() {
       }
       upsert(itin);
       if (itin.warnings?.length) toast.info('Live prices were slow', itin.warnings[0]);
+      // Stops are by position (a city can appear twice): the hotel goes into the first stay in its city.
+      const hotelStop = pendingHotel ? itin.destinations.findIndex((d) => d.cityCode === pendingHotel.cityCode) : -1;
+      if (pendingHotel && hotelStop >= 0) changeHotel(itin.id, hotelStop, pendingHotel.hotel);
+      try {
+        // The fare picked on /flights now gets the new trip's id; the builder then attaches it.
+        if (pendingFlight) sessionStorage.setItem(FLIGHT_HANDOFF_KEY, JSON.stringify({ ...pendingFlight, itineraryId: itin.id }));
+      } catch { /* storage blocked: add the flight from the trip's Flights section */ }
       router.push(`/itinerary/${itin.id}/customize`);
     } catch (err: any) {
       console.error('[itinerary-new] compose failed', err);

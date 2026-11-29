@@ -45,7 +45,7 @@ export function cityInfo(code: string): CityInfo {
 // ─────────────────────────────────────────── Hotels ───────────────────────────────────────────
 // Three options per city (3★ / 4★ / 5★) so star-rating filter has something to pick from.
 
-// Sample hotels carry no guest rating: a made-up score next to a real hotel name would mislead.
+// No guest rating on sample hotels: an invented score or review count must never reach a quote.
 const H = (id: string, name: string, stars: StarRating, addr: string, cityCode: string, ppn: number, _score: number, refundable = true, mealPlan = 'Room Only'): Hotel => ({
   id, name, stars, address: addr, cityCode, pricePerNightPaise: ppn * 100,
   refundable, mealPlan,

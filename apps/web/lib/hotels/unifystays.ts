@@ -26,6 +26,7 @@ function toHotel(h: UnifyHotel, cityCode: string, nights: number, needsPriceChec
     pricePerNightPaise: Math.round(h.totalPaise / nights),
     room: { name: BEST_ROOM, bedConfig: '' },
     latitude: h.latitude, longitude: h.longitude,
+    ...(h.facilities?.length ? { facilities: h.facilities.slice(0, 8) } : {}),
     ...(needsPriceCheck ? { needsPriceCheck } : {}),
   };
 }

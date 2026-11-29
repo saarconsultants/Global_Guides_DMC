@@ -71,3 +71,16 @@ export function formatTimeIST(d: string | Date): string {
 export function openDatePicker(e: { currentTarget: HTMLInputElement }) {
   try { e.currentTarget.showPicker?.(); } catch { /* unsupported or not a user gesture */ }
 }
+
+/** Calendar maths on "YYYY-MM-DD" with no timezone shift: addDaysIso('2026-12-30', 3) = '2027-01-02'. */
+export function addDaysIso(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (isNaN(d.getTime())) return iso;
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Whole days from one "YYYY-MM-DD" to another (negative when b is earlier). */
+export function daysBetweenIso(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}

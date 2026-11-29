@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   if (!hotelId.startsWith(UNIFY_PREFIX) || !ISO.test(b?.checkIn ?? '') || !ISO.test(b?.checkOut ?? '') || !rooms.length) {
     return NextResponse.json({ ok: false, error: 'Missing hotel, dates or rooms.' }, { status: 400 });
   }
-  if (!unifyIsLive()) return NextResponse.json({ ok: false, error: 'Unifystays is not connected.' }, { status: 503 });
+  if (!unifyIsLive()) return NextResponse.json({ ok: false, error: 'Live room prices aren\u2019t available right now.' }, { status: 503 });
   try {
     const res = await unifyRoomOptions(hotelId, { checkIn: b.checkIn, checkOut: b.checkOut, rooms, nationality: b.nationality });
     return NextResponse.json({ ok: true, ...res });
