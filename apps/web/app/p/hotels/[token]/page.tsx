@@ -73,6 +73,7 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
                   <div className="mt-auto pt-4">
                     <p className="money text-[22px] text-ink leading-none">{fmt(h.totalPaise)}</p>
                     <p className="text-[12px] text-[rgb(var(--text-secondary))] mt-1 tnum">for {nights} night{nights !== 1 ? 's' : ''} · {fmt(h.perNightPaise)} per night</p>
+                    {h.sample && <p className="mt-1 text-[12px] font-semibold text-amber-700">Indicative price</p>}
                     {href && (
                       <a href={href} target="_blank" rel="noreferrer" className="mt-3 inline-flex w-full items-center justify-center min-h-11 rounded-md px-4 text-sm font-bold text-white" style={{ background: primary }}>I prefer this one</a>
                     )}

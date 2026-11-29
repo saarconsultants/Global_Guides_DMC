@@ -5,7 +5,12 @@ import { Input, Label } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { composeItineraryAction } from '@/app/actions/compose-itinerary';
 import { useItineraryStore } from '@/lib/itinerary/store';
-import { findCity, findCityCodeByName } from '@/lib/cities';
+import { findCity, findCityCodeByName, CITIES } from '@/lib/cities';
+import { cityInfo } from '@/lib/itinerary/mock-inventory';
+import { decodeRooms } from '@/lib/hotels/occupancy';
+import { HOTEL_HANDOFF_KEY } from '@/components/hotels/select-hotel-button';
+import { FLIGHT_HANDOFF_KEY } from '@/components/flights/select-flight-button';
+import type { Hotel } from '@/lib/itinerary/types';
 import type { IntakeForm, StarRating, Room } from '@/lib/itinerary/types';
 import { SortableDestinationRow } from '@/components/itinerary/sortable-destination-row';
 import { AirportCombobox } from '@/components/flights/airport-combobox';
@@ -29,6 +34,9 @@ function NewItineraryForm() {
   const router = useRouter();
   const params = useSearchParams();
   const upsert = useItineraryStore((s) => s.upsert);
+  const changeHotel = useItineraryStore((s) => s.changeHotel);
+  // A hotel picked on /hotels, read once on arrival; it becomes the stay in its city once the trip is built.
+  const [pendingHotel, setPendingHotel] = useState<{ cityCode: string; hotel: Hotel } | null>(null);
 
   // Fixed ids for the first render — a module counter differs between the
   // server and the browser, which broke hydration of the drag-and-drop rows.
@@ -56,7 +64,15 @@ function NewItineraryForm() {
   useEffect(() => {
     if (paramDefaults.departureDate) setDepartureDate(paramDefaults.departureDate);
     if (paramDefaults.originIATA) setLeavingFromCode(paramDefaults.originIATA);
-    if (paramDefaults.adults) setRooms([{ adults: paramDefaults.adults, children: 0 }]);
+    const occ = decodeRooms(params.get('occ'));
+    if (occ) setRooms(occ);
+    else if (paramDefaults.adults) setRooms([{ adults: paramDefaults.adults, children: 0 }]);
+    try {
+      const raw = sessionStorage.getItem(HOTEL_HANDOFF_KEY);
+      sessionStorage.removeItem(HOTEL_HANDOFF_KEY);
+      const p = raw ? JSON.parse(raw) : null;
+      if (p?.hotel?.id && p.cityCode && p.cityCode === params.get('dest')) setPendingHotel(p);
+    } catch { /* unreadable: the builder picks a hotel */ }
     // Old links (?ai=1) go to the full-page AI planner.
     if (params.get('ai') === '1') { const q = new URLSearchParams(params); q.delete('ai'); router.replace(`/itinerary/ai?${q}`); return; }
     if (paramDefaults.destinationsText) {
@@ -64,12 +80,15 @@ function NewItineraryForm() {
       // start the trip with that city instead of the sample route.
       const codes = paramDefaults.destinationsText.split(',')
         .map((t) => t.trim()).filter(Boolean)
-        .map((t) => findCity(t)?.code ?? findCityCodeByName(t))
+        // City code, city name, or the airport a flight lands at (CDG → PAR, MLE → Maldives).
+        .map((t) => findCity(t)?.code ?? findCityCodeByName(t) ?? CITIES.find((c) => cityInfo(c.code).airportCode === t.toUpperCase())?.code)
         .filter((c): c is string => !!c);
       const unique = [...new Set(codes)];
       if (unique.length) {
         const n = paramDefaults.totalNights && paramDefaults.totalNights > 0 ? paramDefaults.totalNights : 3;
         setDestinations(unique.map((c, i) => ({ id: newId(), cityCode: c, nights: i === 0 ? n : 2 })));
+      } else {
+        setError(`We could not match "${paramDefaults.destinationsText}" to a destination. Pick it below.`);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,6 +147,13 @@ function NewItineraryForm() {
     try {
       const itin = await composeItineraryAction(intake);
       upsert(itin);
+      if (pendingHotel && itin.destinations.some((d) => d.cityCode === pendingHotel.cityCode)) changeHotel(itin.id, pendingHotel.cityCode, pendingHotel.hotel);
+      try {
+        // A fare picked on /flights waits for the new trip's id; the builder then attaches it.
+        const raw = sessionStorage.getItem(FLIGHT_HANDOFF_KEY);
+        const f = raw ? JSON.parse(raw) : null;
+        if (f?.itineraryId === 'new') sessionStorage.setItem(FLIGHT_HANDOFF_KEY, JSON.stringify({ ...f, itineraryId: itin.id }));
+      } catch { /* storage blocked: add the flight from the trip's Flights section */ }
       router.push(`/itinerary/${itin.id}/customize`);
     } catch (err: any) {
       console.error('[itinerary-new] compose failed', err);

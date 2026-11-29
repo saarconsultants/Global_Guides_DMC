@@ -27,7 +27,16 @@ interface Props {
   share?: { cityName: string; checkIn: string; checkOut: string; rooms: Array<{ adults: number; children?: number }> };
   /** The searched stay, for "Check price" on live hotels listed without a price. */
   stay?: PriceCheckStay;
+  /** Why the list may be empty, so the empty state tells the truth. */
+  empty?: 'none' | 'failed' | 'filtered' | 'sample';
 }
+
+const EMPTY_COPY: Record<NonNullable<Props['empty']>, { title: string; body: string }> = {
+  none: { title: 'No live availability for these dates', body: 'The hotels we search have no rooms for this stay. Try shifting the dates by a day or changing the guests.' },
+  failed: { title: 'Hotel prices couldn\u2019t load', body: 'Something went wrong while asking for live rates. Search again in a minute.' },
+  filtered: { title: 'No hotels match these filters', body: 'Widen the star, board or refundable filters and search again.' },
+  sample: { title: 'No hotels to show for this city', body: 'Live hotel rates aren\u2019t connected, and there are no sample hotels for this city.' },
+};
 
 /**
  * No supplier photo: an ink plate carrying the property's own facts (star band
@@ -53,7 +62,7 @@ function freeUntil(policies?: Array<{ from: string }>): string | null {
   return `${m[2]} ${mon}, ${m[3]}:${m[4]}`;
 }
 
-export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay }: Props) {
+export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none' }: Props) {
   const money = useMoney();
   const [checked, setChecked] = useState<Record<string, Hotel>>({});
   const hotels = searched.map((h) => checked[h.id] ?? h);
@@ -75,7 +84,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
   const shareUrl = shared ? `${typeof window !== 'undefined' ? window.location.origin : ''}/p/hotels/${shared.token}` : '';
 
   if (!hotels.length) {
-    return <EmptyState icon={<HotelIcon className="w-5 h-5" />} title="No rooms in this city for these dates" body="Try shifting the dates by a day, or widen the star and board filters." />;
+    return <EmptyState icon={<HotelIcon className="w-5 h-5" />} title={EMPTY_COPY[empty].title} body={EMPTY_COPY[empty].body} />;
   }
 
   const query = q.trim().toLowerCase();
@@ -110,12 +119,16 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
                   </label>
                 )}
                 <span className="inline-flex items-center gap-0.5 text-amber-500" role="img" aria-label={`${h.stars} star`}>{Array.from({ length: h.stars }).map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-amber-500" />)}</span>
-                {isLiveHotelId(h.id) && <Pill variant="live">Live</Pill>}
+                {isLiveHotelId(h.id) ? <Pill variant="live">Live</Pill> : <Pill variant="warning">Sample price</Pill>}
               </div>
               <h3 className="mt-1 text-[17px] font-bold text-ink tracking-[-0.01em] leading-tight">
                 {h.id.startsWith('HB-') ? <Link href={`/hotels/${h.id}` as any} className="hover:text-crimson-700">{h.name}</Link> : h.name}
               </h3>
-              <p className="mt-0.5 text-[12.5px] text-[rgb(var(--text-secondary))] truncate">{h.address}</p>
+              <p className="mt-0.5 text-[12.5px] text-[rgb(var(--text-secondary))] truncate">
+                {h.address}
+                {h.latitude != null && h.longitude != null && <> · <a href={`https://www.google.com/maps?q=${h.latitude},${h.longitude}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-crimson-700 hover:underline">Map<span className="sr-only"> of {h.name} (opens in a new tab)</span></a></>}
+              </p>
+              {h.facilities?.length ? <p className="mt-1 text-[12px] text-[rgb(var(--text-secondary))] line-clamp-1">{h.facilities.slice(0, 5).join(' · ')}</p> : null}
               {h.rating && (
                 <div className="mt-2 flex items-center gap-2 text-[13px]">
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded-[5px] bg-ink text-white font-bold text-[12px] tnum">{h.rating.score}</span>
@@ -152,7 +165,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
           </PassMain>
           <Perforation />
           <PassStub>
-            <div className="label">Per night</div>
+            <div className="label" title="Your cost before markup">Net per night</div>
             {h.needsPriceCheck ? (
               <>
                 <div className="text-[14px] font-bold text-ink leading-tight">Price not loaded</div>
@@ -162,9 +175,11 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
               <>
                 <div className="money text-[24px] text-ink leading-none">{money(h.pricePerNightPaise)}</div>
                 <div className="text-[12px] text-[rgb(var(--text-secondary))] tnum">{money(h.pricePerNightPaise * nights)} for {nights} night{nights !== 1 ? 's' : ''}</div>
+                {!isLiveHotelId(h.id) && <div className="text-[11.5px] font-semibold text-amber-700">Sample price, not bookable</div>}
+                {stay && h.id.startsWith('US-') && !h.roomOptions && <CheckPriceButton hotel={h} stay={stay} label="See rooms" className="mt-2 w-full" onPriced={(p) => setChecked((c) => ({ ...c, [h.id]: p }))} />}
               </>
             )}
-            <SelectHotelButton hotelName={h.name} cityCode={h.cityCode} checkin={checkin} nights={nights} adults={adults} />
+            <SelectHotelButton hotel={h} checkin={checkin} nights={nights} adults={adults} rooms={stay?.rooms} />
           </PassStub>
         </Pass>
       ))}
@@ -181,7 +196,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
         {shared && (
           <div className="space-y-4">
             <p className="text-sm text-[rgb(var(--text-secondary))]">Your customer sees these {chosen.length} hotels side by side, with your {shared.markupPct}% hotel markup included, and can tell you which one they prefer. They don&apos;t need to log in.</p>
-            {chosen.some((h) => !isLiveHotelId(h.id)) && <p role="status" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">Some of these are sample prices, not live supplier rates. Check the price before the customer commits.</p>}
+            {chosen.some((h) => !isLiveHotelId(h.id)) && <p role="status" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">Some of these are sample prices, not live rates. Your customer sees them marked &ldquo;Indicative price&rdquo;. Check the live price before they commit.</p>}
             <div className="flex items-center gap-2">
               <Input value={shareUrl} readOnly aria-label="Customer link" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
               <Button size="sm" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl); toast.success('Link copied'); }}>Copy</Button>

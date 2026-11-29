@@ -1,11 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Label } from '@/components/ui/input';
 import { SlidersHorizontal, Check } from 'lucide-react';
 import { CitySearchCombobox } from '@/components/common/city-search-combobox';
 import { RoomsGuestsPicker } from '@/components/common/rooms-guests-picker';
 import { COUNTRIES } from '@/lib/countries';
+import { CITIES } from '@/lib/cities';
 import { encodeRooms } from '@/lib/hotels/occupancy';
 import type { Room } from '@/lib/itinerary/types';
 import { HeroBand, HeroBar, HeroCell, HeroSubmit, HeroChip, HeroDate, heroControl } from '@/components/ui/hero-search';
@@ -20,8 +21,12 @@ interface Props {
   heroImg?: string | null;
 }
 
+// Every city the trip builder covers: the live supplier searches by city name, so it is not limited to one list.
+const CITY_LIST = CITIES.map((c) => ({ code: c.code, name: c.name, country: c.country }));
+
 export function HotelSearchForm({ defaults, heroImg }: Props) {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const [city, setCity] = useState(defaults.city);
   const [checkin, setCheckin] = useState(defaults.checkin);
   const [checkout, setCheckout] = useState(defaults.checkout);
@@ -46,7 +51,7 @@ export function HotelSearchForm({ defaults, heroImg }: Props) {
     if (board) params.set('board', board);
     if (refundable) params.set('refundable', '1');
     if (sort && sort !== 'price-asc') params.set('sort', sort);
-    router.push(`/hotels?${params}`);
+    startTransition(() => router.push(`/hotels?${params}`));
   }
 
   const optionCls = 'h-11 sm:h-9 rounded-md border border-border bg-surface pl-2 pr-1 text-[13px] font-semibold text-navy-700';
@@ -93,7 +98,6 @@ export function HotelSearchForm({ defaults, heroImg }: Props) {
           <option value="price-asc">Price: low → high</option>
           <option value="price-desc">Price: high → low</option>
           <option value="stars-desc">Stars: high → low</option>
-          <option value="rating-desc">Guest rating</option>
         </select>
       </div>
       <div className="flex items-end">
@@ -114,13 +118,13 @@ export function HotelSearchForm({ defaults, heroImg }: Props) {
           img={heroImg}
         >
           <p className="mt-3 text-[15px] font-medium text-white max-w-2xl">
-            Global wholesale rates · every board type · rooms &amp; occupancy per your booking
+            Live hotel rates where available · rooms and guests set per booking
           </p>
         </HeroBand>
 
         <HeroBar>
           <HeroCell eyebrow="Destination" grow>
-            <CitySearchCombobox bare label="Going to" value={city} onChange={setCity} placeholder="Search destination" />
+            <CitySearchCombobox bare label="Going to" value={city} onChange={setCity} placeholder="Search destination" cities={CITY_LIST} />
           </HeroCell>
           <HeroCell eyebrow="Check-in" className="lg:flex-[1.25]">
             <HeroDate value={checkin} onChange={(v) => { setCheckin(v); setDateError(null); }} label="Check-in" sub="Arrive" />
@@ -131,7 +135,7 @@ export function HotelSearchForm({ defaults, heroImg }: Props) {
           <HeroCell eyebrow="Rooms & guests" className="lg:flex-[1.1]">
             <RoomsGuestsPicker value={rooms} onChange={setRooms} />
           </HeroCell>
-          <HeroSubmit caption="Wholesale rates">Search hotels</HeroSubmit>
+          <HeroSubmit pending={pending}>Search hotels</HeroSubmit>
         </HeroBar>
 
         <div className="shell mt-3.5 space-y-3">

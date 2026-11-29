@@ -1,4 +1,5 @@
 import { cn, openDatePicker } from '@/lib/utils';
+import { Spinner } from '@/components/ui/spinner';
 
 // Search hero in the boarding-pass world: a photo band with a headline, then
 // the PASS — a white bar of label-grid cells with a perforation before the
@@ -76,17 +77,19 @@ export function HeroCell({ eyebrow, grow, children, className }: { eyebrow: stri
 }
 
 /** The crimson stub at the pass's end, behind a perforation. */
-export function HeroSubmit({ children = 'Search', caption }: { children?: React.ReactNode; caption?: string }) {
+export function HeroSubmit({ children = 'Search', caption, pending }: { children?: React.ReactNode; caption?: string; pending?: boolean }) {
   return (
     <>
       <div aria-hidden className="hidden lg:block w-0 border-l-2 border-dashed border-border self-stretch" />
       <button
         type="submit"
-        className="relative shrink-0 lg:w-[232px] rounded-b-lg lg:rounded-b-none lg:rounded-r-lg bg-crimson-700 text-white px-6 lg:pr-14 py-5 lg:py-0 hover:bg-crimson-900 active:bg-crimson-900 transition-colors flex flex-col items-start justify-center gap-1"
+        disabled={pending}
+        aria-busy={pending || undefined}
+        className="relative shrink-0 lg:w-[232px] disabled:cursor-wait disabled:opacity-90 rounded-b-lg lg:rounded-b-none lg:rounded-r-lg bg-crimson-700 text-white px-6 lg:pr-14 py-5 lg:py-0 hover:bg-crimson-900 active:bg-crimson-900 transition-colors flex flex-col items-start justify-center gap-1"
       >
         <span aria-hidden className="barcode absolute right-4 top-4 h-7 w-6 text-white/50 hidden lg:block" />
-        <span className="inline-flex items-center gap-2 text-[17px] font-extrabold tracking-[0.02em] uppercase">{children}</span>
-        {caption && <span className="font-mono text-[11px] tracking-[0.08em] text-white/80 uppercase">{caption}</span>}
+        <span className="inline-flex items-center gap-2 text-[17px] font-extrabold tracking-[0.02em] uppercase">{pending ? <><Spinner size="sm" className="text-white" />Searching…</> : children}</span>
+        {caption && !pending && <span className="font-mono text-[11px] tracking-[0.08em] text-white/80 uppercase">{caption}</span>}
       </button>
     </>
   );
