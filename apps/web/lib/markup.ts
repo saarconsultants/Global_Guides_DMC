@@ -107,3 +107,53 @@ export function resolveTripMarkupPct(defaultPct: number, input: MatchInput): Res
 
   return { pct: defaultPct, reason: 'agency default' };
 }
+
+// ── Per-product markup (Settings › Sales "Per-product overrides", Agency.markupConfigJson) ──
+//
+// Precedence (DECISIONS.md): a matching destination/season rule sets one % for the whole trip;
+// otherwise each product uses its own override, else the agency default. A % typed in the Save
+// dialog ("whole invoice") replaces both, and is handled by the caller.
+
+/** Product keys stored in markupConfigJson. Insurance is no longer sold; an old INSURANCE key is ignored. */
+export const PRODUCT_KEYS = ['FLIGHT', 'HOTEL', 'TRANSFER', 'ACTIVITY', 'VISA'] as const;
+export type ProductKey = (typeof PRODUCT_KEYS)[number];
+export type ProductOverrides = Partial<Record<ProductKey, number>>;
+
+export function parseProductOverrides(json: string | null | undefined): ProductOverrides {
+  if (!json) return {};
+  try {
+    const o = JSON.parse(json);
+    const out: ProductOverrides = {};
+    for (const k of PRODUCT_KEYS) if (typeof o?.[k] === 'number' && o[k] >= 0 && o[k] <= 100) out[k] = o[k];
+    return out;
+  } catch { return {}; }
+}
+
+/** Supplier-net paise by product (same buckets as lib/itinerary/price.ts itineraryPriceBreakdown). */
+export interface NetByProduct { stays: number; transfers: number; activities: number; flights: number; visa: number }
+
+const BUCKET: Record<ProductKey, keyof NetByProduct> = { HOTEL: 'stays', TRANSFER: 'transfers', ACTIVITY: 'activities', FLIGHT: 'flights', VISA: 'visa' };
+
+/** Basis points of a percentage (12.5% -> 1250): integer money maths, no float round-trip. */
+const bp = (pct: number) => BigInt(Math.round(pct * 100));
+
+/**
+ * The agency's markup on a trip in paise, from its settings:
+ * `tripPct` (a matching destination/season rule) applies to the whole net; with no rule, each product
+ * uses its override or `defaultPct`. Each product's share is floored, like the single-% formula.
+ */
+export function tripMarkupPaise(net: NetByProduct, opts: { defaultPct: number; overrides: ProductOverrides; tripPct?: number }): bigint {
+  const total = BigInt(net.stays + net.transfers + net.activities + net.flights + net.visa);
+  if (opts.tripPct !== undefined) return (total * bp(opts.tripPct)) / 10000n;
+  let markup = 0n;
+  for (const k of PRODUCT_KEYS) markup += (BigInt(net[BUCKET[k]]) * bp(opts.overrides[k] ?? opts.defaultPct)) / 10000n;
+  return markup;
+}
+
+/** The single % that gives the same markup as tripMarkupPaise (2 decimals), for the Save dialog's prefill. */
+export function effectiveMarkupPct(net: NetByProduct, opts: { defaultPct: number; overrides: ProductOverrides; tripPct?: number }): number {
+  if (opts.tripPct !== undefined) return opts.tripPct;
+  const total = net.stays + net.transfers + net.activities + net.flights + net.visa;
+  if (total <= 0) return opts.defaultPct;
+  return Math.round((Number(tripMarkupPaise(net, opts)) / total) * 10000) / 100;
+}

@@ -19,6 +19,7 @@ import { useMoney } from '@/components/providers/currency-provider';
 import { saveProposalAction } from '@/app/actions/save-proposal';
 import { loadItineraryByIdAction } from '@/app/actions/load-itinerary';
 import { getTripMarkupPctAction } from '@/app/actions/trip-markup';
+import { itineraryPriceBreakdown } from '@/lib/itinerary/price';
 import { toast } from '@/components/ui/toast';
 import { Plane, ShieldCheck, FileText, Check, Loader2, Plus } from 'lucide-react';
 import { formatDateShort, formatDayMonth } from '@/lib/utils';
@@ -73,11 +74,12 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   const [markupPct, setMarkupPct] = useState(15);
   const saved = itinerary?.proposal;
   const locked = saved?.status === 'BOOKED' || saved?.status === 'SUPERSEDED' || saved?.status === 'DECLINED';
-  const markupKey = itinerary ? `${itinerary.destinations.map((d) => d.cityCode).join(',')}|${itinerary.intake.departureDate}` : '';
+  const markupKey = itinerary ? `${itinerary.destinations.map((d) => d.cityCode).join(',')}|${itinerary.intake.departureDate}|${itinerary.pricePaise}` : '';
   useEffect(() => {
     if (!itinerary) return;
     let cancelled = false;
-    getTripMarkupPctAction({ destinationCodes: itinerary.destinations.map((d) => d.cityCode), travelDate: itinerary.intake.departureDate })
+    // Per-product markup (Settings → Sales) is blended over this trip's lines.
+    getTripMarkupPctAction({ destinationCodes: itinerary.destinations.map((d) => d.cityCode), travelDate: itinerary.intake.departureDate, net: itineraryPriceBreakdown(itinerary) })
       .then((pct) => { if (!cancelled && Number.isFinite(pct)) setMarkupPct(pct); })
       .catch((e) => console.error('[customize] markup lookup failed', e));
     return () => { cancelled = true; };

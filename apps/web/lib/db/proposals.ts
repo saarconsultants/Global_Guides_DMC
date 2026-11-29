@@ -4,10 +4,10 @@ import { randomBytes } from 'node:crypto';
 import { db } from './client';
 import { requireAgency } from '@/lib/auth/ctx';
 import { requirePermission } from '@/lib/auth/permissions';
-import { itineraryNetPaise, validateItineraryPrices } from '@/lib/itinerary/price';
+import { itineraryPriceBreakdown, validateItineraryPrices } from '@/lib/itinerary/price';
 import { computeAndRecordCommissions } from './commissions';
 import { emitNotification } from './notifications';
-import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
+import { parseMarkupRules, parseProductOverrides, resolveTripMarkupPct, tripMarkupPaise } from '@/lib/markup';
 import type { Itinerary } from '@/lib/itinerary/types';
 
 const PROPOSAL_PREFIX = 'GG';
@@ -36,22 +36,24 @@ export interface SaveProposalArgs {
  */
 async function priceProposal(agencyId: string, it: Itinerary, override?: number) {
   validateItineraryPrices(it);
-  const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupRulesJson: true, visaFeePaise: true } });
-  const net = BigInt(itineraryNetPaise(it, { visaFeePaise: agency?.visaFeePaise ?? 0n }));
+  const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupRulesJson: true, markupConfigJson: true, visaFeePaise: true } });
+  const parts = itineraryPriceBreakdown(it, { visaFeePaise: agency?.visaFeePaise ?? 0n });
+  const net = BigInt(parts.total);
   if (Number(net) !== it.pricePaise) console.warn('[priceProposal] browser total differs from the server total', it.id, it.pricePaise, String(net));
-  let markupPct: number;
+  let markup: bigint;
   if (typeof override === 'number' && override >= 0 && override <= 100) {
-    markupPct = override;
+    // A % from the Save dialog covers the whole trip. Integer basis points: exact, no float round-trip.
+    markup = (net * BigInt(Math.round(override * 100))) / 10000n;
   } else {
-    // No per-proposal override: the agency's destination/season rules, then its default.
-    markupPct = resolveTripMarkupPct(agency?.markupPct ?? 15, {
+    // No per-proposal override: a destination/season rule for the whole trip, else per-product % (lib/markup.ts).
+    const rule = resolveTripMarkupPct(agency?.markupPct ?? 15, {
       rules: parseMarkupRules(agency?.markupRulesJson),
       destinationCodes: it.destinations.map((d) => d.cityCode),
       travelDate: it.intake.departureDate,
-    }).pct;
+    });
+    markup = tripMarkupPaise(parts, { defaultPct: agency?.markupPct ?? 15, overrides: parseProductOverrides(agency?.markupConfigJson), tripPct: rule.rule ? rule.pct : undefined });
   }
-  // Integer basis-point math (handles fractional % like 12.5): exact, no float round-trip on money.
-  const total = net + (net * BigInt(Math.round(markupPct * 100))) / 10000n;
+  const total = net + markup;
   const adults = it.intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;
   return { net, markup: total - net, total, perAdult: BigInt(Math.round(Number(total) / adults)) };
 }
