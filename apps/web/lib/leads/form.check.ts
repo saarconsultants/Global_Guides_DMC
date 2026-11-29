@@ -22,6 +22,7 @@ assert.equal(destinationCodes(' , '), '');
 
 assert.equal(parseLeadFields(form({})).ok, false);
 assert.equal(parseLeadFields(form({ customerName: 'Asha' })).ok, false, 'needs phone or email');
+assert.equal(parseLeadFields(form({ customerName: 'Asha' }), { requireContact: false }).ok, true, 'editing an old lead without contact details');
 assert.equal(parseLeadFields(form({ customerName: 'Asha', customerEmail: 'nope' })).ok, false);
 assert.equal(parseLeadFields(form({ customerName: 'Asha', customerPhone: '98765 43210', nights: '0' })).ok, false);
 assert.equal(parseLeadFields(form({ customerName: 'Asha', customerPhone: '98765 43210', adults: '2.5' })).ok, false);

@@ -89,7 +89,7 @@ export async function updateLeadAction(leadId: string, formData: FormData): Prom
   if (!perm.ok) return perm;
   const lead = await findLead(perm.actor, leadId);
   if (!lead) return { ok: false, error: NOT_FOUND };
-  const parsed = parseLeadFields((k) => String(formData.get(k) ?? ''));
+  const parsed = parseLeadFields((k) => String(formData.get(k) ?? ''), { requireContact: false });
   if (!parsed.ok) return parsed;
   const status = String(formData.get('status') ?? '');
   await db.lead.update({ where: { id: lead.id }, data: { ...parsed.data, ...(isLeadStatus(status) ? { status } : {}) } });

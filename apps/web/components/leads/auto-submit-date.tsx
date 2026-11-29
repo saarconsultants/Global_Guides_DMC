@@ -9,7 +9,7 @@ export function AutoSubmitDate({ name, defaultValue, label }: { name: string; de
       aria-label={label}
       title={label}
       onChange={(e) => e.currentTarget.form?.requestSubmit()}
-      className="control h-11 sm:h-9 w-auto min-w-[150px] text-[13px]"
+      className="h-11 sm:h-9 w-[160px] rounded-md border border-border bg-surface px-3 text-[13px] font-medium text-ink hover:border-border-strong focus:border-crimson-700 focus:outline-none focus:ring-2 focus:ring-crimson-700/15"
     />
   );
 }

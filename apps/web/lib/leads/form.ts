@@ -58,14 +58,15 @@ export function destinationCodes(text: string): string {
   return [...new Set(out)].slice(0, 12).join(',');
 }
 
-export function parseLeadFields(get: Get): Parsed<LeadFields> {
+/** `requireContact`: a new lead needs a phone or an email; editing an old lead that has neither is still allowed. */
+export function parseLeadFields(get: Get, { requireContact = true } = {}): Parsed<LeadFields> {
   const customerName = clip(get('customerName'), 120);
   if (!customerName) return { ok: false, error: 'Enter the customer’s name.' };
   const customerEmail = clip(get('customerEmail'), 254) || null;
   if (customerEmail && !EMAIL.test(customerEmail)) return { ok: false, error: 'That email address doesn’t look right.' };
   const customerPhone = clip(get('customerPhone'), 32) || null;
   if (customerPhone && !/^\+?[\d\s()-]{6,}$/.test(customerPhone)) return { ok: false, error: 'Enter the phone number with digits only (a + and spaces are fine).' };
-  if (!customerEmail && !customerPhone) return { ok: false, error: 'Add a phone number or an email so you can reach the customer.' };
+  if (requireContact && !customerEmail && !customerPhone) return { ok: false, error: 'Add a phone number or an email so you can reach the customer.' };
 
   const travelDate = calendarDate(get('travelDate'));
   if (travelDate === undefined) return { ok: false, error: 'Pick a valid travel date.' };
