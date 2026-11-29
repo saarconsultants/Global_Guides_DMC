@@ -7,7 +7,7 @@ import { customerMeta } from '@/lib/customer-meta';
 import { Star, Check } from 'lucide-react';
 import { db } from '@/lib/db/client';
 import { displayMoneyFor } from '@/lib/money-server';
-import { formatDateRange } from '@/lib/utils';
+import { formatDateRange, waNumber } from '@/lib/utils';
 import { formatDateIST, todayIST } from '@/lib/format';
 import { DEFAULT_TAX_NOTE } from '@/lib/tax';
 import { agencyTaxSettings, quoteValidUntil } from '@/lib/db/proposals';
@@ -65,7 +65,7 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
   // Opens WhatsApp (or email) to the agency with the message filled in.
   const contact = (text: string, subject: string) => {
     // An Indian number saved without its country code still has to open the right chat.
-    if (phone) return `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(text)}`;
+    if (phone) return `https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`;
     return mail ? `mailto:${mail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}` : null;
   };
   const prefer = (h: SharedHotel, i: number) => contact(`Hi, for ${share.cityName} (${formatDateRange(share.checkIn, share.checkOut)}) I prefer option ${i + 1}: ${h.name}.`, `Hotel choice for ${share.cityName}`);

@@ -15,3 +15,8 @@ export const TEMPLATE_CARD_SELECT = {
   published: true,
   createdAt: true,
 } as const;
+
+/** ItineraryTemplate.destinations (stored JSON) as an array; a malformed row gives [] instead of an error page. */
+export function parseTemplateDestinations(json: string | null | undefined): any[] {
+  try { const v = JSON.parse(json ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}

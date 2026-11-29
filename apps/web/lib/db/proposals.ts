@@ -421,7 +421,17 @@ export async function markProposalSent(proposalId: string): Promise<boolean> {
   return true;
 }
 
-export interface LeadListFilter { q?: string; status?: string; page?: number }
+export interface LeadListFilter {
+  q?: string; status?: string;
+  page?: number;
+  /** Only leads whose follow-up is due on or before this cutoff (see lib/leads/form followUpDueCutoff). */
+  dueBy?: Date;
+  /** Only leads assigned to this user. */
+  assigneeId?: string;
+  from?: Date; to?: Date;       // created between (inclusive)
+  /** Page size; the CSV export asks for one big page. */
+  take?: number;
+}
 
 export const LEADS_PAGE_SIZE = 50;
 
@@ -441,6 +451,12 @@ export async function listLeads(filter: LeadListFilter = {}) {
   const actor = await requireAgency();
   const and: Prisma.LeadWhereInput[] = [{ agencyId: actor.agencyId }, leadScope(actor)];
   if (filter.status) and.push({ status: filter.status });
+  if (filter.assigneeId) and.push({ assigneeId: filter.assigneeId });
+  if (filter.dueBy) {
+    and.push({ followUpAt: { lte: filter.dueBy } });
+    if (!filter.status) and.push({ status: { notIn: ['BOOKED', 'LOST'] } });
+  }
+  if (filter.from || filter.to) and.push({ createdAt: { ...(filter.from && { gte: filter.from }), ...(filter.to && { lte: filter.to }) } });
   const q = filter.q?.trim();
   if (q) {
     const ci = { contains: q, mode: 'insensitive' as const };
@@ -450,17 +466,21 @@ export async function listLeads(filter: LeadListFilter = {}) {
     ] });
   }
   const where: Prisma.LeadWhereInput = { AND: and };
+  const pageSize = filter.take ?? LEADS_PAGE_SIZE;
   const page = Math.max(1, Math.floor(filter.page ?? 1) || 1);
   const [rows, total] = await Promise.all([
     db.lead.findMany({
-      where, orderBy: { createdAt: 'desc' },
-      // Newest first, so proposals[0] is the latest quote; all of them, for the quote count and delete lock.
-      include: { proposals: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, pricePaise: true, status: true } } },
-      take: LEADS_PAGE_SIZE, skip: (page - 1) * LEADS_PAGE_SIZE,
+      where, orderBy: filter.dueBy ? { followUpAt: 'asc' } : { createdAt: 'desc' },
+      include: {
+        // Newest first, so proposals[0] is the latest quote; all of them, for the quote count and delete lock.
+        proposals: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, pricePaise: true, status: true } },
+        assignee: { select: { id: true, name: true, email: true } },
+      },
+      take: pageSize, skip: (page - 1) * pageSize,
     }),
     db.lead.count({ where }),
   ]);
-  return { rows, total, page, pageSize: LEADS_PAGE_SIZE };
+  return { rows, total, page, pageSize };
 }
 
 // Convert a DB Proposal row back into a runtime Itinerary (best-effort)

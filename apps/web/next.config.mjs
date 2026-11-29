@@ -39,9 +39,9 @@ const nextConfig = {
     return [
       { source: '/promos/:path*', headers: cache },
       { source: '/brand/:path*', headers: cache },
-      // Everything except /widget/*: agencies embed the widget on their own sites with an iframe.
-      { source: '/:path((?!widget/).*)', headers: SECURITY_HEADERS },
-      { source: '/widget/:path*', headers: SECURITY_HEADERS.filter((h) => h.key !== 'X-Frame-Options' && h.key !== 'Content-Security-Policy') },
+      // Everything except /widget/*: agencies embed the widget on their own sites with an iframe (Marketing page snippet).
+      { source: '/((?!widget/).*)', headers: SECURITY_HEADERS },
+      { source: '/widget/:path*', headers: [...SECURITY_HEADERS.filter((h) => h.key !== 'X-Frame-Options' && h.key !== 'Content-Security-Policy'), { key: 'Content-Security-Policy', value: 'frame-ancestors *' }] },
     ];
   },
   typedRoutes: true,

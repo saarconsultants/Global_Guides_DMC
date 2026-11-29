@@ -5,6 +5,7 @@ import { db } from '@/lib/db/client';
 import { checkPermission } from '@/lib/auth/permissions';
 import { revalidatePath } from 'next/cache';
 import { sendNotification } from '@/lib/email/notify';
+import { emitNotification } from '@/lib/db/notifications';
 import { roleLabel } from '@/lib/labels';
 import { EMAIL_RE, SUSPENDED, checkCode, inviteNeedsCode, issueCode, startSession } from '@/lib/auth/signin';
 
@@ -159,5 +160,6 @@ export async function acceptInviteAction(token: string, args: { name: string; pa
   } catch {
     return { ok: false, error: 'This invite has already been used. Sign in instead.' };
   }
+  if (user.agencyId) await emitNotification({ agencyId: user.agencyId, kind: 'TEAM_JOINED', title: `${user.name ?? user.email} joined the team`, href: '/settings/team' });
   return startSession(user);
 }

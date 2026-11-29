@@ -84,7 +84,7 @@ export function FilterBar({
               name={statusName}
               defaultValue={status.value ?? ''}
               aria-label={status.label ?? 'Filter by status'}
-              className="w-auto min-w-[160px] flex-1 md:flex-none"
+              className="w-auto min-w-[160px] flex-1 md:flex-none md:!w-auto"
             >
               {status.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </AutoSubmitSelect>

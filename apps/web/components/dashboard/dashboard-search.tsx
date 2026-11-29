@@ -12,10 +12,12 @@ import { findCity, CITIES } from '@/lib/cities';
 import { cn, addDaysIso } from '@/lib/utils';
 import { todayIST } from '@/lib/format';
 
-type Tab = 'flights' | 'hotels' | 'activities' | 'ai';
+export type Tab = 'flights' | 'hotels' | 'activities' | 'ai';
 
 // India calendar date, so 'today' is not yesterday between midnight and 5:30 am.
 const iso = (daysFromNow: number) => addDaysIso(todayIST(), daysFromNow);
+/** The calendar day after "YYYY-MM-DD". */
+const nextDay = (ymd: string) => addDaysIso(ymd, 1);
 
 const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'flights', label: 'Flights', icon: Plane },
@@ -27,10 +29,10 @@ const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ classNam
 const CITY_LIST = CITIES.map((c) => ({ code: c.code, name: c.name, country: c.country }));
 
 /** The pass-shaped unified search on the agent home page. `flightsOn` comes from flightsEnabled() on the server. */
-export function DashboardSearch({ flightsOn = process.env.NEXT_PUBLIC_FLIGHTS_ENABLED === '1' }: { flightsOn?: boolean } = {}) {
+export function DashboardSearch({ defaultTab, flightsOn = process.env.NEXT_PUBLIC_FLIGHTS_ENABLED === '1' }: { defaultTab?: Tab; flightsOn?: boolean } = {}) {
   const router = useRouter();
   const tabs = flightsOn ? TABS : TABS.filter((t) => t.id !== 'flights');
-  const [tab, setTab] = useState<Tab>(flightsOn ? 'flights' : 'hotels');
+  const [tab, setTab] = useState<Tab>(defaultTab && tabs.some((t) => t.id === defaultTab) ? defaultTab : tabs[0]!.id);
   // flights
   const [from, setFrom] = useState('DEL');
   const [to, setTo] = useState('CDG');
@@ -58,10 +60,13 @@ export function DashboardSearch({ flightsOn = process.env.NEXT_PUBLIC_FLIGHTS_EN
     }
   }
 
+  // Check-out always stays after check-in when check-in moves.
+  const pickCheckin = (v: string) => { setCheckin(v); if (checkout <= v) setCheckout(nextDay(v)); };
+
   const adultsCell = (
-    <div className="relative">
+    <div className="relative rounded-md -m-1 p-1 focus-within:ring-2 focus-within:ring-crimson-700/25 focus-within:bg-crimson-50/40 transition-colors">
       <div className="text-[19px] font-bold leading-none text-ink tnum">{adults} Adult{Number(adults) > 1 ? 's' : ''}</div>
-      <div className="mt-1 text-[12px] text-[rgb(var(--text-secondary))]">Economy · 1 room</div>
+      {tab === 'flights' && <div className="mt-1 text-[12px] text-[rgb(var(--text-secondary))]">Economy</div>}
       <select value={adults} onChange={(e) => setAdults(e.target.value)} aria-label="Adults" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
         {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} Adult{n > 1 ? 's' : ''}</option>)}
       </select>
@@ -77,7 +82,7 @@ export function DashboardSearch({ flightsOn = process.env.NEXT_PUBLIC_FLIGHTS_EN
             <button key={t.id} type="button" aria-pressed={on} onClick={() => setTab(t.id)}
               className={cn('inline-flex items-center gap-1.5 h-11 sm:h-9 px-4 rounded-full text-[13px] font-bold border transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97]',
                 on ? 'bg-amber-500 text-ink border-amber-500' : 'bg-white/12 text-white border-white/25 hover:bg-white/22 backdrop-blur-sm')}>
-              <Icon className="w-3.5 h-3.5" />{t.label}
+              <Icon className="w-3.5 h-3.5" aria-hidden />{t.label}
             </button>
           );
         })}
@@ -101,8 +106,8 @@ export function DashboardSearch({ flightsOn = process.env.NEXT_PUBLIC_FLIGHTS_EN
         {tab === 'hotels' && (
           <>
             <HeroCell eyebrow="Destination" grow><CitySearchCombobox bare label="Destination" value={city} onChange={setCity} placeholder="Search destination" cities={CITY_LIST} /></HeroCell>
-            <HeroCell eyebrow="Check-in"><HeroDate value={checkin} min={iso(0)} onChange={setCheckin} label="Check-in" sub="Arrive" /></HeroCell>
-            <HeroCell eyebrow="Check-out"><HeroDate value={checkout} min={checkin} onChange={setCheckout} label="Check-out" sub="Depart" /></HeroCell>
+            <HeroCell eyebrow="Check-in"><HeroDate value={checkin} min={iso(0)} onChange={pickCheckin} label="Check-in" sub="Arrive" /></HeroCell>
+            <HeroCell eyebrow="Check-out"><HeroDate value={checkout} min={nextDay(checkin)} onChange={setCheckout} label="Check-out" sub="Depart" /></HeroCell>
             <HeroCell eyebrow="Rooms & guests"><RoomsGuestsPicker value={rooms} onChange={setRooms} /></HeroCell>
             <HeroSubmit>Search hotels</HeroSubmit>
           </>
@@ -110,7 +115,7 @@ export function DashboardSearch({ flightsOn = process.env.NEXT_PUBLIC_FLIGHTS_EN
         {tab === 'activities' && (
           <>
             <HeroCell eyebrow="Destination" grow><CitySearchCombobox bare label="Destination" value={city} onChange={setCity} placeholder="Search destination" /></HeroCell>
-            <HeroCell eyebrow="From"><HeroDate value={checkin} min={iso(0)} onChange={setCheckin} label="From date" sub="First tour" /></HeroCell>
+            <HeroCell eyebrow="From"><HeroDate value={checkin} min={iso(0)} onChange={(v) => { setCheckin(v); if (checkout < v) setCheckout(v); }} label="From date" sub="First tour" /></HeroCell>
             <HeroCell eyebrow="To"><HeroDate value={checkout} min={checkin} onChange={setCheckout} label="To date" sub="Last tour" /></HeroCell>
             <HeroCell eyebrow="Travellers">{adultsCell}</HeroCell>
             <HeroSubmit caption="Tours & tickets">Search tours</HeroSubmit>

@@ -5,7 +5,7 @@
 import { cache } from 'react';
 import { db } from './client';
 import { proposalToItinerary, proposalValidUntil } from './proposals';
-import { emitNotification } from './notifications';
+import { emitNotification, later } from './notifications';
 import { notifyStaff } from '@/lib/email/notify';
 import { getDisplayRate } from '@/lib/fx-display';
 import { formatMoney } from '@/lib/money';
@@ -174,7 +174,7 @@ export async function recordProposalAcceptance(token: string): Promise<true | Re
     body: `${customerName} accepted the proposal. You can book it from the Proposals page.`,
     href: `/proposals?q=${encodeURIComponent(p.code)}`,
   });
-  await notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_accepted', data: { code: p.code, customerName, tripName: p.name, totalPaise: p.pricePaise, href: `/proposals?q=${encodeURIComponent(p.code)}` } });
+  later(() => notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_accepted', data: { code: p.code, customerName, tripName: p.name, totalPaise: p.pricePaise, href: `/proposals?q=${encodeURIComponent(p.code)}` } }));
   return true;
 }
 
@@ -197,7 +197,7 @@ export async function recordProposalChangeRequest(token: string, message: string
   const preview = message.length > 400 ? `${message.slice(0, 400)}…` : message;
   const href = `/leads/${leadId}`;
   await emitNotification({ agencyId: p.agencyId, userId: staffFor(p), kind: 'PROPOSAL_CHANGES_REQUESTED', title: `${p.code}: ${customerName} asked for changes`, body: `"${preview}"`, href });
-  await notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_changes_requested', data: { code: p.code, customerName, message, href } });
+  later(() => notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_changes_requested', data: { code: p.code, customerName, message, href } }));
   return true;
 }
 
@@ -217,7 +217,7 @@ export async function recordProposalDecline(token: string, reason?: string): Pro
   const customerName = p.lead?.customerName && p.lead.customerName !== 'Unknown customer' ? p.lead.customerName : 'The customer';
   const href = `/leads/${leadId}`;
   await emitNotification({ agencyId: p.agencyId, userId: staffFor(p), kind: 'PROPOSAL_DECLINED', title: `${p.code} declined`, body: why ? `${customerName}: "${why.slice(0, 300)}"` : `${customerName} declined the proposal.`, href });
-  await notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_declined', data: { code: p.code, customerName, reason: why ?? undefined, href } });
+  later(() => notifyStaff({ agencyId: p.agencyId, userId: staffFor(p), template: 'proposal_declined', data: { code: p.code, customerName, reason: why ?? undefined, href } }));
   return true;
 }
 

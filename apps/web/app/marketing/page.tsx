@@ -1,5 +1,6 @@
+import type { Metadata } from 'next';
 import { db } from '@/lib/db/client';
-import { TEMPLATE_CARD_SELECT } from '@/lib/db/templates';
+import { TEMPLATE_CARD_SELECT, parseTemplateDestinations } from '@/lib/db/templates';
 import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -15,13 +16,11 @@ import { regionLabel } from '@/lib/labels';
 import { flyerPricePaise } from '@/lib/pdf/common';
 
 export const dynamic = 'force-dynamic';
-
-export const metadata = { title: 'Marketing flyers' };
+export const metadata: Metadata = { title: 'Marketing' };
 
 export default async function MarketingPage() {
   const { fmt } = await getDisplayMoney();
   const actor = await requireAgency();
-  const agency = actor.agency ? { slug: actor.agency.slug } : null; // from the request-cached actor
   const h = await headers();
   const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000';
   const proto = h.get('x-forwarded-proto') ?? 'http';
@@ -39,7 +38,7 @@ export default async function MarketingPage() {
           title="Marketing flyers"
           description="Every Suggested itinerary is also a one-page PDF flyer in your brand colours, with your logo and your markup on the price. Download and share via WhatsApp, email, or print for shop windows."
           actions={
-            <ButtonLink href="/suggested" variant="ghost" className="gap-1.5 px-0 sm:px-4 hover:bg-transparent sm:hover:bg-navy-50"><Eye className="w-4 h-4" />Customer-facing templates</ButtonLink>
+            <ButtonLink href="/suggested" variant="ghost" className="gap-1.5 px-0 sm:px-4 hover:bg-transparent sm:hover:bg-navy-50"><Eye className="w-4 h-4" aria-hidden />Browse packages</ButtonLink>
           }
         />
 
@@ -54,7 +53,7 @@ export default async function MarketingPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {templates.map((t) => {
-              const dests = (() => { try { return JSON.parse(t.destinations) as Array<{ cityName: string; cityCode: string }>; } catch { return []; } })();
+              const dests = parseTemplateDestinations(t.destinations) as Array<{ cityName: string; cityCode: string }>;
               const cities = dests.map((d) => d.cityName);
               // Same "From" price as the flyer: starting price plus this agency's markup.
               const from = flyerPricePaise(t.startingPricePaise, markup ?? {}, dests.map((d) => d.cityCode));
@@ -102,15 +101,12 @@ export default async function MarketingPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-[18px] font-extrabold text-ink mb-1 tracking-[-0.01em]">Lead-capture widget</h2>
-                <p className="text-sm text-[rgb(var(--text-secondary))]">An embeddable form for your own website. Drops captured enquiries straight into your <Link href="/leads" className="text-crimson-700 hover:underline font-medium">My Leads</Link> and the bell shows them within a minute.</p>
+                <p className="text-sm text-[rgb(var(--text-secondary))]">An embeddable form for your own website. Drops captured enquiries straight into your <Link href="/leads" className="text-crimson-700 hover:underline font-medium">My Leads</Link> and shows them in your notification bell.</p>
               </div>
               <Pill variant="live">Live</Pill>
             </div>
-            {agency?.slug ? (
-              <WidgetSnippet slug={agency.slug} origin={origin} />
-            ) : (
-              <p className="text-xs text-danger-500">Agency slug missing — set it in Settings to enable the widget.</p>
-            )}
+            {/* slug is required and unique on every agency */}
+            <WidgetSnippet slug={actor.agency!.slug} origin={origin} />
           </CardContent>
         </Card>
       </div>

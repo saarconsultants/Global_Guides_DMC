@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { Copy, Check, ExternalLink } from 'lucide-react';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
 
 export function WidgetSnippet({ slug, origin }: { slug: string; origin: string }) {
   const [copied, setCopied] = useState<string | null>(null);
@@ -10,17 +11,19 @@ export function WidgetSnippet({ slug, origin }: { slug: string; origin: string }
   const link = url;
 
   function copy(label: string, value: string) {
-    navigator.clipboard.writeText(value);
-    setCopied(label);
-    setTimeout(() => setCopied(null), 1800);
+    // "Copied" only once the browser really copied it.
+    navigator.clipboard.writeText(value).then(
+      () => { setCopied(label); setTimeout(() => setCopied(null), 1800); },
+      () => toast.error('Could not copy', 'Select the text and copy it by hand.'),
+    );
   }
 
   return (
     <div className="space-y-4">
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label className="text-xs font-semibold uppercase tracking-wider text-[rgb(var(--text-secondary))]">Embed on your website (iframe)</label>
-          <button onClick={() => copy('iframe', iframe)} className="hit-area inline-flex items-center gap-1 text-xs text-crimson-700 hover:underline cursor-pointer">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[rgb(var(--text-secondary))]">Embed on your website (iframe)</p>
+          <button type="button" aria-label={copied === 'iframe' ? 'Embed code copied' : 'Copy embed code'} onClick={() => copy('iframe', iframe)} className="hit-area inline-flex items-center gap-1 text-xs text-crimson-700 hover:underline cursor-pointer">
             {copied === 'iframe' ? <><Check className="w-3 h-3" />Copied</> : <><Copy className="w-3 h-3" />Copy</>}
           </button>
         </div>
@@ -29,8 +32,8 @@ export function WidgetSnippet({ slug, origin }: { slug: string; origin: string }
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label className="text-xs font-semibold uppercase tracking-wider text-[rgb(var(--text-secondary))]">Direct link (share on WhatsApp, bio, etc.)</label>
-          <button onClick={() => copy('link', link)} className="hit-area inline-flex items-center gap-1 text-xs text-crimson-700 hover:underline cursor-pointer">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[rgb(var(--text-secondary))]">Direct link (share on WhatsApp, bio, etc.)</p>
+          <button type="button" aria-label={copied === 'link' ? 'Direct link copied' : 'Copy direct link'} onClick={() => copy('link', link)} className="hit-area inline-flex items-center gap-1 text-xs text-crimson-700 hover:underline cursor-pointer">
             {copied === 'link' ? <><Check className="w-3 h-3" />Copied</> : <><Copy className="w-3 h-3" />Copy</>}
           </button>
         </div>

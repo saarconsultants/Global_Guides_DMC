@@ -10,6 +10,12 @@ export function formatINR(paise: number | bigint): string {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(rupees);
 }
 
+/** A phone number as wa.me wants it: digits only, leading zeros dropped, 91 added to a 10-digit Indian mobile. */
+export function waNumber(phone: string): string {
+  const d = phone.replace(/\D/g, '').replace(/^0+/, '');
+  return d.length === 10 ? `91${d}` : d;
+}
+
 // ── Printed dates (DESIGN.md: dates are printed, uppercase, e.g. "05 SEP 2026") ──
 // Locale-independent so server and browser render identically (no "Sept").
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];

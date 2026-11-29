@@ -8,6 +8,7 @@ import { toast } from '@/components/ui/toast';
 import { useMoney } from '@/components/providers/currency-provider';
 import { sendProposalEmailAction } from '@/app/actions/send-proposal-email';
 import { Check, Copy, ExternalLink, MessageCircle, Mail, Percent } from 'lucide-react';
+import { waNumber } from '@/lib/utils';
 import { markProposalSentAction } from '@/app/actions/save-proposal';
 
 interface Props {
@@ -107,9 +108,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
   const emailBody    = result ? `Hi ${customerFirstName},\n\nHere is the trip proposal we just put together for you (${result.code}).\n\nView, accept, or request changes here:\n${shareUrl}\n\nLet me know if you'd like any tweaks.\n\nWarm regards,` : '';
 
   function waUrl() {
-    let phoneClean = phone.replace(/\D/g, '');
-    if (phoneClean.length === 10) phoneClean = `91${phoneClean}`;   // a 10-digit number is Indian: wa.me needs the country code
-    else if (phoneClean.length === 11 && phoneClean.startsWith('0')) phoneClean = `91${phoneClean.slice(1)}`;
+    const phoneClean = waNumber(phone);
     if (phoneClean) return `https://wa.me/${phoneClean}?text=${encodeURIComponent(whatsappText)}`;
     return `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
   }
@@ -176,7 +175,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, d
             <Label>Customer share link</Label>
             <div className="flex items-center gap-2">
               <Input value={shareUrl} readOnly className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-              <Button size="icon" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl); toast.success('Link copied'); markSent(); }} aria-label="Copy link" title="Copy link">
+              <Button size="icon" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl).then(() => { toast.success('Link copied'); markSent(); }, () => toast.error('Could not copy', 'Select the link and copy it by hand.')); }} aria-label="Copy link" title="Copy link">
                 <Copy className="w-4 h-4" />
               </Button>
             </div>

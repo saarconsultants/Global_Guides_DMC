@@ -19,7 +19,7 @@ const PUBLIC_PREFIXES = ['/api/health', '/api/cron/', '/login', '/signup', '/log
 // signed-out visitors instead of redirecting them to sign in.
 const APP_SECTIONS = new Set([
   'dashboard', 'activities', 'admin', 'api', 'bookings', 'flights', 'holidays', 'hotels',
-  'itinerary', 'leads', 'marketing', 'proposals', 'settings', 'statement', 'suggested', 'team', 'transfers',
+  'itinerary', 'leads', 'marketing', 'proposals', 'reports', 'settings', 'statement', 'suggested', 'team', 'transfers',
 ]);
 
 function isAppRoute(pathname: string): boolean {

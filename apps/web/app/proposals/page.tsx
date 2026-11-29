@@ -79,7 +79,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title={seesAll ? 'Proposals' : 'My proposals'}
         description={seesAll ? 'Every proposal your agency has prepared. Open one by its number. Status updates when the customer opens, accepts or declines.' : 'Proposals you prepared or that belong to your leads. Open one by its number. Status updates when the customer opens, accepts or declines.'}
-        actions={<ButtonLink href="/itinerary/new">New trip</ButtonLink>}
+        actions={<ButtonLink href="/itinerary/new" variant="secondary">New trip</ButtonLink>}
       />
 
       <Card>

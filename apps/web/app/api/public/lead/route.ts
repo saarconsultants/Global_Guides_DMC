@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db/client';
-import { emitNotification } from '@/lib/db/notifications';
+import { emitNotification, later } from '@/lib/db/notifications';
 import { notifyStaff } from '@/lib/email/notify';
 import { hit, clientIp } from '@/lib/rate-limit';
 import { todayIST } from '@/lib/format';
@@ -101,7 +101,8 @@ export async function POST(req: Request) {
     body: `${d.destinations}${nights ? ` · ${nights} nights` : ''} (website form)`,
     href: `/leads/${lead.id}`,
   });
-  await notifyStaff({
+  // Email the owners after the customer's form has its answer, so Resend never slows the widget.
+  later(() => notifyStaff({
     agencyId: agency.id,
     template: 'lead_new',
     data: {
@@ -109,7 +110,7 @@ export async function POST(req: Request) {
       phone: d.customerPhone || undefined, email: d.customerEmail || undefined, message: d.message || undefined,
       href: `/leads/${lead.id}`,
     },
-  });
+  }));
 
   return reply({ ok: true });
 }

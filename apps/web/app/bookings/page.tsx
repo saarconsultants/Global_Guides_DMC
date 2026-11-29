@@ -77,7 +77,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="My bookings"
         description="Confirmed, pending and cancelled bookings. Open a booking code for its travellers, items, cancellation terms and payments."
-        actions={<ButtonLink href="/itinerary/new">New trip</ButtonLink>}
+        actions={<ButtonLink href="/itinerary/new" variant="secondary">New trip</ButtonLink>}
       />
 
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">

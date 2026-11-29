@@ -3,8 +3,9 @@
 export function csvEscape(v: unknown): string {
   if (v === null || v === undefined) return '';
   let s = String(v);
-  // A text cell starting with = + - @ (or tab/CR) would run as a formula in Excel. Numbers stay numbers.
-  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  // Text starting with = + @ (or - not followed by a number) runs as a formula in Excel/Sheets; customer
+  // names arrive from the public widget, so neutralise it. Numbers and "-123.45" amounts stay as they are.
+  if (typeof v === 'string' && /^([=+@\t\r]|-(?![\d.]))/.test(s)) s = `'${s}`;
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
