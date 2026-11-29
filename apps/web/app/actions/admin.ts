@@ -7,7 +7,7 @@ import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { adminAudit } from '@/lib/db/audit';
 import { withAgencyCodeRetry } from '@/lib/db/agency-code';
 import { sendNotification, notifyStaff } from '@/lib/email/notify';
-import { checkWalletAdjust } from '@/lib/admin/wallet-adjust';
+import { checkWalletAdjust, formatRupeesExact } from '@/lib/admin/wallet-adjust';
 import { PRODUCT_TYPES, APPLIES_TO } from '@/components/admin/commission-labels';
 import { REGIONS, CATEGORIES, DEFAULT_PRICE_NOTE } from '@/components/admin/template-options';
 
@@ -134,7 +134,7 @@ export async function adjustAgencyWalletAction(agencyId: string, formData: FormD
   const balance = await db.$transaction(async (tx) => {
     await tx.walletTxn.create({ data: { agencyId, type: check.type, amountPaise: check.paise, note: check.note, ref: 'admin-manual', createdById: admin.userId } });
     const a = await tx.agency.update({ where: { id: agencyId }, data: { walletPaise: { increment: check.delta } }, select: { walletPaise: true } });
-    await adminAudit(admin, { action: `wallet.${check.type.toLowerCase()}`, agencyId, amountPaise: check.paise, reason: check.note, meta: { balanceAfterPaise: a.walletPaise.toString(), secondConfirmation: check.large } }, tx);
+    await adminAudit(admin, { action: `wallet.${check.type.toLowerCase()}`, agencyId, amountPaise: check.paise, reason: check.note, meta: { balanceAfter: formatRupeesExact(a.walletPaise), secondConfirmation: check.large ? 'yes' : 'no' } }, tx);
     return a.walletPaise;
   });
   if (check.type !== 'DEBIT') {

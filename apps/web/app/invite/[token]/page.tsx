@@ -22,7 +22,7 @@ export default async function InviteAcceptPage({ params }: { params: Promise<{ t
           <img src="/brand/ggdmc-logo-white.svg" alt="Global Guides DMC" className="h-12 w-auto mb-6" />
           <p className="text-xs uppercase tracking-widest text-amber-300 font-bold inline-flex items-center gap-1.5"><Sparkles className="w-3 h-3" /> You're invited</p>
           <p className="mt-3 text-4xl font-bold leading-tight">Join <span className="font-display italic text-amber-300">{invite.agency.name}</span></p>
-          <p className="mt-4 text-white/80 leading-relaxed">As a <strong className="text-white">{invite.role.toLowerCase()}</strong>, you'll help build and send trip proposals to customers.</p>
+          <p className="mt-4 text-white/80 leading-relaxed">{invite.role === 'AGENCY_OWNER' ? <>As the <strong className="text-white">owner</strong>, you'll set up your agency and its team, and build and send trip proposals to customers.</> : <>As <strong className="text-white">{invite.role === 'OPS' ? 'ops' : 'a counsellor'}</strong>, you'll help build and send trip proposals to customers.</>}</p>
         </div>
       </div>
 

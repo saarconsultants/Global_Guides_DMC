@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { AdminPage, FilterChip, FilterRow } from '@/components/admin/admin-ui';
 import { auditLabel, AUDIT_GROUPS } from '@/lib/admin/audit-labels';
 import { formatDateTimeIST } from '@/lib/format';
-import { formatINR } from '@/lib/utils';
+import { formatRupeesExact } from '@/lib/admin/wallet-adjust';
 import { ScrollText, X } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -102,7 +102,7 @@ export default async function AdminAuditPage({ searchParams }: Props) {
                       <td className="py-3 pr-4 whitespace-nowrap">
                         {r.agencyId ? <Link href={href({ agency: r.agencyId, page: 1 }) as any} className="text-crimson-700 hover:underline">{agencies.get(r.agencyId) ?? 'Deleted agency'}</Link> : '—'}
                       </td>
-                      <td className="py-3 pr-4 money text-right whitespace-nowrap">{r.amountPaise != null ? formatINR(r.amountPaise) : '—'}</td>
+                      <td className="py-3 pr-4 money text-right whitespace-nowrap">{r.amountPaise != null ? formatRupeesExact(r.amountPaise) : '—'}</td>
                       <td className="py-3 pr-4 text-[13px]">
                         {r.reason && <p className="text-ink">{r.reason}</p>}
                         {r.meta && <p className="text-[12px] text-[rgb(var(--text-secondary))] break-words">{metaSummary(r.meta)}</p>}

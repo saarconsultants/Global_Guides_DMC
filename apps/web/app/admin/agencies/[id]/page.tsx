@@ -19,6 +19,7 @@ import { statusLabel, roleLabel } from '@/lib/labels';
 import { AdminPage, PrintedDate } from '@/components/admin/admin-ui';
 import { PRODUCT_TYPES, APPLIES_TO, productLabel, appliesToLabel } from '@/components/admin/commission-labels';
 import { WalletAdjustForm } from '@/components/admin/wallet-adjust-form';
+import { formatRupeesExact } from '@/lib/admin/wallet-adjust';
 import { CopyLink } from '@/components/admin/copy-link';
 import { appUrl } from '@/lib/flags';
 import { formatDateTimeIST } from '@/lib/format';
@@ -175,7 +176,7 @@ export default async function AdminAgencyDetail({ params, searchParams }: { para
                       <td className="py-3 pr-4 font-mono text-[12px] whitespace-nowrap">{t.ref === 'admin-manual' ? 'Platform admin' : t.ref ?? '—'}</td>
                       <td className="py-3 pr-4 text-[rgb(var(--text-secondary))]">{t.note ?? '—'}</td>
                       <td className="py-3 pr-4 whitespace-nowrap text-[12.5px]">{t.createdById ? posters.get(t.createdById) ?? '—' : 'System'}</td>
-                      <td className={`py-3 pr-4 money text-right whitespace-nowrap ${t.type === 'DEBIT' ? 'text-danger-500' : 'text-success-500'}`}>{t.type === 'DEBIT' ? '−' : '+'}{formatINR(t.amountPaise)}</td>
+                      <td className={`py-3 pr-4 money text-right whitespace-nowrap ${t.type === 'DEBIT' ? 'text-danger-500' : 'text-success-500'}`}>{t.type === 'DEBIT' ? '−' : '+'}{formatRupeesExact(t.amountPaise)}</td>
                     </tr>
                   ))}
                 </tbody>
