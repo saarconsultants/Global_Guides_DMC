@@ -21,7 +21,7 @@ colors:
   border: "#D5DAE1"
   border-strong: "#98A2B3"
   success-500: "#15803D"
-  danger-500: "#DC2626"
+  danger-500: "#B91C1C"
 typography:
   display:
     fontFamily: "Archivo, ui-sans-serif, system-ui"
@@ -194,7 +194,7 @@ A near-monochrome desk — white stock on cool grey with ink-navy text — punct
 - **Headline** (800, 28px, 1.1, -0.02em): page titles via PageHeader. **Empty-state title** is 22px/800; **dialog title** 18px/800.
 - **Title** (700, 17px, -0.01em): card titles, section heads, hero submit label (uppercase, +0.02em).
 - **Body** (400–500, 14.5px, relaxed): descriptions and prose, capped at max-w-2xl. Secondary sub-lines run 12–13px in `{colors.navy-500}`.
-- **Label** (700, 10.5px, 0.14em, uppercase, `{colors.border-strong}` tone): the pass vocabulary — FROM / TO / DEPART / TRAVELLERS, stat labels, table headers. Never sentence case.
+- **Label** (700, 10.5px, 0.14em, uppercase, text-tertiary `#5E6678` tone): the pass vocabulary — FROM / TO / DEPART / TRAVELLERS, stat labels, table headers. Never sentence case.
 - **Code** (B612 Mono 700, tabular): 34px for the FROM/TO city code, 32px in the dashboard search cell, 19px for a hero date, 11.5px for a route chip, 11px for a stub caption.
 - **Money** (Archivo 700, tabular, -0.01em, 26–30px at the stub): the `.money` treatment.
 
@@ -207,7 +207,7 @@ A near-monochrome desk — white stock on cool grey with ink-navy text — punct
 
 ## Layout
 
-Content sits in a centred `max-w-7xl` column with a 24px gutter; the top nav uses a wider `max-w-[1400px]` at 16–24px. Vertical rhythm on a dashboard page is 40–48px of page padding with 48px between sections and 16–20px between siblings inside a section. Cards space at 20px; label-grid cells at 12px column gap and 10px row gap.
+Content and the top nav share the `.shell` column: centred `max-w-[1400px]` with a 16px gutter (24px from `lg`). Vertical rhythm on a dashboard page is 40–48px of page padding with 48px between sections and 16–20px between siblings inside a section. Cards space at 20px; label-grid cells at 12px column gap and 10px row gap.
 
 The signature composition is band-then-pass: a full-bleed ink or photo band with 48px top padding and 92px bottom padding, then the search pass pulled up 60px so it overlaps the band's lower edge. Below it, a package row and a desk list share a four-track grid (`1fr 1fr 1fr 320px`) that collapses to three columns, then one.
 
@@ -265,7 +265,7 @@ Decorative machine-printing appears as `.barcode`, a pure-CSS repeating gradient
 - **Constraint:** a component composing `.control` cannot override its padding (same `@layer`); a field that needs an icon inset writes its own utility string instead.
 
 ### Navigation
-- Sticky 64px white bar with a hairline bottom edge, logo left, 14px semibold links; active link is crimson with a 3px crimson underline pinned to the bar's bottom. Grouped items open a click-dismissed dropdown. Below `lg` the links collapse behind a menu button. The bar is suppressed entirely on `/p/`, `/login`, `/signup` and `/admin`.
+- Sticky 64px white bar with a hairline bottom edge, logo left, 14px semibold links; active link is crimson with a 3px crimson underline pinned to the bar's bottom. Grouped items open a click-dismissed dropdown. Below `xl` the links collapse behind a menu button. The bar is suppressed entirely on `/p/`, `/login`, `/signup` and `/admin`.
 
 ### Dialogs / Toasts / Skeletons
 - Dialog: navy-900/60 scrim with backdrop blur, 14px white sheet, sticky header with an 18px extrabold title and a 36px close button; 180ms entrance on the standard curve.
@@ -280,7 +280,7 @@ Decorative machine-printing appears as `.barcode`, a pure-CSS repeating gradient
 - **Ink plate:** a missing photo renders an ink-filled plate carrying the item's own facts (amber star band + mono city code for stays and hotels; amber ticket glyph + "Tour" for activities), never a grey rectangle.
 
 ### Data Table
-`.gg-table`: caps 10.5px/0.14em grey headers on zebra-grey with a rule beneath, 12px cells on hairline rows, zebra hover, tabular numerals throughout. Used for statements, bookings and any list dense enough that passes would waste the screen.
+`.gg-table`: caps 10.5px/0.14em grey headers on zebra-grey with a rule beneath, 12px cells on hairline rows, zebra hover, tabular numerals throughout. Currently used for hotel room options; use it for any list dense enough that passes would waste the screen.
 
 ## Do's and Don'ts
 

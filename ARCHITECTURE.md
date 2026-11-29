@@ -1,7 +1,40 @@
 # Global Guides DMC — Stack & Architecture
 
-**Status**: Draft v0.1
-**Source**: PRD.md (Phases 0–3) + discovery + design-system
+**Status**: original plan (Draft v0.1), **superseded**. The section below describes what is actually built;
+everything after it is the early plan, kept for history. Where the two disagree, the section below is right.
+
+## What is actually built (release, November 2026)
+
+- **One Next.js 16 app** (`apps/web`, App Router, React 19, TypeScript, Tailwind 3) serves the agent app,
+  the platform admin (`/admin`), customer pages (`/p/<token>`) and the agency website widget (`/widget/<slug>`).
+  Server actions and route handlers are the backend: there is no Fastify, tRPC, Redis, BullMQ, separate
+  worker or `apps/customer` app.
+- **Database:** Postgres (Neon) through Prisma 6. Schema changes reach live through the build's additive-only
+  `prisma db push` guard (`apps/web/prisma/safe-push.mjs`); there are no migration files.
+- **Sign-in:** iron-session cookie (14 days), password or 6-digit email code (Resend); not Auth.js. The
+  session is re-checked against the user row on every request (removed staff, suspended agencies and
+  "sign out other devices" take effect on the next click). Roles and their rights are in
+  `apps/web/lib/auth/permissions.ts` (owner, ops, counsellor; platform admin "View as agency" is look-only).
+- **Suppliers:** Unify Stays (hotels), Leamigo (transfers, car with driver, activities), Hotelbeds (off unless
+  enabled), Tripjack flights through a fixed-IP proxy (`services/tripjack-proxy`, hidden behind a flag).
+  Adapters live in `packages/adapters/*`.
+- **AI planner:** OpenRouter (Llama 3.3 70B by default), server-side only; not the Anthropic API.
+- **Money:** prepaid agency wallet with an optional credit limit; Razorpay for online top-up and customer
+  payment links (off until keys are set); booking debit and refunds in database transactions with
+  idempotency keys; every admin money change is written to `AdminAuditLog`.
+- **Documents:** proposals, vouchers, flyers and tax invoices as PDFs with `@react-pdf/renderer`, rendered
+  only in the three PDF routes.
+- **Email:** Resend, every send logged in `EmailLog`. Scheduled work is one daily Vercel Cron job
+  (`/api/cron/daily-digest`); there is no queue.
+- **Hosting:** Vercel, region sin1 (next to the Neon database in Singapore); see DEPLOY.md.
+
+**Security, as built (not as planned below):**
+- Every query is scoped by `agencyId` in code (no database row-level security).
+- Customer share links are long random tokens. They are **not signed** and the link itself does not expire;
+  the server enforces quote validity (accepting an expired quote is refused).
+- Customer names, emails and phones are **not encrypted at rest** beyond Neon's disk encryption.
+- Security headers (no framing except the widget, nosniff, referrer policy) are set in `next.config.mjs`;
+  sign-in and public forms are rate-limited with a database counter.
 
 ## TL;DR — Recommended stack
 

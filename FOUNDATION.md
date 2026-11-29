@@ -152,7 +152,7 @@ formatInr(paise): string        // "₹1,14,550" (same as utils formatINR)
   gstPaise, tcsPaise, totalPaise, snapshotJson), **RateLimit**, **EmailLog** (to, template, subject, status, error,
   agencyId), **AdminAuditLog** (actorId, actorEmail, agencyId, action, amountPaise, reason, meta), **IdempotencyKey**.
 
-## Env vars (in both `.env.example`)
+## Env vars (in the root `.env.example`; apps/web/.env.example was removed)
 PLATFORM_ALERT_EMAIL, FLIGHTS_ENABLED + NEXT_PUBLIC_FLIGHTS_ENABLED, BOOKINGS_ALLOW_TEST_SUPPLIERS, FX_BUFFER_PCT,
 WALLET_BANK_NAME, WALLET_ACCOUNT_NAME, WALLET_ACCOUNT_NUMBER, WALLET_IFSC, HEALTH_KEY, CRON_SECRET, NEXT_PUBLIC_APP_URL.
 

@@ -1,3 +1,5 @@
+> **Superseded.** This describes an early navy-and-gold design that was never shipped. The live design system is [`apps/web/DESIGN.md`](../apps/web/DESIGN.md) (crimson "Boarding Pass", Archivo, light only). Do not build from this file.
+
 # Global Guides DMC — Design Tokens
 
 **Aesthetic**: Modern minimalism + bento grid. Subtle glassmorphism on hero modules. Dashboard-density-aware (compact tables, KPI tiles) without sacrificing whitespace. Built around Global Guides DMC's actual brand: **deep crimson + vibrant amber + white**, with cool slate neutrals for body text + admin chrome.

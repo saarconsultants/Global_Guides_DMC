@@ -1,3 +1,5 @@
+> **Superseded.** This describes an early navy-and-gold design that was never shipped. The live design system is [`apps/web/DESIGN.md`](../apps/web/DESIGN.md) (crimson "Boarding Pass", Archivo, light only). Do not build from this file.
+
 # Global Guides DMC — Component Specs
 
 For each component: visual spec, states, sizes, props (Tailwind/shadcn-friendly), and acceptance notes. Built on shadcn/ui where a match exists; new compositions called out.

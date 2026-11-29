@@ -135,6 +135,12 @@ B2B travel agents who sell multi-city international holiday packages spend hours
 
 ### P1 — Nice-to-Have (Phase 2, post-MVP)
 
+> **Release status (November 2026):** built: AI planner (OpenRouter), lead widget, flyers, follow-up
+> reminders with a daily digest (per-lead follow-up dates rather than a stale-proposal queue), ad-hoc group
+> quote requests (saved and emailed to the platform inbox). Hidden until real data exists: Group Tours
+> catalogue. Not in this release: BOGO cards, Expert dashboard, PWA install and Web Push, Special Flights,
+> ICICI virtual account (bank transfer and Razorpay are used instead).
+
 - **AI Suggest Itinerary** prompt tuning, multi-shot examples, per-agency taste profile.
 - **Generate Leads embeddable widget** (iframe + JS snippet for partner sites).
 - **Download Flyers**: templated marketing PDF/PNG generator (destination, agency logo, agent contact, dates).
@@ -207,7 +213,7 @@ B2B travel agents who sell multi-city international holiday packages spend hours
 | Q6 | Do we need **GST invoice number** on every customer proposal at v1, or only at booking confirm? | Founder + Finance counsel | Non-blocking |
 | Q7 | **PII compliance** — DPDP Act (India) & GDPR if EU customers. What's the data residency/consent UX? | Legal | Blocking P0-6 customer page |
 | Q8 | Do we **cache hotel rates** (faster, risk stale price) or **always live** (slower, accurate)? Hybrid? | Eng | Blocking P0-1 perf |
-| Q9 | Does the **wallet** need a real-money-handling licence (PA/PG) or is it a pre-paid voucher? | Legal + Founder | Blocking P0-4 wallet |
+| Q9 | Does the **wallet** need a real-money-handling licence (PA/PG) or is it a pre-paid voucher? | Legal + Founder | **Still open at release.** The wallet runs as prepaid credit for bookings with no withdrawal path and no wallet terms shown; a lawyer or CA must confirm the structure and wording (see DEPLOY.md section 6). |
 | Q10 | **Customer "Accept"** on the shareable link — does it lock the price (we hold) or is it a soft accept that re-quotes at booking time? | Founder | Blocking P0-6 |
 
 ---
