@@ -10,6 +10,7 @@ import { useMoney } from '@/components/providers/currency-provider';
 import { Star, Hotel as HotelIcon, Bed } from 'lucide-react';
 import { HotelPhoto } from '@/components/hotels/hotel-photo';
 import { formatWeekdayDate } from '@/lib/utils';
+import { stayFreeUntil } from '@/lib/itinerary/display';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 
 interface Props {
@@ -55,7 +56,7 @@ export function StayCard({ cityCode, cityName, nights, stay, rooms, onChange, on
               <div className="min-w-0"><div className="label">Room</div><div className="mt-0.5 text-[13px] font-bold text-ink leading-snug line-clamp-2 break-words" title={h.room.name}>{h.room.name}</div></div>
               <div className="min-w-0"><div className="label">Board</div><div className="mt-0.5 text-[13px] font-bold text-ink leading-snug line-clamp-2 break-words" title={h.mealPlan}>{h.mealPlan}</div></div>
             </div>
-            <p className={`mt-2 text-[12px] font-semibold ${h.refundable ? 'text-success-600' : 'text-[rgb(var(--text-secondary))]'}`}>{h.refundable ? 'Fully refundable before check-in' : 'Non-refundable rate'}</p>
+            <p className={`mt-2 text-[12px] font-semibold ${h.refundable ? 'text-success-600' : 'text-[rgb(var(--text-secondary))]'}`}>{h.refundable ? (stayFreeUntil(h) ? `Free cancellation until ${stayFreeUntil(h)} (hotel time)` : 'Free cancellation available') : 'Non-refundable rate'}</p>
           </div>
         </PassMain>
         <Perforation />

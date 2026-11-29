@@ -10,7 +10,6 @@ import { computeTax, taxIsOn, type TaxSettings } from '@/lib/tax';
 import { getDisplayRate } from '@/lib/fx-display';
 import { findCity, searchCities } from '@/lib/cities';
 import { computeAndRecordCommissions } from './commissions';
-import { emitNotification } from './notifications';
 import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
 import type { Itinerary } from '@/lib/itinerary/types';
 

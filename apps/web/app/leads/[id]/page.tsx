@@ -1,4 +1,5 @@
 import { db } from '@/lib/db/client';
+import { SendProposalLink } from '@/components/proposals/share-actions';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
 import { statusLabel } from '@/lib/labels';
@@ -204,7 +205,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                       <MessageCircle className="w-4 h-4 text-[#25D366]" /><span className="flex-1">WhatsApp</span>
                     </a>
                     {latestProposal && (
-                      <a href={`https://wa.me/${lead.customerPhone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi ${lead.customerName.split(' ')[0]}, here's the proposal I prepared for you (${latestProposal.code}): ${origin}/p/${latestProposal.shareToken}`)}`} target="_blank" rel="noreferrer" className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} w-full gap-1.5 mt-1`}><MessageCircle className="w-4 h-4 text-[#107C41]" aria-hidden />Send latest proposal on WhatsApp</a>
+                      <SendProposalLink proposalId={latestProposal.id} href={`https://wa.me/${lead.customerPhone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi ${lead.customerName.split(' ')[0]}, here's the proposal I prepared for you (${latestProposal.code}): ${origin}/p/${latestProposal.shareToken}`)}`} className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} w-full gap-1.5 mt-1`}><MessageCircle className="w-4 h-4 text-[#107C41]" aria-hidden />Send latest proposal on WhatsApp</SendProposalLink>
                     )}
                   </>
                 )}

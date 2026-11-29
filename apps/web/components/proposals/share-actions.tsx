@@ -48,3 +48,12 @@ export function CopyWhatsAppButton({ proposalId, shareToken, code, customerName 
     </button>
   );
 }
+
+/** A link that sends the customer link elsewhere (WhatsApp, email app) and marks the proposal Sent on click. */
+export function SendProposalLink({ proposalId, href, className, children }: { proposalId: string; href: string; className?: string; children: React.ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className={className} onClick={() => { void markProposalSentAction(proposalId); }}>
+      {children}
+    </a>
+  );
+}

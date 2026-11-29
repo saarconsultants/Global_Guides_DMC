@@ -14,7 +14,7 @@
 import { Document, Page, View, Text, StyleSheet, Image, Font, Link } from '@react-pdf/renderer';
 import { formatMoneyCode } from '@/lib/money';
 import type { Itinerary, Day } from '@/lib/itinerary/types';
-import { vehicleLabel } from '@/lib/itinerary/display';
+import { vehicleLabel, customerDayText } from '@/lib/itinerary/display';
 
 Font.registerEmojiSource({ format: 'png', url: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/' });
 // Never hyphenate (the cover title was rendering 'AM-STERDAM').
@@ -77,7 +77,7 @@ interface DayBlock { date: string; lines: Array<{ when: string; text: string }> 
 interface CityGroup { city: string; blocks: DayBlock[]; bridge?: string }
 interface TransferItem { date: string; from: string; to: string; vehicle?: string; kind?: string }
 
-function groupByCity(days: Day[]): { groups: CityGroup[]; transfers: TransferItem[] } {
+function groupByCity(days: Day[], hotelFor: (cityCode: string) => { mealPlan?: string } | undefined = () => undefined): { groups: CityGroup[]; transfers: TransferItem[] } {
   const groups: CityGroup[] = [];
   const transfers: TransferItem[] = [];
   for (const day of days) {
@@ -101,7 +101,8 @@ function groupByCity(days: Day[]): { groups: CityGroup[]; transfers: TransferIte
       if (a) lines.push({ when: slot[0]!.toUpperCase() + slot.slice(1), text: a.leamigo?.startTime ? `${a.leamigo.startTime} · ${a.name}` : a.name });
     }
     if (lines.length === 0) {
-      const text = (day.type !== 'stay' && day.narrative) ? day.narrative : 'At Leisure';
+      // Corrected day text: no private-transfer or breakfast promise the trip no longer includes.
+      const text = (day.type !== 'stay' && day.narrative) ? customerDayText(day, hotelFor(day.cityCode)) : 'At Leisure';
       lines.push({ when: day.type === 'departure' ? 'Morning' : 'Full day', text });
     }
     g.blocks.push({ date: day.date, lines });
@@ -247,7 +248,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
   const visaIncluded = it.visa.some((v) => v.included);
   const hasDocs = it.visa.length > 0 || !!it.insurance;
 
-  const { groups, transfers } = groupByCity(it.days);
+  const { groups, transfers } = groupByCity(it.days, (code) => it.destinations.find((d) => d.cityCode === code)?.stay?.hotel);
 
   const chips: string[] = [];
   if (it.flights) chips.push(`✈️  ${it.flights.return ? 'Round-trip' : 'One-way'} Flights`);
