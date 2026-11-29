@@ -13,6 +13,7 @@ import { getRoomOffers, prebook, createBooking, bookingByIdempotencyKey, booking
 import { db } from '@/lib/db/client';
 import { claimOnce } from '@/lib/db/idempotency';
 import { emitNotification } from '@/lib/db/notifications';
+import { formatInr } from '@/lib/format';
 import type { SupplierItem } from './confirm';
 import { settledStatus, pnrsOf } from './status';
 import { BEST_ROOM, UNIFY_PREFIX, boardLabel, roomLabel, unifyRooms } from '@/lib/hotels/unifystays';
@@ -254,6 +255,8 @@ export async function refreshUnifyBooking(bookingId: string, find: { reference?:
       data: { supplierJson: JSON.stringify(items), ...(status ? { status } : {}), pnrs: pnrsOf(items) },
     });
     if (claimed.count === 0) return false;   // changed meanwhile: the other run recorded it
+    // Nothing left booked or waiting: the trip can be booked again (DECISIONS: back to Accepted).
+    if (status === 'CANCELLED') await tx.proposal.updateMany({ where: { id: booking.proposalId, status: 'BOOKED' }, data: { status: 'ACCEPTED' } });
     if (refund > 0n && (await claimOnce(tx, `refund:${booking.id}:UNIFYSTAYS:${entry.idempotencyKey}`))) {
       await tx.agency.update({ where: { id: booking.agencyId }, data: { walletPaise: { increment: refund } } });
       await tx.walletTxn.create({ data: { agencyId: booking.agencyId, type: 'REFUND', amountPaise: refund, ref: booking.proposal.code, bookingId: booking.id, note: `Hotel not confirmed · ${entry.hotelName}${entry.reference ? ` · US ${entry.reference}` : ''}` } });
@@ -262,7 +265,7 @@ export async function refreshUnifyBooking(bookingId: string, find: { reference?:
   });
   if (!changed) return { ok: true, status: now, message: 'This booking was just updated. Reopen to see it.' };
 
-  const money = `₹${(entry.netPaise / 100).toLocaleString('en-IN')}`;
+  const money = formatInr(entry.netPaise);
   const message = failed
     ? `${entry.hotelName} was not confirmed.${refund > 0n ? ` ${money} refunded to your wallet.` : ''}`
     : `${entry.hotelName} is confirmed.`;

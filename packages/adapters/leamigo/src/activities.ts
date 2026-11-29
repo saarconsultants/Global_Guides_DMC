@@ -158,7 +158,8 @@ export function ticketsForParty(option: any, adults: number, children: number, c
     // Per child: the cheapest ticket covering that age, child tickets first, else the adult ticket.
     const lines = new Map<any, number>([[adult, adults]]);
     for (const age of ages) {
-      const fit = active.filter((t: any) => covers(t, age) && !CONCESSION.test(label(t)));
+      // An infant ticket with no age range "covers" everyone: only children under 3 may get one.
+      const fit = active.filter((t: any) => covers(t, age) && !CONCESSION.test(label(t)) && (age < 3 || !INFANT.test(label(t))));
       const kids = fit.filter(isChildTicket);
       const t = kids.length ? cheapest(kids) : fit.includes(adult) ? adult : fit.length ? cheapest(fit) : adult;
       lines.set(t, (lines.get(t) ?? 0) + 1);

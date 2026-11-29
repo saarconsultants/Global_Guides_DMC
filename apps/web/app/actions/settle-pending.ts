@@ -8,6 +8,7 @@ import { db } from '@/lib/db/client';
 import { claimOnce } from '@/lib/db/idempotency';
 import { adminAudit } from '@/lib/db/audit';
 import { emitNotification } from '@/lib/db/notifications';
+import { formatInr } from '@/lib/format';
 import { leamigoBookingLive } from '@gg/leamigo';
 import { productOf } from '@/lib/bookings/leamigo';
 import { settledStatus, pnrsOf } from '@/lib/bookings/status';
@@ -44,6 +45,8 @@ export async function settleLeamigoPendingAction(_prev: SettleState, formData: F
       data: { supplierJson: JSON.stringify(items), ...(status ? { status } : {}), pnrs: pnrsOf(items) },
     });
     if (claimed.count === 0) return false;
+    // Nothing left booked or waiting: the trip can be booked again (DECISIONS: back to Accepted).
+    if (status === 'CANCELLED') await tx.proposal.updateMany({ where: { id: booking.proposalId, status: 'BOOKED' }, data: { status: 'ACCEPTED' } });
     if (refund > 0n && (await claimOnce(tx, `refund:${booking.id}:LEAMIGO:${key}`))) {
       await tx.agency.update({ where: { id: booking.agencyId }, data: { walletPaise: { increment: refund } } });
       await tx.walletTxn.create({ data: { agencyId: booking.agencyId, type: 'REFUND', amountPaise: refund, ref: booking.proposal.code, bookingId: booking.id, createdById: actor.userId, note: `Not booked · ${entry.fromName}${entry.product === 'activity' ? '' : ` → ${entry.toName}`}` } });
@@ -56,7 +59,7 @@ export async function settleLeamigoPendingAction(_prev: SettleState, formData: F
   await emitNotification({
     agencyId: booking.agencyId, userId: booking.bookedById ?? null, kind: booked ? 'BOOKING_CONFIRMED' : 'BOOKING_FAILED',
     title: `${booked ? 'Confirmed' : 'Not booked'} · ${booking.proposal.code}`,
-    body: booked ? `${entry.fromName} is confirmed (LM ${reference}).` : `${entry.fromName} was not booked.${refund > 0n ? ` ₹${(entry.netPaise / 100).toLocaleString('en-IN')} refunded to your wallet.` : ''}`,
+    body: booked ? `${entry.fromName} is confirmed (reference ${reference}).` : `${entry.fromName} was not booked.${refund > 0n ? ` ${formatInr(entry.netPaise)} refunded to your wallet.` : ''}`,
     href: '/bookings',
   });
   revalidatePath('/admin/leamigo');

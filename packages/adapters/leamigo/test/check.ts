@@ -20,6 +20,9 @@ assert.equal(names(ticketsForParty(perPerson, 2, 2, [1, 8])), 'ADULTx2 CHILDx1 I
 assert.equal(names(ticketsForParty(perPerson, 2, 2)), 'ADULTx2 CHILDx2');
 // A 14-year-old is covered only by adult-band tickets: gets the adult ticket, not student.
 assert.equal(names(ticketsForParty(perPerson, 1, 1, [14])), 'ADULTx2');
+// Tickets without age ranges: an 8-year-old never gets the (cheaper) infant ticket; a 1-year-old does.
+const noRanges = { pricing_type: 'per_person', tickets: [t('A', 'Adult', 100), t('C', 'Child', 50), t('I', 'Infant', 0)] };
+assert.equal(names(ticketsForParty(noRanges, 1, 2, [8, 1])), 'Ax1 Cx1 Ix1');
 // Only concession tickets on sale: not sold (listing instead).
 assert.equal(ticketsForParty({ pricing_type: 'per_person', tickets: [t('S', 'Senior', 10, 65, 99)] }, 2, 0), null);
 // Per group: one ticket. Ranged per ticket: smallest covering range, else enough of the largest.
