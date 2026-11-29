@@ -101,14 +101,14 @@ export function ActivityOptions({ a, chosenOptionId, onChoose, date }: { a: Acti
  * A listing's options, asked for when it's opened. Calls back with the bookable activity if
  * there are any; otherwise says what happened.
  */
-export function ListingCheck({ a, adults, childCount = 0, onBookable }: { a: Activity; adults: number; childCount?: number; onBookable: (next: Activity) => void }) {
+export function ListingCheck({ a, adults, childCount = 0, childAges, onBookable }: { a: Activity; adults: number; childCount?: number; childAges?: number[]; onBookable: (next: Activity) => void }) {
   const id = a.listOnly?.activityId;
   const [state, setState] = useState<'checking' | 'none' | 'failed'>('checking');
   useEffect(() => {
     if (!id) return;
     let live = true;
     setState('checking');
-    fetch('/api/activity-options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ activityId: id, adults, children: childCount }) })
+    fetch('/api/activity-options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ activityId: id, adults, children: childCount, childAges }) })
       .then((r) => r.json())
       .then((r) => {
         if (!live) return;
@@ -121,7 +121,7 @@ export function ListingCheck({ a, adults, childCount = 0, onBookable }: { a: Act
       .catch(() => { if (live) setState('failed'); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, adults, childCount]);
+  }, [id, adults, childCount, childAges?.join('.')]);   // ages by value: the array is new each render
   if (!id) return null;
   return (
     <p role="status" className="text-sm text-[rgb(var(--text-secondary))]">

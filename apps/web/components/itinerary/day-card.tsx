@@ -22,6 +22,7 @@ interface Props {
   airportName?: string;
   paxAdults?: number;
   paxChildren?: number;
+  childAges?: number[];
   onSetActivity: (slot: 'morning'|'afternoon'|'evening', a: Activity | undefined) => void;
   onRemoveTransfer: (transferId: string) => void;
   onAddTransfer?: (transfer: Transfer) => void;
@@ -40,7 +41,7 @@ const heading = (d: Day) => {
   return `Stay in ${d.cityName}`;
 };
 
-export function DayCard({ day, hotelNameForOvernight, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onSetArrivalDetails, onSetDepartureDetails, arrivalPrefill, departurePrefill }: Props) {
+export function DayCard({ day, hotelNameForOvernight, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, childAges, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onSetArrivalDetails, onSetDepartureDetails, arrivalPrefill, departurePrefill }: Props) {
   const money = useMoney();
   const [slotOpen, setSlotOpen] = useState<'morning'|'afternoon'|'evening' | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -198,6 +199,7 @@ export function DayCard({ day, hotelNameForOvernight, hotelAtlasCode, hotelCoord
           date={day.date}
           paxAdults={paxAdults}
           paxChildren={paxChildren}
+          childAges={childAges}
         />
       )}
 

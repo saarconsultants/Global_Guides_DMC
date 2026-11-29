@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server';
 import { leamigoActivityOptions } from '@gg/leamigo';
 import { getActor } from '@/lib/auth/ctx';
+import { cleanAges } from '@/lib/activities/search';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,8 @@ export async function POST(req: Request) {
   const id = Number(b?.activityId);
   if (!id) return NextResponse.json({ ok: false, error: 'Missing activity.' }, { status: 400 });
   try {
-    return NextResponse.json({ ok: true, options: await leamigoActivityOptions(id, Number(b.adults) || 1, Number(b.children) || 0) });
+    const children = Number(b.children) || 0;
+    return NextResponse.json({ ok: true, options: await leamigoActivityOptions(id, Number(b.adults) || 1, children, cleanAges(b.childAges, children)) });
   } catch {
     return NextResponse.json({ ok: false, error: 'The supplier did not answer.' }, { status: 502 });
   }

@@ -277,6 +277,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                     airportName={cityInfo(d.cityCode).airportName}
                     paxAdults={itinerary.intake.rooms.reduce((s, r) => s + r.adults, 0)}
                     paxChildren={itinerary.intake.rooms.reduce((s, r) => s + (r.children ?? 0), 0)}
+                    childAges={itinerary.intake.rooms.flatMap((r) => (r.childAges ?? []).slice(0, r.children ?? 0))}
                     onAddTransfer={(t) => { addTransfer(itinerary.id, d.dayNo, t); }}
                     onReplaceTransfer={(oldId, t) => { removeInclusion(itinerary.id, d.dayNo, oldId); addTransfer(itinerary.id, d.dayNo, t); }}
                     onSetActivity={(slot, a) => {
