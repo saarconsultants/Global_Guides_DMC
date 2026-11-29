@@ -201,6 +201,8 @@ function VoucherPdf({ agency, code, bookedAt, customerName, currency = 'INR', ra
             <View style={s.section}>
               <Text style={s.sectionLabel}>Flights</Text>
               <View style={s.card}>
+                {/* Flights are quoted in the app, never ticketed or charged by it (DECISIONS.md). */}
+                <Text style={s.bold}>To be ticketed by your agency</Text>
                 {it.flights.segments.map((seg, i) => (
                   <Text key={i} style={s.muted}>{seg.airlineCode} {seg.flightNumber} · {seg.fromIATA} {seg.departureAt.slice(11, 16)} – {seg.toIATA} {seg.arrivalAt.slice(11, 16)}</Text>
                 ))}

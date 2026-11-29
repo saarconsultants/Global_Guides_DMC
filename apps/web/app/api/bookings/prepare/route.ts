@@ -53,5 +53,6 @@ export async function POST(req: Request) {
     rooms: it.intake.rooms,
     leadName: p.lead?.customerName ?? null,
     testBooking: bm.mode === 'TEST' ? TEST_BOOKING_LABEL : undefined,
+    flightsToTicket: !!it.flights,
   });
 }
