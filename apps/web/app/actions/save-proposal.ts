@@ -25,6 +25,7 @@ export async function saveProposalAction(args: {
     return { ok: true, id: r.id, code: r.code, shareToken: r.shareToken };
   } catch (e: any) {
     console.error('[saveProposalAction]', e);
-    return { ok: false, error: e?.message ?? 'Failed to save' };
+    // Our own messages are written for agents; database errors are not (and can name the server).
+    return { ok: false, error: /^PrismaClient/.test(e?.name ?? '') || !e?.message ? 'Could not save the trip. Try again in a minute.' : e.message };
   }
 }

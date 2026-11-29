@@ -29,7 +29,8 @@ export async function POST(req: Request) {
       warning: res.warning,
     });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: String(e?.message ?? e) });
+    console.error('[search-hotels]', e);
+    return NextResponse.json({ ok: false, error: 'Live hotel prices could not load. Try again in a minute.' });
   }
 }
 

@@ -51,6 +51,8 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ ok: false, error: 'Unknown action.' }, { status: 400 });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message ?? 'Leamigo could not do that.' }, { status: 502 });
+    console.error('[supplier-manage]', e);
+    // Adapter errors are already plain sentences; anything else gets a fixed one.
+    return NextResponse.json({ ok: false, error: e?.name === 'LeamigoError' ? e.message : 'The supplier could not make that change. Try again, or contact support.' }, { status: 502 });
   }
 }

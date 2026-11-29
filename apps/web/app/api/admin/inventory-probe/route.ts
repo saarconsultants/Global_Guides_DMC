@@ -6,7 +6,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 // On-demand supplier reachability probe for the admin Inventory APIs page.
-// Super-admin only. Result is cached ~5min server-side (see probeApi).
+// Super-admin only. Always a fresh call (force); /api/health?check=1 uses the ~5 min cache instead.
 export async function POST(req: Request) {
   const actor = await getActor();
   if (!actor || actor.role !== 'SUPER_ADMIN') {
