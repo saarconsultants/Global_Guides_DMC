@@ -79,7 +79,7 @@ export function ActivitiesBrowser({ activities, cityName, travellers, date }: { 
               <ImageWithFallback src={detail.thumb} alt={detail.name} className="w-full h-60 object-cover" fallback={ImgFallback} />
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[13px] font-medium text-[rgb(var(--text-secondary))]">
-              {detail.listOnly ? <Pill variant="warning">{listOnlyLabel(detail)}</Pill> : supplierOf(detail) ? <Pill variant="live">Live · {supplierOf(detail)}</Pill> : <Pill variant="warning">Sample · not bookable</Pill>}
+              {detail.listOnly ? <Pill variant="warning">{listOnlyLabel(detail)}</Pill> : supplierOf(detail) ? <Pill variant="live">Live</Pill> : <Pill variant="warning">Sample · not bookable</Pill>}
               {fmtDuration(detail.durationMin) && <span className="inline-flex items-center gap-1 tnum"><Clock className="w-3.5 h-3.5" />{fmtDuration(detail.durationMin)}</span>}
               <span className="inline-flex items-center gap-1 capitalize"><Tag className="w-3.5 h-3.5" />{detail.supplierCategory ?? detail.category}</span>
               <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{cityName}</span>

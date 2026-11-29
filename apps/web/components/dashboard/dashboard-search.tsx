@@ -8,7 +8,7 @@ import { RoomsGuestsPicker } from '@/components/common/rooms-guests-picker';
 import { encodeRooms } from '@/lib/hotels/occupancy';
 import type { Room } from '@/lib/itinerary/types';
 import { HeroCell, HeroSubmit, HeroDate, heroControl } from '@/components/ui/hero-search';
-import { findCity } from '@/lib/cities';
+import { findCity, CITIES } from '@/lib/cities';
 import { cn } from '@/lib/utils';
 
 type Tab = 'flights' | 'hotels' | 'activities' | 'ai';
@@ -24,10 +24,13 @@ const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ classNam
   { id: 'ai', label: 'Plan with AI', icon: Sparkles },
 ];
 
-/** The pass-shaped unified search on the agent home page. */
-export function DashboardSearch() {
+const CITY_LIST = CITIES.map((c) => ({ code: c.code, name: c.name, country: c.country }));
+
+/** The pass-shaped unified search on the agent home page. `flightsOn` comes from flightsEnabled() on the server. */
+export function DashboardSearch({ flightsOn = process.env.NEXT_PUBLIC_FLIGHTS_ENABLED === '1' }: { flightsOn?: boolean } = {}) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>('flights');
+  const tabs = flightsOn ? TABS : TABS.filter((t) => t.id !== 'flights');
+  const [tab, setTab] = useState<Tab>(flightsOn ? 'flights' : 'hotels');
   // flights
   const [from, setFrom] = useState('DEL');
   const [to, setTo] = useState('CDG');
@@ -68,7 +71,7 @@ export function DashboardSearch() {
   return (
     <form onSubmit={submit} className="relative shell -mt-[124px]">
       <div className="flex flex-wrap items-center gap-2 mb-3 pl-1" role="tablist" aria-label="Search type">
-        {TABS.map((t) => {
+        {tabs.map((t) => {
           const Icon = t.icon; const on = tab === t.id;
           return (
             <button key={t.id} type="button" role="tab" aria-selected={on} onClick={() => setTab(t.id)}
@@ -81,7 +84,7 @@ export function DashboardSearch() {
       </div>
 
       <div className="relative z-20 bg-surface rounded-lg shadow-md flex flex-col lg:flex-row lg:items-stretch">
-        {tab === 'flights' && (
+        {tab === 'flights' && flightsOn && (
           <>
             <HeroCell eyebrow="From" grow>
               <AirportCodeCell code={from} onPick={setFrom} label="From" />
@@ -92,16 +95,16 @@ export function DashboardSearch() {
             </HeroCell>
             <HeroCell eyebrow="Depart"><HeroDate value={date} min={iso(0)} onChange={setDate} label="Departure date" sub="One-way" /></HeroCell>
             <HeroCell eyebrow="Travellers">{adultsCell}</HeroCell>
-            <HeroSubmit caption="Live fares">Search flights</HeroSubmit>
+            <HeroSubmit>Search flights</HeroSubmit>
           </>
         )}
         {tab === 'hotels' && (
           <>
-            <HeroCell eyebrow="Destination" grow><CitySearchCombobox bare label="Destination" value={city} onChange={setCity} placeholder="Search destination" /></HeroCell>
+            <HeroCell eyebrow="Destination" grow><CitySearchCombobox bare label="Destination" value={city} onChange={setCity} placeholder="Search destination" cities={CITY_LIST} /></HeroCell>
             <HeroCell eyebrow="Check-in"><HeroDate value={checkin} min={iso(0)} onChange={setCheckin} label="Check-in" sub="Arrive" /></HeroCell>
             <HeroCell eyebrow="Check-out"><HeroDate value={checkout} min={checkin} onChange={setCheckout} label="Check-out" sub="Depart" /></HeroCell>
             <HeroCell eyebrow="Rooms & guests"><RoomsGuestsPicker value={rooms} onChange={setRooms} /></HeroCell>
-            <HeroSubmit caption="Wholesale rates">Search hotels</HeroSubmit>
+            <HeroSubmit>Search hotels</HeroSubmit>
           </>
         )}
         {tab === 'activities' && (

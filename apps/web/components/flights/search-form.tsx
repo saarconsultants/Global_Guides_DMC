@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
@@ -29,6 +29,7 @@ const FARE_TYPES = [['REGULAR', 'Regular'], ['STUDENT', 'Student'], ['SENIOR_CIT
 
 export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Props) {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const [from, setFrom] = useState(defaults.from);
   const [to, setTo] = useState(defaults.to);
   const [date, setDate] = useState(defaults.date);
@@ -70,7 +71,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
     if (roundTrip && !returnTo && !multi) params.set('rdate', rdate);
     if (returnTo) params.set('returnTo', returnTo);
     if (leg) params.set('leg', leg);
-    router.push(`/flights?${params}`);
+    startTransition(() => router.push(`/flights?${params}`));
   }
 
   function swap() {
@@ -92,7 +93,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
         <HeroBand
           title="Book flights and explore"
           accent="the world."
-          subtitle="Live consolidator fares · attach legs to any itinerary · one-click branded quotes"
+          subtitle="Fares for every traveller, taxes included · add a flight to any trip"
           ghost="wander"
           img={heroImg}
         >
@@ -123,7 +124,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
                     : <span className="text-xs text-[rgb(var(--text-secondary))]">{MAX_LEGS} flights maximum</span>}
                 </div>
                 <HeroCell eyebrow="Travellers & cabin" className="lg:flex-1 lg:border-l border-border-subtle">{passengerPicker}</HeroCell>
-                <HeroSubmit caption="Live fares">Search flights</HeroSubmit>
+                <HeroSubmit pending={pending}>Search flights</HeroSubmit>
               </div>
             </div>
           </div>
@@ -145,7 +146,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
             </HeroCell>
           )}
           <HeroCell eyebrow="Travellers & cabin">{passengerPicker}</HeroCell>
-          <HeroSubmit caption="Live fares">Search flights</HeroSubmit>
+          <HeroSubmit pending={pending}>Search flights</HeroSubmit>
         </HeroBar>
         )}
 
@@ -220,7 +221,7 @@ export function FlightSearchForm({ defaults, returnTo, leg, hero, heroImg }: Pro
               <option value="FIRST">First</option>
             </select>
           </div>
-          <Button type="submit" className="gap-2"><Search className="w-4 h-4" />Search</Button>
+          <Button type="submit" className="gap-2" disabled={pending}><Search className="w-4 h-4" />{pending ? 'Searching…' : 'Search'}</Button>
         </form>
         {dateError && (
           <p className="mt-3 text-sm text-danger-500" role="alert">{dateError}</p>

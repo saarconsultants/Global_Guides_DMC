@@ -53,7 +53,7 @@ export function leamigoToTransfer(t: LeamigoTransfer, ctx: { kind: Transfer['kin
     vehicle: vehicleOf(t),
     bagsAllowed: t.maxLuggage,
     pricePaise: t.pricePaise,
-    description: [`Leamigo · ${t.vehicleName}`, `up to ${t.maxPax} passengers`, ...extras].join(' · '),
+    description: [t.vehicleName, `up to ${t.maxPax} passengers`, ...extras].join(' · '),
     supplierInfo: {
       operator: t.provider, vehicleName: t.vehicleName, models: t.vehicleModels, photo: t.vehicleImg,
       maxPassengers: t.maxPax, maxLuggage: t.maxLuggage, freeWaitMin: t.freeWaitMin,

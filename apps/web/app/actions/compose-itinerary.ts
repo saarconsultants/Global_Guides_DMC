@@ -150,7 +150,7 @@ async function composeWithLive(intake: IntakeForm): Promise<Itinerary> {
                 vehicle: mapVehicle(t.vehicleKind),
                 bagsAllowed: t.maxPax >= 4 ? 4 : t.maxPax,
                 pricePaise: t.pricePaise,
-                description: `Hotelbeds · ${t.vehicleName}`,
+                description: t.vehicleName,
               });
             })(),
             (async () => {

@@ -107,6 +107,6 @@ function hbToApp(t: HotelbedsTransfer, kind: Transfer['kind'], fromName: string,
     id: t.id, kind, fromName, toName, vehicle: v,
     bagsAllowed: t.maxPax >= 4 ? 4 : t.maxPax,
     pricePaise: t.pricePaise,
-    description: `Hotelbeds · ${t.vehicleName}`,
+    description: t.vehicleName,
   };
 }

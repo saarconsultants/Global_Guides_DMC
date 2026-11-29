@@ -7,29 +7,46 @@ import { Plane, Luggage } from 'lucide-react';
 import { SelectFlightButton, type FlightLegKind } from './select-flight-button';
 import type { CabinClass } from '@/lib/itinerary/types';
 
-export async function FlightResults({ result, returnTo, cabin, leg }: { result: FlightSearchResult; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind }) {
+/**
+ * `planTrip` (default true): show "Plan a trip on this route" when not attaching to a trip. Off for
+ * a round trip's return list and later multi-city flights, where that trip would start in the wrong city.
+ */
+export async function FlightResults({ result, returnTo, cabin, leg, planTrip = true }: { result: FlightSearchResult; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; planTrip?: boolean }) {
   const { fmt } = await getDisplayMoney();
   if (!result.offers.length) {
     return <EmptyState icon={<Plane className="w-5 h-5" />} title="No fares on this route and date" body="Try the day before or after, or switch to a nearby airport." />;
   }
+  const sample = result.source !== 'live';
+  const offers = [...result.offers].sort((a, b) => a.fare.totalPaise - b.fare.totalPaise);
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-[rgb(var(--text-secondary))]"><span className="font-bold text-ink tnum">{result.offers.length}</span> fares · sorted by price</p>
+        <p className="text-sm text-[rgb(var(--text-secondary))]"><span className="font-bold text-ink tnum">{offers.length}</span> fares · cheapest first</p>
         {returnTo && <Pill variant="info">Attaching {leg === 'return' ? 'return leg' : 'outbound leg'}</Pill>}
       </div>
-      {result.offers.map((offer) => (
-        <OfferPass key={offer.priceId} offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} fmt={fmt} />
+      {offers.map((offer, i) => (
+        <OfferPass key={offer.priceId || `offer-${i}`} offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} fmt={fmt} sample={sample} planTrip={planTrip} />
       ))}
     </div>
   );
 }
 
-function OfferPass({ offer, returnTo, cabin, leg, fmt }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; fmt: (p: number | bigint) => string }) {
+/** Connection airport and waiting time between consecutive segments. Times are local to that airport. */
+export function layoversOf(offer: FlightOffer): Array<{ at: string; min: number }> {
+  return offer.segments.slice(1).flatMap((s, i) => {
+    const min = Math.round((Date.parse(s.departureAt) - Date.parse(offer.segments[i]!.arrivalAt)) / 60000);
+    return Number.isFinite(min) ? [{ at: s.departureAirport.code, min: Math.max(0, min) }] : [];
+  });
+}
+
+function OfferPass({ offer, returnTo, cabin, leg, fmt, sample, planTrip }: { offer: FlightOffer; returnTo?: string; cabin: CabinClass; leg?: FlightLegKind; fmt: (p: number | bigint) => string; sample: boolean; planTrip: boolean }) {
   const first = offer.segments[0]!;
   const last = offer.segments[offer.segments.length - 1]!;
-  const totalDuration = offer.segments.reduce((sum, s) => sum + s.durationMin, 0);
+  const layovers = layoversOf(offer);
+  // Door to door: flying time plus every connection.
+  const totalDuration = offer.segments.reduce((sum, s) => sum + s.durationMin, 0) + layovers.reduce((sum, l) => sum + l.min, 0);
   const stops = offer.segments.length - 1;
+  const travellers = offer.fare.travellers ?? 1;
   return (
     <Pass className="lift">
       <PassMain>
@@ -40,6 +57,7 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt }: { offer: FlightOffer; r
           <span className="ml-auto flex items-center gap-1.5">
             {offer.refundable ? <Pill variant="success">Refundable</Pill> : <Pill>Non-refundable</Pill>}
             {first.isLcc && <Pill>LCC</Pill>}
+            {sample && <Pill variant="warning">Sample fare</Pill>}
           </span>
         </div>
         <div className="mt-4 grid grid-cols-[1fr_minmax(120px,0.9fr)_1fr] items-center gap-4">
@@ -52,6 +70,7 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt }: { offer: FlightOffer; r
               <span className="absolute right-0 -top-[3px] w-[7px] h-[7px] rounded-full bg-ink" />
             </div>
             <div className="text-[12px] font-semibold text-[rgb(var(--text-secondary))]">{stops === 0 ? 'Non-stop' : `${stops} stop${stops > 1 ? 's' : ''}`}</div>
+            {layovers.length > 0 && <div className="text-[11.5px] text-[rgb(var(--text-secondary))] tnum">{layovers.map((l) => `${minutesToHM(l.min)} in ${l.at}`).join(' · ')}</div>}
           </div>
           <Endpoint label="Arrive" when={last.arrivalAt} airport={last.arrivalAirport.code} city={last.arrivalAirport.city} terminal={last.arrivalAirport.terminal} align="right" />
         </div>
@@ -59,10 +78,12 @@ function OfferPass({ offer, returnTo, cabin, leg, fmt }: { offer: FlightOffer; r
       </PassMain>
       <Perforation />
       <PassStub>
-        <div className="label">Fare · all-in</div>
+        <div className="label" title="Your cost before markup">Net fare · {travellers} traveller{travellers !== 1 ? 's' : ''}</div>
         <div className="money text-[24px] text-ink leading-none">{fmt(offer.fare.totalPaise)}</div>
-        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">taxes included</div>
-        <SelectFlightButton offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} />
+        <div className="text-[12px] text-[rgb(var(--text-secondary))] mb-1">taxes included{travellers > 1 && offer.fare.perAdultPaise ? ` · ${fmt(offer.fare.perAdultPaise)} per adult` : ''}</div>
+        {sample
+          ? <p className="mt-1 text-[12px] font-semibold text-amber-700">Sample fare: can&apos;t be added to a trip</p>
+          : (returnTo || planTrip) && <SelectFlightButton offer={offer} returnTo={returnTo} cabin={cabin} leg={leg} />}
       </PassStub>
     </Pass>
   );

@@ -180,8 +180,11 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                     d.setDate(d.getDate() + totalNightsLocal);
                     return d.toISOString().slice(0, 10);
                   })();
-                  const outboundSearchHref = `/flights?from=${fromIATA}&to=${toIATA}&date=${itinerary.intake.departureDate}&adults=${adults}&returnTo=${id}&leg=outbound`;
-                  const returnSearchHref   = `/flights?from=${lastIATA}&to=${fromIATA}&date=${returnDate}&adults=${adults}&returnTo=${id}&leg=return`;
+                  // Fares are priced for the whole party, so children go to the search too.
+                  const kids = itinerary.intake.rooms.reduce((s, r) => s + (r.children ?? 0), 0);
+                  const pax = `adults=${adults}${kids ? `&children=${kids}` : ''}`;
+                  const outboundSearchHref = `/flights?from=${fromIATA}&to=${toIATA}&date=${itinerary.intake.departureDate}&${pax}&returnTo=${id}&leg=outbound`;
+                  const returnSearchHref   = `/flights?from=${lastIATA}&to=${fromIATA}&date=${returnDate}&${pax}&returnTo=${id}&leg=return`;
 
                   if (!itinerary.flights) {
                     return (
