@@ -79,7 +79,7 @@
   /* Caps letterspaced label — the pass's FROM / TO / DEPART vocabulary. */
   .label { @apply text-[10.5px] font-bold uppercase tracking-[0.14em] text-[rgb(var(--text-tertiary))]; }
   /* Native select / control in the pass grammar (pairs with <Input>). */
-  .control { @apply h-11 w-full rounded-md border border-border bg-surface px-3.5 text-[15px] font-medium text-ink transition-colors duration-150 hover:border-border-strong focus:border-crimson-700 focus:outline-none focus:ring-2 focus:ring-crimson-700/15 disabled:bg-surface-2 disabled:cursor-not-allowed; }
+  .control { @apply h-11 w-full rounded-md border border-border-control bg-surface px-3.5 text-[15px] font-medium text-ink transition-colors duration-150 hover:border-navy-500 focus:border-crimson-700 focus:outline-none focus:ring-2 focus:ring-crimson-700/15 disabled:bg-surface-2 disabled:cursor-not-allowed; }
   /* iOS Safari zooms the page when a focused field is under 16px — keep
      every form field at 16px on phone widths. */
   @media (max-width: 639px) {
@@ -121,7 +121,10 @@
   /* While the page scrolls, cards sliding under a still pointer would fire
      hover lift/zoom/shadow on and off — reads as flicker. ScrollCalm toggles
      this class for the duration of a scroll. */
-  html.is-scrolling body * { pointer-events: none !important; }
+  /* Mouse/trackpad only: phones and tablets have no hover, and must never drop a tap. */
+  @media (hover: hover) and (pointer: fine) {
+    html.is-scrolling body * { pointer-events: none !important; }
+  }
   .elevate { box-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 8px 24px -14px rgb(16 24 40 / 0.14); }
 
   /* Data table — caps grey headers, hairline rows, cool zebra, tabular numerals. */

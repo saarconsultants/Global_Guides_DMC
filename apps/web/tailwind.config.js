@@ -49,6 +49,7 @@ module.exports = {
           subtle: '#E9ECF0',
           DEFAULT: '#D5DAE1',
           strong: '#98A2B3',
+          control: '#858FA1',   // form field edges: 3.26:1 on white (WCAG non-text contrast)
         },
         brick: { DEFAULT: '#A8172E', dark: '#7C1024' },
       },
