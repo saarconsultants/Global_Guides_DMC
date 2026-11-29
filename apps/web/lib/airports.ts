@@ -1,6 +1,10 @@
 // Curated airport list for the flight search autocomplete.
 // Covers all major Indian airports + popular outbound hubs. IATA codes are
-// what we send to Tripjack. Client-safe (no server deps).
+// what we send to Tripjack. Client-safe (no server deps). Search also covers the airports in
+// lib/airport-coords.ts that are not curated here.
+
+import { AIRPORT_COORDS, CITY_AIRPORT_OVERRIDES } from './airport-coords';
+import { CITIES } from './cities';
 
 export interface Airport {
   iata: string;
@@ -106,21 +110,58 @@ export const AIRPORTS: Airport[] = [
   { iata: 'JNB', name: 'O. R. Tambo Intl', city: 'Johannesburg', country: 'South Africa' },
   { iata: 'NBO', name: 'Jomo Kenyatta Intl', city: 'Nairobi', country: 'Kenya' },
   { iata: 'MRU', name: 'Sir Seewoosagur Ramgoolam', city: 'Mauritius', country: 'Mauritius' },
+
+  // ── More high-demand routes ──
+  { iata: 'GYD', name: 'Heydar Aliyev Intl', city: 'Baku', country: 'Azerbaijan' },
+  { iata: 'ALA', name: 'Almaty Intl', city: 'Almaty', country: 'Kazakhstan' },
+  { iata: 'TBS', name: 'Tbilisi Intl', city: 'Tbilisi', country: 'Georgia' },
+  { iata: 'TAS', name: 'Tashkent Intl', city: 'Tashkent', country: 'Uzbekistan' },
+  { iata: 'PQC', name: 'Phu Quoc Intl', city: 'Phu Quoc', country: 'Vietnam' },
+  { iata: 'IXL', name: 'Kushok Bakula Rimpochee', city: 'Leh', country: 'India' },
+  { iata: 'UDR', name: 'Maharana Pratap', city: 'Udaipur', country: 'India' },
+  { iata: 'CJB', name: 'Coimbatore Intl', city: 'Coimbatore', country: 'India' },
+  { iata: 'VTZ', name: 'Visakhapatnam', city: 'Visakhapatnam', country: 'India' },
+  { iata: 'DED', name: 'Jolly Grant', city: 'Dehradun', country: 'India' },
+  { iata: 'IXZ', name: 'Veer Savarkar Intl', city: 'Port Blair', country: 'India' },
 ];
 
+const regionName = (() => {
+  try { const dn = new Intl.DisplayNames(['en'], { type: 'region' }); return (code: string) => dn.of(code) ?? code; }
+  catch { return (code: string) => code; }
+})();
+
+// Curated list first, then every other airport we hold coordinates for (city name from our city list).
+const ALL_AIRPORTS: Airport[] = [
+  ...AIRPORTS,
+  ...Object.entries(AIRPORT_COORDS)
+    .filter(([iata]) => !AIRPORTS.some((a) => a.iata === iata))
+    .map(([iata, v]) => ({
+      iata,
+      name: v.name,
+      city: CITIES.find((c) => c.code === iata || CITY_AIRPORT_OVERRIDES[c.code] === iata)?.name ?? v.name.replace(/\s+(International\s+)?Airport.*$/i, ''),
+      country: regionName(v.country),
+    })),
+];
+
+/** Lower-case and strip accents, so "male" finds "Malé". */
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 export function searchAirports(query: string, limit = 8): Airport[] {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) return AIRPORTS.slice(0, limit);
+  const exact: Airport[] = [];
   const starts: Airport[] = [];
   const contains: Airport[] = [];
-  for (const a of AIRPORTS) {
-    const hay = `${a.iata} ${a.name} ${a.city} ${a.country}`.toLowerCase();
-    if (a.iata.toLowerCase() === q || a.city.toLowerCase().startsWith(q) || a.iata.toLowerCase().startsWith(q)) starts.push(a);
-    else if (hay.includes(q)) contains.push(a);
+  for (const a of ALL_AIRPORTS) {
+    const iata = a.iata.toLowerCase();
+    if (iata === q) exact.push(a);   // typing HAN and pressing Enter picks Hanoi
+    else if (fold(a.city).startsWith(q) || iata.startsWith(q)) starts.push(a);
+    else if (fold(`${a.iata} ${a.name} ${a.city} ${a.country}`).includes(q)) contains.push(a);
   }
-  return [...starts, ...contains].slice(0, limit);
+  return [...exact, ...starts, ...contains].slice(0, limit);
 }
 
 export function airportByIata(iata: string): Airport | undefined {
-  return AIRPORTS.find((a) => a.iata === iata.toUpperCase());
+  const code = iata.toUpperCase();
+  return ALL_AIRPORTS.find((a) => a.iata === code);
 }
