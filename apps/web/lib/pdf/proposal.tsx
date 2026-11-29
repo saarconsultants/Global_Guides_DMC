@@ -14,6 +14,7 @@
 import { Document, Page, View, Text, StyleSheet, Image, Font, Link } from '@react-pdf/renderer';
 import { formatMoneyCode } from '@/lib/money';
 import type { Itinerary, Day } from '@/lib/itinerary/types';
+import { vehicleLabel } from '@/lib/itinerary/display';
 
 Font.registerEmojiSource({ format: 'png', url: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/' });
 // Never hyphenate (the cover title was rendering 'AM-STERDAM').
@@ -290,7 +291,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
 
           <View style={s.priceRow}>
             <View>
-              <Text style={s.priceLabel}>Total cost includes all taxes · dated on {longDate(new Date())}</Text>
+              <Text style={s.priceLabel}>Taxes as applicable · dated on {longDate(new Date())}</Text>
               <View style={s.priceHighlight}><Text style={s.priceText}>{money(it.pricePaise)}</Text></View>
               {shareUrl ? <Link src={shareUrl} style={s.blackTag}>Tap to view &amp; accept this trip online »</Link> : null}
               <Text style={s.priceSub}>Per adult: {money(it.pricePerAdultPaise)} · prices subject to availability</Text>
@@ -383,7 +384,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
             <View style={s.ctaBanner} wrap={false}>
               <View>
                 <Text style={s.ctaTitle}>Prices for these hotels fluctuate</Text>
-                <Text style={s.ctaSub}>Accept this trip online to lock the quoted price.</Text>
+                <Text style={s.ctaSub}>Accepting tells us you are happy with this plan. Final prices are confirmed when we book.</Text>
               </View>
               {shareUrl ? <Link src={shareUrl} style={s.ctaBtn}>View Trip</Link> : null}
             </View>
@@ -402,7 +403,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
                   <View style={s.xferIcon}><Text style={s.xferEmoji}>🚗</Text></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.xferTitle}>{t.from} to {t.to}</Text>
-                    <Text style={s.xferSub}>{longDate(t.date)}{t.vehicle ? `  •  ${t.vehicle}` : ''}{t.kind ? `  •  ${t.kind} transfer` : ''}</Text>
+                    <Text style={s.xferSub}>{longDate(t.date)}{t.vehicle ? `  •  ${vehicleLabel(t.vehicle)}` : ''}{t.kind ? `  •  ${t.kind} transfer` : ''}</Text>
                   </View>
                 </View>
               </View>
@@ -442,7 +443,7 @@ function ProposalPdf({ agency, code, version, customerName, currency = 'INR', ra
             {shareUrl ? <Link src={shareUrl} style={s.btnSolid}>View &amp; Accept Online</Link> : null}
           </View>
           <Text style={s.note}>
-            Accepting online confirms your itinerary at the quoted price.
+            Accepting online tells us you are happy with this plan; final prices are confirmed when we book.
             {agency.supportPhone ? ` Questions? Call ${agency.supportPhone}.` : ''}
             {agency.footerText ? ` ${agency.footerText}` : ''}
           </Text>

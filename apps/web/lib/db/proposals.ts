@@ -112,7 +112,8 @@ export async function priceProposal(agencyId: string, it: Itinerary, override?: 
   const adults = it.intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;
   // The quote keeps the currency and exchange rate of the day it was priced.
   const currency = (agency?.currency ?? 'INR').toUpperCase();
-  const fxRate = currency === 'INR' ? null : await getDisplayRate(currency);
+  // 1 for INR marks the row as locked too (null = a row saved before quotes kept their rate).
+  const fxRate = currency === 'INR' ? 1 : await getDisplayRate(currency);
   return {
     net, markup: sell - net, total, perAdult: BigInt(Math.round(Number(total) / adults)),
     record: {

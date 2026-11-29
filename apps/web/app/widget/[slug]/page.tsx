@@ -1,17 +1,31 @@
+import type { Metadata } from 'next';
 import { db } from '@/lib/db/client';
-import { notFound } from 'next/navigation';
 import { WidgetForm } from './widget-form';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
+import { NotAvailable, brandHex, textOn } from '@/app/p/public-page';
 
 export const dynamic = 'force-dynamic';
 
+const getAgency = (slug: string) => db.agency.findUnique({
+  where: { slug },
+  select: { id: true, name: true, slug: true, logoUrl: true, primaryColor: true, accentColor: true, tagline: true, status: true },
+});
+
+// White-label: the agency's name in the tab and link previews, never the platform's.
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const agency = await getAgency((await params).slug);
+  if (!agency || agency.status !== 'ACTIVE') return { title: { absolute: 'Page not available' }, robots: { index: false, follow: false } };
+  const title = `Plan a trip with ${agency.name}`;
+  const description = agency.tagline || `Tell ${agency.name} about your trip and get a proposal made for you.`;
+  return { title: { absolute: title }, description, openGraph: { title, description, siteName: agency.name, type: 'website' } };
+}
+
 export default async function WidgetPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const agency = await db.agency.findUnique({
-    where: { slug },
-    select: { id: true, name: true, slug: true, logoUrl: true, primaryColor: true, accentColor: true, tagline: true, status: true },
-  });
-  if (!agency || agency.status !== 'ACTIVE') notFound();
+  const agency = await getAgency(slug);
+  // Unknown or suspended: the same neutral page (a link on an agency's site must not show the platform's 404).
+  if (!agency || agency.status !== 'ACTIVE') return <NotAvailable />;
+  const primary = brandHex(agency.primaryColor, '#0369A1');
 
   const initials = (agency.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
   const initialsPlate = <span className="h-11 w-11 rounded-md bg-ink text-white flex items-center justify-center text-sm font-extrabold">{initials}</span>;
@@ -31,11 +45,11 @@ export default async function WidgetPage({ params }: { params: Promise<{ slug: s
             </div>
             <div className="min-w-0">
               <h1 className="text-[18px] font-extrabold text-ink leading-tight break-words">{agency.name}</h1>
-              <p className="text-[13px] text-[rgb(var(--text-secondary))] leading-snug mt-0.5">{agency.tagline || 'Tell us about your trip and we’ll send a proposal.'}</p>
+              <p className="text-[13px] text-[rgb(var(--text-secondary))] leading-snug mt-0.5">{agency.tagline || 'Tell us about your trip and we’ll send you a proposal.'}</p>
             </div>
           </div>
         </div>
-        <WidgetForm slug={agency.slug} />
+        <WidgetForm slug={agency.slug} agencyName={agency.name} primary={primary} onPrimary={textOn(primary)} />
       </div>
     </div>
   );

@@ -10,7 +10,7 @@ export interface SharedHotel {
   /** Customer price (agency markup included), INR paise. */
   perNightPaise: number;
   totalPaise: number;
-  /** Not a live supplier rate. Shown to the agent only. */
+  /** Not a live supplier rate: labelled "Indicative price" on the customer page. */
   sample: boolean;
 }
 

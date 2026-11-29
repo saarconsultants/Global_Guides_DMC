@@ -81,7 +81,7 @@ export function BrandingForm({ initial }: Props) {
               <div><Label>Tagline</Label><Input value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="Smarter outbound trips, faster." /></div>
               <div><Label>Support email</Label><Input type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} /></div>
               <div><Label>Support phone</Label><Input value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} /></div>
-              <div className="sm:col-span-2"><Label>Footer text (shown on customer proposal)</Label><Input value={footerText} onChange={(e) => setFooterText(e.target.value)} placeholder="Powered by Global Guides · GST 27XXXXXX" /></div>
+              <div className="sm:col-span-2"><Label>Footer text (shown on customer proposal)</Label><Input value={footerText} onChange={(e) => setFooterText(e.target.value)} placeholder="e.g. your licence or association membership" /></div>
             </div>
           </CardContent>
         </Card>

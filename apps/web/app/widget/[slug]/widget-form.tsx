@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { Input, Label } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { todayIST } from '@/lib/format';
 
-export function WidgetForm({ slug }: { slug: string }) {
+export function WidgetForm({ slug, agencyName, primary, onPrimary }: { slug: string; agencyName: string; primary: string; onPrimary: string }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,14 +38,17 @@ export function WidgetForm({ slug }: { slug: string }) {
           <Check className="w-6 h-6 text-success-600" aria-hidden />
         </div>
         <h2 className="text-lg font-extrabold text-ink">Thanks, we’ve got your request</h2>
-        <p className="text-sm text-[rgb(var(--text-secondary))]">We’ll reply within 24 hours with a trip proposal made for you.</p>
+        <p className="text-sm text-[rgb(var(--text-secondary))]">{agencyName} will get back to you with a trip proposal made for you.</p>
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit} className="px-6 py-6 space-y-4">
-      <input type="text" name="_hp" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
+    <form onSubmit={submit} className="relative px-6 py-6 space-y-4">
+      {/* Honeypot: hidden from people, filled in by robots. */}
+      <div aria-hidden className="absolute -left-[9999px] w-px h-px overflow-hidden">
+        <label>Leave this empty<input type="text" name="_hp" tabIndex={-1} autoComplete="off" /></label>
+      </div>
       <div>
         <Label htmlFor="w-customerName" required>Your name</Label>
         <Input id="w-customerName" name="customerName" required autoComplete="name" placeholder="Rakesh Mehta" />
@@ -76,7 +80,7 @@ export function WidgetForm({ slug }: { slug: string }) {
         </div>
         <div>
           <Label htmlFor="w-travelDate">Travel date</Label>
-          <Input id="w-travelDate" type="date" name="travelDate" className="px-2.5 text-[14px]" />
+          <Input id="w-travelDate" type="date" name="travelDate" min={todayIST()} className="px-2.5 text-[14px]" />
         </div>
         <div>
           <Label htmlFor="w-nights">Nights</Label>
@@ -84,11 +88,14 @@ export function WidgetForm({ slug }: { slug: string }) {
         </div>
       </div>
       {error && <div role="alert" className="rounded-md bg-danger-100 text-danger-500 px-3 py-2 text-sm font-semibold">{error}</div>}
-      <Button type="submit" disabled={busy} className="w-full">
+      <div>
+        <Label htmlFor="w-message">Anything else?</Label>
+        <textarea id="w-message" name="message" maxLength={1000} rows={3} placeholder="Budget, who is travelling, what you'd like to do" className="w-full rounded-md border border-border bg-surface px-3.5 py-2.5 text-[15px] text-ink placeholder:text-[rgb(var(--text-tertiary))] hover:border-border-strong focus:border-crimson-700 focus:outline-none focus:ring-2 focus:ring-crimson-700/15" />
+      </div>
+      <Button type="submit" disabled={busy} className="w-full" style={{ background: primary, color: onPrimary }}>
         {busy ? 'Sending…' : 'Request a proposal'}
       </Button>
-      <p className="text-[12.5px] text-center text-[rgb(var(--text-secondary))]">We’ll reply within 24 hours. No payment needed.</p>
-      <p className="text-[10.5px] text-center text-[rgb(var(--text-tertiary))]">Powered by Global Guides DMC</p>
+      <p className="text-[12.5px] text-center text-[rgb(var(--text-secondary))]">No payment needed. Your details go only to {agencyName}, to reply to this request.</p>
     </form>
   );
 }

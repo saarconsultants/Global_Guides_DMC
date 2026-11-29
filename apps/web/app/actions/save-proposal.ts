@@ -60,7 +60,7 @@ export async function emailProposalToCustomerAction(proposalId: string): Promise
     select: {
       id: true, code: true, name: true, status: true, shareToken: true, pricePaise: true, currency: true, fxRate: true, validUntil: true, createdAt: true,
       lead: { select: { customerName: true, customerEmail: true } },
-      agency: { select: { id: true, name: true, logoUrl: true, primaryColor: true, supportEmail: true, email: true, supportPhone: true, quoteValidityDays: true, status: true } },
+      agency: { select: { id: true, name: true, logoUrl: true, primaryColor: true, supportEmail: true, email: true, supportPhone: true, quoteValidityDays: true, status: true, currency: true } },
     },
   });
   if (!p) return { ok: false, error: 'Proposal not found.' };

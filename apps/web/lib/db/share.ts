@@ -53,10 +53,14 @@ export async function latestVersionToken(p: { id: string; supersededById: string
   return token;
 }
 
-/** Money in the quote's locked currency: the rate saved with the proposal, or today's rate for older rows. */
-export async function proposalMoney(p: { currency: string; fxRate: number | null }) {
-  const currency = (p.currency || 'INR').toUpperCase();
-  const rate = currency === 'INR' ? 1 : p.fxRate ?? (await getDisplayRate(currency));
+/**
+ * Money in the quote's locked currency and rate. Rows saved before quotes kept their rate (fxRate null)
+ * keep showing the agency's display currency at today's rate, as they always did.
+ */
+export async function proposalMoney(p: { currency: string; fxRate: number | null; agency?: { currency: string } | null }) {
+  const locked = p.fxRate != null;
+  const currency = ((locked ? p.currency : p.agency?.currency ?? p.currency) || 'INR').toUpperCase();
+  const rate = currency === 'INR' ? 1 : locked ? p.fxRate! : await getDisplayRate(currency);
   return { currency, rate, fmt: (paise: number | bigint) => formatMoney(paise, currency, rate) };
 }
 
