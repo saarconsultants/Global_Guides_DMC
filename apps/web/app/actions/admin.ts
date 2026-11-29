@@ -100,30 +100,6 @@ export async function deleteCommissionRuleAction(id: string) {
   if (rule?.agencyId) revalidatePath(`/admin/agencies/${rule.agencyId}`);
 }
 
-export async function saveTemplateAction(formData: FormData) {
-  await requireSuperAdmin();
-  const id = String(formData.get('id') ?? '');
-  const data: any = {
-    code:          String(formData.get('code')          ?? `TPL-${Date.now().toString(36).toUpperCase()}`),
-    title:         String(formData.get('title')         ?? 'Untitled template'),
-    region:        String(formData.get('region')        ?? 'EUROPE'),
-    category:      String(formData.get('category')      ?? 'LEISURE'),
-    totalNights:   parseInt(String(formData.get('totalNights') ?? '7'), 10),
-    startingPricePaise: BigInt(parseInt(String(formData.get('startingPriceRupees') ?? '0'), 10) * 100),
-    blurb:         String(formData.get('blurb')         ?? ''),
-    destinations:  String(formData.get('destinations')  ?? '[]'),
-    daysJson:      String(formData.get('daysJson')      ?? '[]'),
-    visaJson:      String(formData.get('visaJson')      ?? '[]'),
-    insuranceJson: String(formData.get('insuranceJson') ?? '{}'),
-    published:     formData.get('published') === 'on',
-    hero:          (formData.get('hero') as string) || null,
-  };
-  if (id) await db.itineraryTemplate.update({ where: { id }, data });
-  else await db.itineraryTemplate.create({ data });
-  revalidatePath('/admin/templates');
-  revalidatePath('/suggested');
-}
-
 export async function deleteTemplateAction(id: string) {
   await requireSuperAdmin();
   await db.itineraryTemplate.delete({ where: { id } });

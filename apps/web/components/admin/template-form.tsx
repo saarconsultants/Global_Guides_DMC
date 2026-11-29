@@ -10,6 +10,7 @@ import { CityCombobox } from '@/components/ui/city-combobox';
 import { findCity } from '@/lib/cities';
 import { Sparkles, Eye, Save, Trash2, Plus, MapPin, AlertTriangle, Check } from 'lucide-react';
 import { statusLabel } from '@/lib/labels';
+import { TEMPLATE_REGIONS, TEMPLATE_CATEGORIES, regionLabel } from '@/lib/db/templates';
 import { Disclosure } from '@/components/admin/admin-ui';
 
 interface DestRow { cityCode: string; nights: number }
@@ -24,13 +25,8 @@ function parseDestRows(json?: string): DestRow[] {
   return [{ cityCode: 'PAR', nights: 3 }];
 }
 
-const REGIONS    = ['EUROPE', 'SE_ASIA', 'MIDDLE_EAST', 'INDIAN_SUB', 'OCEANIA', 'AFRICA', 'AMERICAS'];
-const CATEGORIES = ['LEISURE', 'HONEYMOON', 'FAMILY', 'LUXURY', 'ADVENTURE', 'GROUP'];
-const REGION_LABELS: Record<string, string> = {
-  EUROPE: 'Europe', SE_ASIA: 'South-East Asia', MIDDLE_EAST: 'Middle East', INDIAN_SUB: 'Indian subcontinent',
-  OCEANIA: 'Oceania', AFRICA: 'Africa', AMERICAS: 'Americas',
-};
-const regionLabel = (r: string) => REGION_LABELS[r] ?? statusLabel(r);
+const REGIONS    = TEMPLATE_REGIONS;
+const CATEGORIES = TEMPLATE_CATEGORIES;
 
 export interface TemplateFormValues {
   id?: string;

@@ -1,6 +1,7 @@
 'use server';
 import { db } from '@/lib/db/client';
 import { requireAgency } from '@/lib/auth/ctx';
+import { parseTemplateDestinations } from '@/lib/db/templates';
 import { composeItineraryAction } from './compose-itinerary';
 import type { IntakeForm } from '@/lib/itinerary/types';
 import { redirect } from 'next/navigation';
@@ -25,11 +26,12 @@ export async function cloneTemplateAction(templateId: string): Promise<{ proposa
   // Build a minimal intake form from the template destinations, default 2 adults,
   // departure date = 30 days from today, no flights yet. Compose locally so we get
   // hotels, transfers, days, visa, insurance, prices from mock-inventory.
-  const dests = JSON.parse(tpl.destinations) as any[];
+  const dests = parseTemplateDestinations(tpl.destinations).filter((d) => d.cityCode);
+  if (dests.length === 0) throw new Error('This template has no destinations.');
   const departureDate = new Date(); departureDate.setDate(departureDate.getDate() + 30);
   const intake: IntakeForm = {
     destinations: dests.map((d) => ({
-      cityCode: d.cityCode, cityName: d.cityName, countryCode: d.countryCode ?? '', nights: d.nights ?? 2,
+      cityCode: d.cityCode!, cityName: d.cityName ?? d.cityCode!, countryCode: d.countryCode ?? '', nights: Math.max(1, Math.round(Number(d.nights)) || 2),
     })),
     leavingFromCode: 'PUN', leavingFromName: 'Pune',
     nationality: 'IN',

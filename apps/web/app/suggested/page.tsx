@@ -1,8 +1,11 @@
 import { db } from '@/lib/db/client';
-import { TEMPLATE_CARD_SELECT } from '@/lib/db/templates';
+import Link from 'next/link';
+import { TEMPLATE_CARD_SELECT, TEMPLATE_REGIONS, TEMPLATE_CATEGORIES, regionLabel, parseTemplateDestinations } from '@/lib/db/templates';
+import { statusLabel } from '@/lib/labels';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
+import { PendingSubmitButton } from '@/components/common/pending-submit-button';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { getDisplayMoney } from '@/lib/money-server';
@@ -28,13 +31,18 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
   const { fmt } = await getDisplayMoney();
   const sp = await searchParams;
   const where: any = { published: true };
-  if (sp.region)   where.region   = sp.region;
-  if (sp.category) where.category = sp.category;
+  const region = sp.region && TEMPLATE_REGIONS.includes(sp.region) ? sp.region : undefined;
+  const category = sp.category && TEMPLATE_CATEGORIES.includes(sp.category) ? sp.category : undefined;
+  if (region)   where.region   = region;
+  if (category) where.category = category;
+  // Filter links keep the other filter: "Europe + Honeymoon".
+  const href = (p: { region?: string; category?: string }) => {
+    const q = new URLSearchParams(Object.entries({ region, category, ...p }).filter((e): e is [string, string] => !!e[1]));
+    return q.size ? `/suggested?${q}` : '/suggested';
+  };
 
   const templates = await db.itineraryTemplate.findMany({ where, orderBy: { createdAt: 'desc' }, select: TEMPLATE_CARD_SELECT });
 
-  const regions    = ['EUROPE', 'SE_ASIA', 'MIDDLE_EAST', 'INDIAN_SUB', 'OCEANIA', 'AFRICA', 'AMERICAS'];
-  const categories = ['LEISURE', 'HONEYMOON', 'FAMILY', 'LUXURY', 'ADVENTURE', 'GROUP'];
 
   return (
     <div>
@@ -50,11 +58,12 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
             (instead of five wrapped rows); from sm up they wrap normally. */}
         <div className="space-y-2.5 text-sm">
           <FilterRail label="Region">
-            <FilterPill href="/suggested" label="All" active={!sp.region && !sp.category} />
-            {regions.map((r) => <FilterPill key={r} href={`/suggested?region=${r}`} label={r.replace('_', ' ')} active={sp.region === r} />)}
+            <FilterPill href={href({ region: undefined })} label="All" active={!region} />
+            {TEMPLATE_REGIONS.map((r) => <FilterPill key={r} href={href({ region: r })} label={regionLabel(r)} active={region === r} />)}
           </FilterRail>
           <FilterRail label="Trip type">
-            {categories.map((c) => <FilterPill key={c} href={`/suggested?category=${c}`} label={c} active={sp.category === c} />)}
+            <FilterPill href={href({ category: undefined })} label="All" active={!category} />
+            {TEMPLATE_CATEGORIES.map((c) => <FilterPill key={c} href={href({ category: c })} label={statusLabel(c)} active={category === c} />)}
           </FilterRail>
         </div>
 
@@ -70,16 +79,16 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
         ) : (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {templates.map((t) => {
-              const dests = JSON.parse(t.destinations) as any[];
-              const codes = dests.map((d) => d.cityCode).filter(Boolean);
+              const dests = parseTemplateDestinations(t.destinations);
+              const codes = dests.map((d) => String(d.cityCode ?? '').toUpperCase()).filter(Boolean);
               return (
                 <article key={t.id} className="group flex flex-col rounded-lg bg-surface border border-border-subtle shadow-sm overflow-hidden lift">
                   <div className={`relative h-52 ${regionTint[t.region] ?? 'bg-navy-900'}`}>
                     {(t.hero ?? regionSrc(t.region)) ? <img src={(t.hero ?? regionSrc(t.region))!} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" /> : null}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
                     <div className="absolute top-3 left-3 flex gap-1.5">
-                      <Pill variant="neutral">{t.region.replace('_', ' ')}</Pill>
-                      <Pill variant="ink">{t.category}</Pill>
+                      <Pill variant="neutral">{regionLabel(t.region)}</Pill>
+                      <Pill variant="ink">{statusLabel(t.category)}</Pill>
                     </div>
                     <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between">
                       {codes.length > 0 && <RouteCode codes={codes} />}
@@ -92,7 +101,7 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
                     <div className="mt-3 grid grid-cols-3 gap-2">
                       <div><div className="label">Nights</div><div className="mt-1 font-mono font-bold text-[14px] tnum">{t.totalNights}</div></div>
                       <div><div className="label">Cities</div><div className="mt-1 font-mono font-bold text-[14px] tnum">{dests.length}</div></div>
-                      <div><div className="label">Route</div><div className="mt-1 text-[13px] font-bold truncate">{dests.map((d) => d.cityName).join(' → ')}</div></div>
+                      <div><div className="label">Route</div><div className="mt-1 text-[13px] font-bold truncate">{dests.map((d) => d.cityName ?? d.cityCode).filter(Boolean).join(' → ')}</div></div>
                     </div>
                   </div>
                   <div className="border-t-2 border-dashed border-border-subtle px-4 py-3 flex items-center justify-between">
@@ -101,7 +110,7 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
                       <p className="money text-[19px] text-ink mt-0.5">{fmt(t.startingPricePaise)}</p>
                     </div>
                     <form action={cloneAndRedirectAction.bind(null, t.id)}>
-                      <Button type="submit" size="sm" variant="secondary">Use this package</Button>
+                      <PendingSubmitButton size="sm" variant="secondary" label="Use this package" pendingLabel="Creating draft…" />
                     </form>
                   </div>
                 </article>
@@ -127,6 +136,6 @@ function FilterRail({ label, children }: { label: string; children: React.ReactN
 
 function FilterPill({ href, label, active }: { href: string; label: string; active: boolean }) {
   return (
-    <a href={href} className={`shrink-0 whitespace-nowrap px-3 h-11 sm:h-9 inline-flex items-center rounded-md text-[12.5px] font-bold border transition-colors cursor-pointer ${active ? 'bg-ink text-white border-ink' : 'bg-surface text-navy-700 border-border hover:border-border-strong'}`}>{label}</a>
+    <Link href={href as any} aria-current={active ? 'page' : undefined} className={`shrink-0 whitespace-nowrap px-3 h-11 sm:h-9 inline-flex items-center rounded-md text-[12.5px] font-bold border transition-colors cursor-pointer ${active ? 'bg-ink text-white border-ink' : 'bg-surface text-navy-700 border-border hover:border-border-strong'}`}>{label}</Link>
   );
 }
