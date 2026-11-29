@@ -9,13 +9,13 @@ import { encodeRooms } from '@/lib/hotels/occupancy';
 import type { Room } from '@/lib/itinerary/types';
 import { HeroCell, HeroSubmit, HeroDate, heroControl } from '@/components/ui/hero-search';
 import { findCity, CITIES } from '@/lib/cities';
-import { cn } from '@/lib/utils';
+import { cn, addDaysIso } from '@/lib/utils';
+import { todayIST } from '@/lib/format';
 
 type Tab = 'flights' | 'hotels' | 'activities' | 'ai';
 
-function iso(daysFromNow: number) {
-  const d = new Date(); d.setDate(d.getDate() + daysFromNow); return d.toISOString().slice(0, 10);
-}
+// India calendar date, so 'today' is not yesterday between midnight and 5:30 am.
+const iso = (daysFromNow: number) => addDaysIso(todayIST(), daysFromNow);
 
 const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'flights', label: 'Flights', icon: Plane },
