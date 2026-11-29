@@ -22,7 +22,7 @@ export function EmailCustomerButton({ proposalId, email }: { proposalId: string;
         else toast.error('Email not sent', r.error);
       }}
     >
-      {busy ? <Spinner size="xs" /> : <Mail className="w-3 h-3" aria-hidden />}{busy ? 'Sending…' : 'Email to customer'}
+      {busy ? <Spinner size="xs" /> : <Mail className="w-3 h-3" aria-hidden />}{busy ? 'Sending…' : 'Email'}
     </button>
   );
 }
@@ -44,7 +44,7 @@ export function CopyWhatsAppButton({ proposalId, shareToken, code, customerName 
         }
       }}
     >
-      <MessageCircle className="w-3 h-3" aria-hidden />Copy WhatsApp message
+      <MessageCircle className="w-3 h-3" aria-hidden />WhatsApp
     </button>
   );
 }

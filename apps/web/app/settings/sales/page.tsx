@@ -138,7 +138,7 @@ export default async function SalesSettingsPage() {
         <Card>
           <CardContent className="pt-6 text-xs text-[rgb(var(--text-secondary))]">
             <strong className="text-ink block mb-1">How this works</strong>
-            <p>When you save a proposal, each product (hotels, transfers, activities, flights, visa) is priced at supplier net cost plus the markup % that applies to it: a matching destination or season rule first, then the product&apos;s own markup, then the default. A markup you type in the Save dialog replaces these for that proposal. The customer sees only the marked-up total. Your wallet is debited at net cost when the booking is confirmed.</p>
+            <p>When you save a proposal, each product (hotels, transfers, activities, {flightsOn ? 'flights, ' : ''}visa) is priced at supplier net cost plus the markup % that applies to it: a matching destination or season rule first, then the product&apos;s own markup, then the default. A markup you type in the Save dialog replaces these for that proposal. The customer sees only the marked-up total. Your wallet is debited at net cost when the booking is confirmed.</p>
           </CardContent>
         </Card>
 

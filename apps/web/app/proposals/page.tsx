@@ -172,7 +172,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
                       <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap text-[rgb(var(--text-secondary))]">{formatDateIST(p.createdAt)}</td>
                       <td className="py-3 pr-4 money text-right">{fmt(p.pricePaise)}</td>
                       <td className="py-3 pr-4"><StatusPills p={p} /></td>
-                      <td className="py-3 pr-4 min-w-[26rem]">
+                      <td className="py-3 pr-4 min-w-[32rem]">
                         <ProposalActions p={p} emailOn={emailOn} walletBalance={actor.agency?.walletPaise ?? 0n} creditLimit={actor.agency?.creditLimitPaise ?? 0n} />
                       </td>
                     </tr>
