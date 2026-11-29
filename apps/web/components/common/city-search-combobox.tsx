@@ -1,5 +1,5 @@
 'use client';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
 import { MapPin } from 'lucide-react';
 import { searchSupportedCities, cityByCode, type SupportedCity } from '@/lib/supported-cities';
 
@@ -13,14 +13,17 @@ interface Props {
   searchMore?: (query: string) => Promise<SupportedCity[]>;   // further matches from a supplier, as the agent types
 }
 
-// Autocomplete over the Hotelbeds-supported destinations (used by Hotels,
-// Activities, and Transfers search forms). Same UX as the flight airport
-// combobox; restricts to cities we have live coverage for.
+// Destination autocomplete for the Hotels, Activities and Transfers search forms (pass `cities`
+// for the list to search). Same UX as the flight airport combobox, and the same ARIA combobox:
+// options are not tab stops, the active one is announced, and Tab or a click away closes it.
 export function CitySearchCombobox({ value, onChange, label, placeholder = 'Search destination', bare, cities, searchMore }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const uid = useId();
+  const listId = `${uid}-list`;
+  const optId = (i: number) => `${uid}-opt-${i}`;
 
   const selected = cities?.find((c) => c.code === value.toUpperCase()) ?? cityByCode(value);
   // A supplier-only code means nothing to read while its list is still loading.
@@ -51,8 +54,13 @@ export function CitySearchCombobox({ value, onChange, label, placeholder = 'Sear
     setOpen(false);
   }
 
+  useEffect(() => {
+    if (open) document.getElementById(optId(active))?.scrollIntoView({ block: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, open]);
+
   function onKey(e: React.KeyboardEvent) {
-    if (!open) return;
+    if (!open) { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(i + 1, results.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); if (results[active]) pick(results[active]!); }
@@ -60,11 +68,17 @@ export function CitySearchCombobox({ value, onChange, label, placeholder = 'Sear
   }
 
   return (
-    <div ref={wrapRef} className="relative">
-      {!bare && <label className="block text-sm font-medium text-[rgb(var(--text-secondary))] mb-1.5">{label}</label>}
+    <div ref={wrapRef} className="relative" onBlur={(e) => { if (!wrapRef.current?.contains(e.relatedTarget as Node)) setOpen(false); }}>
+      {!bare && <label htmlFor={`${uid}-input`} className="block text-sm font-medium text-[rgb(var(--text-secondary))] mb-1.5">{label}</label>}
       <div className="relative">
         {!bare && <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[rgb(var(--text-tertiary))]" />}
         <input
+          id={`${uid}-input`}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={open && results[active] ? optId(active) : undefined}
           value={open ? query : displayWhenClosed}
           onChange={(e) => { setQuery(e.target.value); setActive(0); setOpen(true); }}
           onFocus={() => { setQuery(''); setOpen(true); }}
@@ -81,22 +95,24 @@ export function CitySearchCombobox({ value, onChange, label, placeholder = 'Sear
       {open && (
         <div className="gg-pop origin-top absolute z-30 mt-1 w-full min-w-[260px] bg-surface rounded-md shadow-xl border border-border-subtle overflow-hidden max-h-72 overflow-y-auto">
           {results.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-[rgb(var(--text-secondary))]">No destinations match “{query}”.</p>
-          ) : results.map((c, i) => (
-            <button
+            <p role="status" className="px-4 py-3 text-sm text-[rgb(var(--text-secondary))]">No destinations match “{query}”.</p>
+          ) : <div role="listbox" id={listId} aria-label={label}>{results.map((c, i) => (
+            <div
               key={c.code}
-              type="button"
+              id={optId(i)}
+              role="option"
+              aria-selected={i === active}
               onMouseDown={(e) => { e.preventDefault(); pick(c); }}
               onMouseEnter={() => setActive(i)}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors ${i === active ? 'bg-surface-2' : 'hover:bg-surface-2'}`}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer transition-colors ${i === active ? 'bg-surface-2' : 'hover:bg-surface-2'}`}
             >
               <MapPin className="w-4 h-4 text-[rgb(var(--text-tertiary))] flex-shrink-0" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-ink truncate">{c.name}</p>
                 <p className="text-xs text-[rgb(var(--text-secondary))] truncate">{c.country}{c.note ? ` · ${c.note}` : ''}</p>
               </div>
-            </button>
-          ))}
+            </div>
+          ))}</div>}
         </div>
       )}
     </div>

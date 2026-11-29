@@ -46,7 +46,7 @@ export function SortableDestinationRow({ id, index, cityCode, nights, disabledCo
         <GripVertical className="w-4 h-4" />
       </button>
       <span className="col-start-2 row-start-1 w-7 h-7 inline-flex items-center justify-center rounded-[6px] bg-ink text-white font-mono text-[12px] font-bold tnum">{index + 1}</span>
-      <div className="col-start-3 row-start-1 min-w-0"><CityCombobox value={cityCode} onChange={onChangeCity} disabledCodes={disabledCodes} placeholder="Pick destination" /></div>
+      <div className="col-start-3 row-start-1 min-w-0"><CityCombobox value={cityCode} onChange={onChangeCity} disabledCodes={disabledCodes} placeholder="Pick destination" label={`Destination ${index + 1}`} /></div>
       <select aria-label={`Nights in destination ${index + 1}`} value={nights} onChange={(e) => onChangeNights(parseInt(e.target.value, 10))} className="control col-start-3 row-start-2 sm:col-start-4 sm:row-start-1 px-3 sm:px-3.5">
         {[1,2,3,4,5,6,7,10,14].map((n) => <option key={n} value={n}>{n} night{n !== 1 ? 's' : ''}</option>)}
       </select>

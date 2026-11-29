@@ -52,7 +52,8 @@ export function RoomsGuestsPicker({ value, onChange }: { value: Room[]; onChange
   }
 
   return (
-    <div ref={wrap} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(true); } }}>
+    <div ref={wrap} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(true); } }}
+      onBlur={(e) => { if (open && e.relatedTarget && !wrap.current?.contains(e.relatedTarget as Node)) close(); }}>
       <button
         ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open}
         onClick={() => { if (!open) { setDraft(toDraft(value)); setShowErrors(false); } setOpen(!open); }}

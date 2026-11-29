@@ -192,7 +192,7 @@ function NewItineraryForm() {
           <section className="p-4 sm:p-5 lg:p-6">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="text-[16px] font-extrabold text-ink">Destinations</h2>
-              <p className="text-[12.5px] text-[rgb(var(--text-secondary))]">Drag to reorder · <span className="text-success-600 font-bold">Live</span> = full hotel inventory</p>
+              <p className="text-[12.5px] text-[rgb(var(--text-secondary))]">Drag to reorder</p>
             </div>
             <div className="mt-3">
               <DndContext id="trip-destinations" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
