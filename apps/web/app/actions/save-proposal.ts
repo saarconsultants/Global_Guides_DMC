@@ -9,6 +9,8 @@ export async function saveProposalAction(args: {
   markupPct?: number;
   /** Set when the builder is editing a saved proposal: it is updated, not duplicated. */
   proposalId?: string;
+  /** The lead this trip was started from: the new quote is added to it instead of a new lead. */
+  leadId?: string;
 }): Promise<{ ok: true; id: string; code: string; shareToken: string } | { ok: false; error: string }> {
   try {
     const r = await (args.proposalId ? updateProposal : saveProposal)({
@@ -18,6 +20,7 @@ export async function saveProposalAction(args: {
       customerEmail: args.customer?.email,
       customerPhone: args.customer?.phone,
       markupPct: args.markupPct,
+      leadId: args.leadId,
     });
     revalidatePath('/proposals');
     revalidatePath('/leads');

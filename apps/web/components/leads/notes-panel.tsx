@@ -9,6 +9,7 @@ import { addLeadNoteAction, deleteLeadNoteAction } from '@/app/actions/leads';
 import { Phone, Mail, MessageCircle, Pencil, Cog, Trash2 } from 'lucide-react';
 import { ActionForm } from '@/components/ui/action-form';
 import { EmptyState } from '@/components/ui/empty-state';
+import { formatDateTimeIST } from '@/lib/format';
 
 type NoteKind = 'NOTE' | 'CALL' | 'EMAIL' | 'WHATSAPP' | 'SYSTEM';
 
@@ -17,6 +18,7 @@ interface NoteRow {
   body: string;
   kind: string;
   authorName: string | null;
+  authorId: string | null;
   createdAt: string;
 }
 
@@ -49,12 +51,13 @@ export function LeadNotesPanel({ leadId, notes, currentUserId, isOwner }: Props)
     fd.set('kind', kind);
     start(async () => {
       try {
-        await addLeadNoteAction(leadId, fd);
+        const r = await addLeadNoteAction(leadId, fd);
+        if (!r.ok) { toast.error('Could not save', r.error); return; }
         setBody('');
         toast.success('Note added');
         ref.current?.focus();
-      } catch (err: any) {
-        toast.error('Could not save', err?.message);
+      } catch {
+        toast.error('Could not save', 'Check your connection and try again.');
       }
     });
   }
@@ -65,9 +68,9 @@ export function LeadNotesPanel({ leadId, notes, currentUserId, isOwner }: Props)
         <h2 className="text-lg font-semibold text-ink">Notes &amp; activity</h2>
 
         <form onSubmit={submit} className="space-y-2">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Note type">
             {(['NOTE','CALL','EMAIL','WHATSAPP'] as const).map((k) => (
-              <button key={k} type="button" onClick={() => setKind(k)} className={`px-3 h-8 inline-flex items-center gap-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${kind === k ? 'bg-navy-900 text-white border-navy-900' : 'bg-surface text-navy-700 border-border hover:bg-navy-50'}`}>
+              <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`px-3 h-8 inline-flex items-center gap-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${kind === k ? 'bg-navy-900 text-white border-navy-900' : 'bg-surface text-navy-700 border-border hover:bg-navy-50'}`}>
                 {kindMeta[k].icon}{kindMeta[k].label}
               </button>
             ))}
@@ -95,7 +98,8 @@ export function LeadNotesPanel({ leadId, notes, currentUserId, isOwner }: Props)
           )}
           {notes.map((n) => {
             const meta = kindMeta[(n.kind as NoteKind)] ?? kindMeta.NOTE;
-            const canDelete = isOwner || true; // both owner + author can delete; author check on server side
+            // Same rule as the server: the note's author or the agency owner.
+            const canDelete = isOwner || (n.authorId !== null && n.authorId === currentUserId);
             return (
               <div key={n.id} className="group flex gap-3 pb-3 border-b border-border-subtle last:border-0">
                 <span className={`mt-0.5 inline-flex items-center justify-center w-7 h-7 rounded-full ${n.kind === 'SYSTEM' ? 'bg-warning-100 text-warning-500' : 'bg-crimson-50 text-crimson-700'} flex-shrink-0`}>{meta.icon}</span>
@@ -103,7 +107,7 @@ export function LeadNotesPanel({ leadId, notes, currentUserId, isOwner }: Props)
                   <div className="flex items-center gap-2 flex-wrap">
                     <Pill variant={meta.pill}>{meta.label}</Pill>
                     <span className="text-xs text-[rgb(var(--text-secondary))]">{n.authorName ?? 'System'}</span>
-                    <span className="text-xs text-[rgb(var(--text-tertiary))]">{new Date(n.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="text-xs text-[rgb(var(--text-tertiary))]">{formatDateTimeIST(n.createdAt)}</span>
                   </div>
                   <p className="text-sm text-[rgb(var(--text-primary))] mt-1 whitespace-pre-wrap leading-relaxed">{n.body}</p>
                 </div>

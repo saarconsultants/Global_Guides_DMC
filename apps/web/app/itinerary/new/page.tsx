@@ -127,7 +127,7 @@ function NewItineraryForm() {
     setComposing(true);
     try {
       const itin = await composeItineraryAction(intake);
-      upsert(itin);
+      upsert({ ...itin, leadId: params.get('lead') || undefined });
       router.push(`/itinerary/${itin.id}/customize`);
     } catch (err: any) {
       console.error('[itinerary-new] compose failed', err);

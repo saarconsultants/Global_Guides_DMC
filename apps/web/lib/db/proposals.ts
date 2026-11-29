@@ -3,10 +3,9 @@
 import { randomBytes } from 'node:crypto';
 import { db } from './client';
 import { requireAgency } from '@/lib/auth/ctx';
-import { requirePermission } from '@/lib/auth/permissions';
+import { leadScope, requirePermission } from '@/lib/auth/permissions';
 import { itineraryNetPaise, validateItineraryPrices } from '@/lib/itinerary/price';
 import { computeAndRecordCommissions } from './commissions';
-import { emitNotification } from './notifications';
 import { parseMarkupRules, resolveTripMarkupPct } from '@/lib/markup';
 import type { Itinerary } from '@/lib/itinerary/types';
 
@@ -27,6 +26,7 @@ export interface SaveProposalArgs {
   customerEmail?: string;
   customerPhone?: string;
   markupPct?: number;        // override of agency default
+  leadId?: string;           // add the new quote to this lead (one the actor may see) instead of creating one
 }
 
 /**
@@ -121,7 +121,28 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
   // The builder's price is the supplier-net total; the agent's markup goes on top at save.
   const price = await priceProposal(actor.agencyId, it, args.markupPct);
 
-  const lead = await db.lead.create({
+  const trip = {
+    destinations: it.destinations.map((d) => d.cityCode).join(','),
+    travelDate: new Date(it.intake.departureDate),
+    nights: it.destinations.reduce((s, d) => s + d.nights, 0),
+  };
+  const name = args.customerName?.trim();
+  const existing = args.leadId
+    ? await db.lead.findFirst({ where: { id: args.leadId, agencyId: actor.agencyId, ...leadScope(actor) }, select: { id: true, status: true } })
+    : null;
+  const lead = existing
+    ? await db.lead.update({
+        where: { id: existing.id },
+        data: {
+          ...trip,
+          // The save dialog sends a placeholder for a blank name: keep the lead's real details.
+          ...(name && name !== 'Unknown customer' ? { customerName: name } : {}),
+          ...(args.customerEmail ? { customerEmail: args.customerEmail } : {}),
+          ...(args.customerPhone ? { customerPhone: args.customerPhone } : {}),
+          ...(existing.status === 'NEW' ? { status: 'QUOTED' } : {}),
+        },
+      })
+    : await db.lead.create({
     data: {
       agencyId: actor.agencyId,
       customerName: args.customerName ?? 'Unknown customer',
@@ -157,15 +178,8 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
   // Record commission ledger entries (platform revenue)
   await computeAndRecordCommissions(proposal.id);
 
-  // Notify the agency that a new proposal is out the door
-  await emitNotification({
-    agencyId: actor.agencyId,
-    userId: actor.userId,
-    kind: 'PROPOSAL_SENT',
-    title: `Proposal ${proposal.code} saved`,
-    body: `${args.customerName ?? 'Unknown customer'} · ${tripName(it)}`,
-    href: `/proposals`,
-  });
+  // No bell entry for your own save: the bell is for what customers and teammates do.
+  if (existing) await db.leadNote.create({ data: { leadId: lead.id, authorId: actor.userId, kind: 'SYSTEM', body: `Quote ${proposal.code} added` } });
 
   return { id: proposal.id, code: proposal.code, shareToken: proposal.shareToken };
 }
@@ -286,12 +300,23 @@ export async function reviseProposal(sourceId: string): Promise<{ id: string; co
   return { id: next.id, code: next.code };
 }
 
-export interface LeadListFilter { q?: string; status?: string }
+export interface LeadListFilter {
+  q?: string; status?: string;
+  /** Only leads whose follow-up is due on or before this cutoff (see lib/leads/form followUpDueCutoff). */
+  dueBy?: Date;
+  /** Only leads assigned to this user. */
+  assigneeId?: string;
+  from?: Date; to?: Date;       // created between (inclusive)
+  take?: number;
+}
 
 export async function listLeads(filter: LeadListFilter = {}) {
   const actor = await requireAgency();
-  const where: any = { agencyId: actor.agencyId };
+  const where: any = { agencyId: actor.agencyId, AND: [leadScope(actor)] };
   if (filter.status) where.status = filter.status;
+  if (filter.assigneeId) where.assigneeId = filter.assigneeId;
+  if (filter.dueBy) { where.followUpAt = { lte: filter.dueBy }; where.status = filter.status ?? { notIn: ['BOOKED', 'LOST'] }; }
+  if (filter.from || filter.to) where.createdAt = { ...(filter.from && { gte: filter.from }), ...(filter.to && { lte: filter.to }) };
   if (filter.q) {
     const q = filter.q.trim();
     where.OR = [
@@ -303,9 +328,12 @@ export async function listLeads(filter: LeadListFilter = {}) {
     ];
   }
   return db.lead.findMany({
-    where, orderBy: { createdAt: 'desc' },
-    include: { proposals: { select: { id: true, code: true, pricePaise: true, status: true } } },
-    take: 200,
+    where, orderBy: filter.dueBy ? { followUpAt: 'asc' } : { createdAt: 'desc' },
+    include: {
+      proposals: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, pricePaise: true, status: true } },
+      assignee: { select: { id: true, name: true, email: true } },
+    },
+    take: filter.take ?? 200,
   });
 }
 

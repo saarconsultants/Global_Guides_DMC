@@ -2,6 +2,29 @@
 // (leads, proposals, bookings, supplier items, agencies). The stored value
 // never changes; only what agents see does.
 
+/** Lead stages, in pipeline order. The stored value; show it with statusLabel(). */
+export const LEAD_STATUSES = ['NEW', 'QUOTED', 'FOLLOWUP', 'ACCEPTED', 'BOOKED', 'LOST'] as const;
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+export const isLeadStatus = (s: string): s is LeadStatus => (LEAD_STATUSES as readonly string[]).includes(s);
+
+/** Pill colour per lead stage. */
+export const LEAD_STATUS_VARIANT: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = {
+  NEW: 'info', QUOTED: 'neutral', FOLLOWUP: 'warning', ACCEPTED: 'success', BOOKED: 'success', LOST: 'danger',
+};
+
+/** Where a lead came from, in plain words. Internal seed markers return null (never shown). */
+const LEAD_SOURCE_LABELS: Record<string, string> = {
+  manual: 'added by hand', builder: 'trip builder', widget: 'website form', 'adhoc-group': 'group request',
+  group_request: 'group request', phone: 'phone call', whatsapp: 'WhatsApp', email: 'email', walk_in: 'walk-in',
+  referral: 'referral', social: 'social media', other: 'other',
+};
+export function leadSourceLabel(source: string | null | undefined): string | null {
+  if (!source || source === 'demo-seed') return null;
+  return LEAD_SOURCE_LABELS[source] ?? statusLabel(source).toLowerCase();
+}
+/** Sources an agent can pick when adding a lead by hand. */
+export const MANUAL_LEAD_SOURCES = ['phone', 'whatsapp', 'email', 'walk_in', 'referral', 'social', 'other'] as const;
+
 const STATUS_LABELS: Record<string, string> = {
   // Leads
   NEW: 'New',

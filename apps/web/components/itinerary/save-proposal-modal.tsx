@@ -6,6 +6,8 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Check, Copy, ExternalLink, MessageCircle, Mail, Percent } from 'lucide-react';
+import { waNumber } from '@/lib/utils';
+import { markProposalSentAction } from '@/app/actions/mark-sent';
 
 interface Props {
   open: boolean;
@@ -69,10 +71,12 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
   const emailBody    = result ? `Hi ${customerFirstName},\n\nHere is the trip proposal we just put together for you (${result.code}).\n\nView, accept, or request changes here:\n${shareUrl}\n\nLet me know if you'd like any tweaks.\n\nWarm regards,` : '';
 
   function waUrl() {
-    const phoneClean = phone.replace(/\D/g, '');
+    const phoneClean = waNumber(phone);
     if (phoneClean) return `https://wa.me/${phoneClean}?text=${encodeURIComponent(whatsappText)}`;
     return `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
   }
+  // Sharing the link is what makes a draft "Sent".
+  const markSent = () => { if (result) void markProposalSentAction(result.code).catch(() => {}); };
   function mailtoUrl() {
     const to = email ? encodeURIComponent(email) : '';
     return `mailto:${to}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
@@ -123,7 +127,7 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
             <Label>Customer share link</Label>
             <div className="flex items-center gap-2">
               <Input value={shareUrl} readOnly className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-              <Button size="icon" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl); toast.success('Link copied'); }} aria-label="Copy link" title="Copy link">
+              <Button size="icon" variant="secondary" onClick={() => { navigator.clipboard.writeText(shareUrl).then(() => { toast.success('Link copied'); markSent(); }, () => toast.error('Could not copy', 'Select the link and copy it by hand.')); }} aria-label="Copy link" title="Copy link">
                 <Copy className="w-4 h-4" />
               </Button>
             </div>
@@ -134,10 +138,10 @@ export function SaveProposalModal({ open, onClose, defaultMarkupPct, netPaise, e
           <div>
             <Label>Share now</Label>
             <div className="grid grid-cols-2 gap-2">
-              <a href={waUrl()} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-[#107C41] text-white text-sm font-semibold hover:bg-[#0B6334] transition-colors">
+              <a href={waUrl()} target="_blank" rel="noreferrer" onClick={markSent} className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-[#107C41] text-white text-sm font-semibold hover:bg-[#0B6334] transition-colors">
                 <MessageCircle className="w-4 h-4" />WhatsApp
               </a>
-              <a href={mailtoUrl()} className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-action-500 text-white text-sm font-semibold hover:bg-action-600 transition-colors">
+              <a href={mailtoUrl()} onClick={markSent} className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md bg-action-500 text-white text-sm font-semibold hover:bg-action-600 transition-colors">
                 <Mail className="w-4 h-4" />Email
               </a>
             </div>

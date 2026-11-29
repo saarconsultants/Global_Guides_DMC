@@ -1,92 +1,127 @@
+import type { Metadata } from 'next';
 import { db } from '@/lib/db/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
-import { statusLabel } from '@/lib/labels';
+import { LEAD_STATUSES, LEAD_STATUS_VARIANT, leadSourceLabel, statusLabel } from '@/lib/labels';
 import { Button, ButtonLink, buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { requireAgency } from '@/lib/auth/ctx';
-import { formatDateShort, formatDayMonth } from '@/lib/utils';
+import { can, leadScope } from '@/lib/auth/permissions';
+import { formatDateIST, formatDateTimeIST, formatInr, formatTripDate, todayIST } from '@/lib/format';
+import { waNumber } from '@/lib/utils';
+import { followUpDueCutoff, leadFormValues } from '@/lib/leads/form';
 import { getDisplayMoney } from '@/lib/money-server';
-import { setLeadStatusAction } from '@/app/actions/leads';
+import { assignLeadAction, setLeadFollowUpAction, setLeadStatusAction } from '@/app/actions/leads';
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import { RouteCode } from '@/components/ui/pass';
 import Link from 'next/link';
 import { ArrowLeft, Mail, Phone, FileText, ExternalLink, MessageCircle, Sparkles } from 'lucide-react';
 import { LeadNotesPanel } from '@/components/leads/notes-panel';
+import { LeadActions } from '@/components/leads/lead-actions';
+import { SendProposalLink } from '@/components/leads/send-proposal-link';
 import { ActionForm } from '@/components/ui/action-form';
 
 export const dynamic = 'force-dynamic';
 
-const statusVariant: Record<string, 'info' | 'neutral' | 'warning' | 'success' | 'danger'> = {
-  NEW: 'info', QUOTED: 'neutral', FOLLOWUP: 'warning', BOOKED: 'success', LOST: 'danger',
-};
 const proposalStatusVariant: Record<string, 'info' | 'neutral' | 'success' | 'danger'> = {
-  DRAFT: 'neutral', SENT: 'info', VIEWED: 'info', ACCEPTED: 'success', BOOKED: 'success', DECLINED: 'danger',
+  DRAFT: 'neutral', SENT: 'info', VIEWED: 'info', ACCEPTED: 'success', BOOKED: 'success', DECLINED: 'danger', SUPERSEDED: 'neutral',
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const actor = await requireAgency();
+  const { id } = await params;
+  const l = await db.lead.findFirst({ where: { id, agencyId: actor.agencyId, ...leadScope(actor) }, select: { customerName: true } });
+  return { title: l?.customerName ?? 'Lead' };
+}
 
 export default async function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { fmt } = await getDisplayMoney();
   const actor = await requireAgency();
   const { id } = await params;
-  // Lead + notes in parallel (notes are discarded if the lead isn't this agency's).
+  // Lead + notes in parallel (notes are discarded if the lead isn't one this person may see).
   // Proposals: list columns only, not the itinerary JSON.
-  const [lead, noteRows] = await Promise.all([
+  const [lead, noteRows, team] = await Promise.all([
     db.lead.findFirst({
-      where: { id, agencyId: actor.agencyId },
-      include: { proposals: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, name: true, status: true, pricePaise: true, shareToken: true, createdAt: true, updatedAt: true, lastViewedAt: true, acceptedAt: true, destinations: true } } },
+      where: { id, agencyId: actor.agencyId, ...leadScope(actor) },
+      include: {
+        assignee: { select: { id: true, name: true, email: true } },
+        proposals: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, name: true, status: true, pricePaise: true, shareToken: true, createdAt: true, updatedAt: true, sentAt: true, lastViewedAt: true, acceptedAt: true, declinedAt: true, destinations: true } },
+      },
     }),
     db.leadNote.findMany({ where: { leadId: id }, orderBy: { createdAt: 'desc' }, take: 100 }),
+    db.user.findMany({ where: { agencyId: actor.agencyId }, select: { id: true, name: true, email: true }, orderBy: { createdAt: 'asc' } }),
   ]);
   if (!lead) notFound();
 
-  const authorIds = Array.from(new Set(noteRows.map((n) => n.authorId).filter(Boolean) as string[]));
-  const authors = authorIds.length ? await db.user.findMany({ where: { id: { in: authorIds } }, select: { id: true, name: true, email: true } }) : [];
-  const authorMap = new Map(authors.map((a) => [a.id, a.name ?? a.email] as const));
+  const userName = new Map(team.map((u) => [u.id, u.name ?? u.email] as const));
   const notes = noteRows.map((n) => ({
-    id: n.id, body: n.body, kind: n.kind,
-    authorName: n.authorId ? authorMap.get(n.authorId) ?? null : null,
+    id: n.id, body: n.body, kind: n.kind, authorId: n.authorId,
+    authorName: n.authorId ? userName.get(n.authorId) ?? null : null,
     createdAt: n.createdAt.toISOString(),
   }));
 
-  // Internal seed/import markers never show to agents.
-  const sourceLabel = lead.source && lead.source !== 'demo-seed' ? lead.source : null;
-  const destCodes = (lead.destinations ?? '').split(',').map((c) => c.trim()).filter(Boolean);
+  const sourceLabel = leadSourceLabel(lead.source);
+  const destCodes = (lead.destinations ?? '').split(',').map((c) => c.trim()).filter((c) => c && c !== 'Unspecified');
   const h = await headers();
   const origin = `${h.get('x-forwarded-proto') ?? 'https'}://${h.get('x-forwarded-host') ?? h.get('host') ?? ''}`;
 
-  const totalQuoted = lead.proposals.reduce((s, p) => s + Number(p.pricePaise), 0);
-  const latestProposal = lead.proposals[0];
+  // Replaced versions repeat the same trip, so they are not added again.
+  const live = lead.proposals.filter((p) => p.status !== 'SUPERSEDED');
+  const totalQuoted = live.reduce((s, p) => s + Number(p.pricePaise), 0);
+  const latestProposal = live[0];
+  const canAssign = can(actor.role, 'lead.viewAll');
+  const followUpDue = !!lead.followUpAt && lead.followUpAt <= followUpDueCutoff(todayIST()) && lead.status !== 'BOOKED' && lead.status !== 'LOST';
 
-  // Build a simple activity timeline from lead + proposal events
-  const events: Array<{ at: Date; title: string; sub?: string; icon: 'create' | 'quote' | 'view' | 'accept' | 'decline' | 'book' }> = [];
-  events.push({ at: lead.createdAt, title: sourceLabel ? `Lead created · ${sourceLabel}` : 'Lead created', sub: `Status: ${statusLabel(lead.status)}`, icon: 'create' });
+  // "New trip" starts the builder with this lead's request and saves the quote onto this lead.
+  const tripParams = new URLSearchParams({ lead: lead.id });
+  if (destCodes.length) tripParams.set('dest', destCodes.join(','));
+  if (lead.nights) tripParams.set('nights', String(lead.nights));
+  if (lead.travelDate) tripParams.set('date', lead.travelDate.toISOString().slice(0, 10));
+  if (lead.adults) tripParams.set('adults', String(lead.adults));
+  const newTripHref = `/itinerary/new?${tripParams}`;
+
+  // A simple activity timeline from lead + proposal events
+  const events: Array<{ at: Date; title: string; sub?: string }> = [];
+  events.push({ at: lead.createdAt, title: sourceLabel ? `Lead created · ${sourceLabel}` : 'Lead created' });
   for (const p of lead.proposals) {
-    events.push({ at: p.createdAt, title: `Proposal ${p.code} sent`, sub: `${p.name} · ${fmt(p.pricePaise)}`, icon: 'quote' });
-    if (p.lastViewedAt) events.push({ at: p.lastViewedAt, title: `Customer viewed ${p.code}`, icon: 'view' });
-    if (p.acceptedAt)   events.push({ at: p.acceptedAt,   title: `Customer accepted ${p.code}`, icon: 'accept' });
-    if (p.status === 'DECLINED') events.push({ at: p.updatedAt, title: `Customer declined ${p.code}`, icon: 'decline' });
-    if (p.status === 'BOOKED')   events.push({ at: p.updatedAt, title: `Booked from ${p.code}`, icon: 'book' });
+    events.push({ at: p.createdAt, title: `Proposal ${p.code} created`, sub: `${p.name} · ${fmt(p.pricePaise)}` });
+    if (p.sentAt) events.push({ at: p.sentAt, title: `Proposal ${p.code} sent` });
+    if (p.lastViewedAt) events.push({ at: p.lastViewedAt, title: `Customer viewed ${p.code}` });
+    if (p.acceptedAt)   events.push({ at: p.acceptedAt,   title: `Customer accepted ${p.code}` });
+    if (p.status === 'DECLINED') events.push({ at: p.declinedAt ?? p.updatedAt, title: `Customer declined ${p.code}` });
+    if (p.status === 'BOOKED')   events.push({ at: p.updatedAt, title: `Booked from ${p.code}` });
   }
   events.sort((a, b) => b.at.getTime() - a.at.getTime());
 
+  const reach = (phone: string) => `https://wa.me/${waNumber(phone)}`;
+  const assigneeName = lead.assignee ? (lead.assignee.id === actor.userId ? 'You' : (lead.assignee.name ?? lead.assignee.email)) : null;
+
   return (
     <div className="shell py-8 lg:py-10 space-y-6 overflow-x-clip">
-      <Link href="/leads" className="inline-flex items-center gap-1.5 text-sm text-[rgb(var(--text-secondary))] hover:text-ink"><ArrowLeft className="w-4 h-4" />Back to leads</Link>
+      <Link href="/leads" className="inline-flex items-center gap-1.5 text-sm text-[rgb(var(--text-secondary))] hover:text-ink"><ArrowLeft className="w-4 h-4" aria-hidden />Back to leads</Link>
 
       <PageHeader
         title={lead.customerName}
-        description={[lead.customerEmail, lead.customerPhone, `Created ${formatDateShort(lead.createdAt)}${sourceLabel ? ` via ${sourceLabel}` : ''}`].filter(Boolean).join(' · ')}
+        description={[lead.customerEmail, lead.customerPhone, `Created ${formatDateIST(lead.createdAt)}${sourceLabel ? ` from the ${sourceLabel}` : ''}`].filter(Boolean).join(' · ')}
         actions={
           <>
-            <ActionForm action={setLeadStatusAction.bind(null, lead.id)} success="Lead status updated" className="inline-flex items-center gap-2">
-              <select name="status" aria-label="Lead status" defaultValue={lead.status} className="control h-9 w-auto min-w-[140px] text-sm px-3">
-                {Object.keys(statusVariant).map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
+            <ActionForm action={setLeadStatusAction.bind(null, lead.id)} success="Lead stage updated" className="inline-flex items-center gap-2">
+              <select name="status" aria-label="Lead stage" defaultValue={lead.status} className="control h-9 w-auto min-w-[140px] text-sm px-3">
+                {LEAD_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
               </select>
               <Button size="sm" variant="secondary" type="submit">Update</Button>
             </ActionForm>
-            <ButtonLink href="/itinerary/new" size="sm" className="gap-1.5"><Sparkles className="w-4 h-4" />New trip</ButtonLink>
+            <LeadActions
+              lead={{ id: lead.id, ...leadFormValues(lead) }}
+              showView={false}
+              quoteCount={lead.proposals.length}
+              deleteLocked={lead.proposals.some((p) => p.status === 'ACCEPTED' || p.status === 'BOOKED')}
+              canDelete={actor.role === 'AGENCY_OWNER'}
+              redirectAfterDelete
+            />
+            <ButtonLink href={newTripHref as any} size="sm" className="gap-1.5"><Sparkles className="w-4 h-4" aria-hidden />New trip</ButtonLink>
           </>
         }
       />
@@ -97,15 +132,15 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
             <Card><CardContent className="pt-5">
               <p className="label">Proposals</p>
-              <p className="mt-1 text-3xl font-bold text-ink">{lead.proposals.length}</p>
+              <p className="mt-1 text-3xl font-bold text-ink">{live.length}</p>
             </CardContent></Card>
             <Card><CardContent className="pt-5">
               <p className="label">Total quoted</p>
               <p className="mt-1 text-2xl sm:text-xl lg:text-2xl font-bold text-ink money break-words min-w-0">{fmt(BigInt(totalQuoted))}</p>
             </CardContent></Card>
             <Card><CardContent className="pt-5">
-              <p className="label">Status</p>
-              <p className="mt-1.5"><Pill variant={statusVariant[lead.status] ?? 'neutral'}>{statusLabel(lead.status)}</Pill></p>
+              <p className="label">Stage</p>
+              <p className="mt-1.5"><Pill variant={LEAD_STATUS_VARIANT[lead.status] ?? 'neutral'}>{statusLabel(lead.status)}</Pill></p>
             </CardContent></Card>
           </div>
 
@@ -116,8 +151,10 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
                 <div><dt className="label">Destinations</dt><dd className="mt-1">{destCodes.length ? <RouteCode codes={destCodes} /> : '—'}</dd></div>
                 <div><dt className="label">From</dt><dd className="mt-0.5">{lead.originCity ?? '—'}</dd></div>
-                <div><dt className="label">Travel date</dt><dd className="mt-0.5 font-mono">{lead.travelDate ? formatDateShort(lead.travelDate) : '—'}</dd></div>
+                <div><dt className="label">Travel date</dt><dd className="mt-0.5 font-mono">{lead.travelDate ? formatTripDate(lead.travelDate) : '—'}</dd></div>
                 <div><dt className="label">Nights</dt><dd className="mt-0.5 font-mono">{lead.nights ?? '—'}</dd></div>
+                <div><dt className="label">Travellers</dt><dd className="mt-0.5">{lead.adults != null || lead.children != null ? `${lead.adults ?? 0} adult${lead.adults === 1 ? '' : 's'}${lead.children ? `, ${lead.children} child${lead.children === 1 ? '' : 'ren'}` : ''}` : '—'}</dd></div>
+                <div><dt className="label">Budget</dt><dd className="mt-0.5 money">{lead.budgetPaise != null ? formatInr(lead.budgetPaise) : '—'}</dd></div>
               </dl>
             </CardContent>
           </Card>
@@ -130,7 +167,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
             <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3">Proposals ({lead.proposals.length})</h2>
             <Card><CardContent className="pt-2">
               {lead.proposals.length === 0 ? (
-                <EmptyState dense icon={<FileText className="w-7 h-7" />} title="No proposals yet" body="Build a trip and save it — it'll be linked to this lead." primary={{ label: 'Build a proposal', href: '/itinerary/new' }} />
+                <EmptyState dense icon={<FileText className="w-7 h-7" />} title="No proposals yet" body="Build a trip from here and save it: it is added to this lead." primary={{ label: 'Build a proposal', href: newTripHref }} />
               ) : (
                 <>
                 {/* Phones: stacked rows. */}
@@ -148,10 +185,13 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                         </div>
                         {codes.length > 0 && <RouteCode codes={codes} />}
                         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12.5px]">
-                          <span className="text-[rgb(var(--text-secondary))]">Created <span className="font-mono">{formatDayMonth(p.createdAt)}</span></span>
+                          <span className="text-[rgb(var(--text-secondary))]">Created <span className="font-mono">{formatDateIST(p.createdAt)}</span></span>
                           <span className="money text-[14px] text-ink">{fmt(p.pricePaise)}</span>
                         </div>
-                        <a href={`/p/${p.shareToken}`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-crimson-700 hover:underline inline-flex items-center gap-1 min-h-6 hit-area">Open customer link <ExternalLink className="w-3 h-3" /></a>
+                        <div className="flex flex-wrap gap-x-4">
+                          <a href={`/p/${p.shareToken}`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-crimson-700 hover:underline inline-flex items-center gap-1 min-h-6 hit-area">Open customer link <ExternalLink className="w-3 h-3" aria-hidden /></a>
+                          {p.status === 'BOOKED' && <BookingLinks proposalId={p.id} />}
+                        </div>
                       </li>
                     );
                   })}
@@ -166,11 +206,12 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                           <tr key={p.id} className="border-b border-border-subtle hover:bg-surface-2 transition-colors">
                             <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap"><Link href={`/itinerary/${p.id}/customize` as any} className="text-crimson-700 hover:underline">{p.code}</Link></td>
                             <td className="py-3 pr-4">{codes.length > 0 ? <RouteCode codes={codes} /> : p.name}</td>
-                            <td className="py-3 pr-4 text-[rgb(var(--text-secondary))] font-mono text-xs whitespace-nowrap">{formatDateShort(p.createdAt)}</td>
+                            <td className="py-3 pr-4 text-[rgb(var(--text-secondary))] font-mono text-xs whitespace-nowrap">{formatDateIST(p.createdAt)}</td>
                             <td className="py-3 pr-4 money text-right whitespace-nowrap">{fmt(p.pricePaise)}</td>
                             <td className="py-3 pr-4"><Pill variant={proposalStatusVariant[p.status] ?? 'neutral'}>{statusLabel(p.status)}</Pill></td>
-                            <td className="py-3 text-right">
-                              <a href={`/p/${p.shareToken}`} target="_blank" rel="noreferrer" className="text-xs text-crimson-700 hover:underline inline-flex items-center gap-1 min-h-6 hit-area">Open <ExternalLink className="w-3 h-3" /></a>
+                            <td className="py-3 text-right whitespace-nowrap space-x-3">
+                              {p.status === 'BOOKED' && <BookingLinks proposalId={p.id} />}
+                              <a href={`/p/${p.shareToken}`} target="_blank" rel="noreferrer" className="text-xs text-crimson-700 hover:underline inline-flex items-center gap-1 min-h-6 hit-area">Open <ExternalLink className="w-3 h-3" aria-hidden /></a>
                             </td>
                           </tr>
                         );
@@ -184,32 +225,65 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           </section>
         </div>
 
-        {/* Right rail: contact + timeline */}
+        {/* Right rail: follow-up, owner, contact + timeline */}
         <aside className="space-y-4 min-w-0">
+          <Card>
+            <CardContent className="pt-6 space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold text-ink flex items-center gap-2">Follow up {followUpDue && <Pill variant="live">Due</Pill>}</h3>
+                <p className="mt-1 text-xs text-[rgb(var(--text-secondary))]">{lead.followUpAt ? `Due ${formatTripDate(lead.followUpAt)}. It shows on the dashboard and in the morning email.` : 'Pick a date to be reminded on the dashboard and in the morning email.'}</p>
+                <ActionForm action={setLeadFollowUpAction.bind(null, lead.id)} success="Follow-up saved" className="mt-2 flex items-center gap-2">
+                  <input type="date" name="followUpAt" aria-label="Follow-up date" defaultValue={lead.followUpAt ? lead.followUpAt.toISOString().slice(0, 10) : ''} min={todayIST()} required className="control h-9 flex-1 min-w-0 text-sm" />
+                  <Button size="sm" variant="secondary" type="submit">Save</Button>
+                </ActionForm>
+                {lead.followUpAt && (
+                  <ActionForm action={setLeadFollowUpAction.bind(null, lead.id)} success="Follow-up cleared" className="mt-1">
+                    <input type="hidden" name="followUpAt" value="" />
+                    <button type="submit" className="text-xs font-semibold text-navy-700 hover:underline min-h-6 hit-area">Clear follow-up</button>
+                  </ActionForm>
+                )}
+              </div>
+              <div className="border-t border-border-subtle pt-4">
+                <h3 className="text-sm font-semibold text-ink">Looked after by</h3>
+                {canAssign ? (
+                  <ActionForm action={assignLeadAction.bind(null, lead.id)} success="Lead reassigned" className="mt-2 flex items-center gap-2">
+                    <select name="assigneeId" aria-label="Looked after by" defaultValue={lead.assigneeId ?? ''} className="control h-9 flex-1 min-w-0 text-sm">
+                      <option value="">Nobody yet</option>
+                      {team.map((u) => <option key={u.id} value={u.id}>{u.id === actor.userId ? `${u.name ?? u.email} (you)` : (u.name ?? u.email)}</option>)}
+                    </select>
+                    <Button size="sm" variant="secondary" type="submit">Assign</Button>
+                  </ActionForm>
+                ) : (
+                  <p className="mt-1 text-sm text-ink">{assigneeName ?? 'Nobody yet'}</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardContent className="pt-6 space-y-3">
               <h3 className="text-sm font-semibold text-ink">Reach the customer</h3>
               <div className="space-y-2 text-sm">
                 {lead.customerEmail && (
                   <a href={`mailto:${lead.customerEmail}`} className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-navy-50 transition-colors">
-                    <Mail className="w-4 h-4 text-crimson-700" /><span className="flex-1 truncate">{lead.customerEmail}</span>
+                    <Mail className="w-4 h-4 text-crimson-700" aria-hidden /><span className="flex-1 truncate">{lead.customerEmail}</span>
                   </a>
                 )}
                 {lead.customerPhone && (
                   <>
                     <a href={`tel:${lead.customerPhone}`} className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-navy-50 transition-colors">
-                      <Phone className="w-4 h-4 text-crimson-700" /><span className="flex-1">{lead.customerPhone}</span>
+                      <Phone className="w-4 h-4 text-crimson-700" aria-hidden /><span className="flex-1">{lead.customerPhone}</span>
                     </a>
-                    <a href={`https://wa.me/${lead.customerPhone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-navy-50 transition-colors">
-                      <MessageCircle className="w-4 h-4 text-[#25D366]" /><span className="flex-1">WhatsApp</span>
+                    <a href={reach(lead.customerPhone)} target="_blank" rel="noreferrer" className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-navy-50 transition-colors">
+                      <MessageCircle className="w-4 h-4 text-[#25D366]" aria-hidden /><span className="flex-1">WhatsApp</span>
                     </a>
                     {latestProposal && (
-                      <a href={`https://wa.me/${lead.customerPhone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi ${lead.customerName.split(' ')[0]}, here's the proposal I prepared for you (${latestProposal.code}): ${origin}/p/${latestProposal.shareToken}`)}`} target="_blank" rel="noreferrer" className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} w-full gap-1.5 mt-1`}><MessageCircle className="w-4 h-4 text-[#107C41]" aria-hidden />Send latest proposal on WhatsApp</a>
+                      <SendProposalLink code={latestProposal.code} href={`${reach(lead.customerPhone)}?text=${encodeURIComponent(`Hi ${lead.customerName.split(' ')[0]}, here's the proposal I prepared for you (${latestProposal.code}): ${origin}/p/${latestProposal.shareToken}`)}`} className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} w-full gap-1.5 mt-1`}><MessageCircle className="w-4 h-4 text-[#107C41]" aria-hidden />Send latest proposal on WhatsApp</SendProposalLink>
                     )}
                   </>
                 )}
                 {!lead.customerEmail && !lead.customerPhone && (
-                  <p className="text-xs text-[rgb(var(--text-secondary))]">No contact info on file. Save a proposal with customer details next time and they'll appear here.</p>
+                  <p className="text-xs text-[rgb(var(--text-secondary))]">No contact details yet. Use the pencil button above to add a phone number or email.</p>
                 )}
               </div>
             </CardContent>
@@ -222,10 +296,10 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               <ol className="relative border-l-2 border-crimson-500/20 pl-4 space-y-3">
                 {events.map((e, i) => (
                   <li key={i} className="relative">
-                    <span className="absolute -left-[19px] top-1 w-3 h-3 rounded-full bg-crimson-700 border-2 border-canvas" />
+                    <span aria-hidden className="absolute -left-[19px] top-1 w-3 h-3 rounded-full bg-crimson-700 border-2 border-canvas" />
                     <p className="text-xs text-ink font-medium">{e.title}</p>
                     {e.sub && <p className="text-[11px] text-[rgb(var(--text-secondary))]">{e.sub}</p>}
-                    <p className="text-[11px] font-mono text-[rgb(var(--text-tertiary))] mt-0.5 tnum">{formatDayMonth(e.at)} · {e.at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p>
+                    <p className="text-[11px] font-mono text-[rgb(var(--text-tertiary))] mt-0.5 tnum">{formatDateTimeIST(e.at)}</p>
                   </li>
                 ))}
               </ol>
@@ -234,6 +308,16 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         </aside>
       </div>
     </div>
+  );
+}
+
+/** A booked quote: its voucher (staff only) and the bookings list. */
+function BookingLinks({ proposalId }: { proposalId: string }) {
+  return (
+    <span className="inline-flex gap-3">
+      <a href={`/api/booking-voucher/${proposalId}`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-crimson-700 hover:underline inline-flex items-center gap-1 min-h-6 hit-area">Voucher <FileText className="w-3 h-3" aria-hidden /></a>
+      <Link href="/bookings" className="text-xs font-semibold text-crimson-700 hover:underline inline-flex items-center min-h-6 hit-area">View booking</Link>
+    </span>
   );
 }
 

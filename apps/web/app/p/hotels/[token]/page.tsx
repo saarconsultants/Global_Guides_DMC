@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { Star, Check } from 'lucide-react';
 import { db } from '@/lib/db/client';
 import { displayMoneyFor } from '@/lib/money-server';
-import { formatDateRange, formatDateShort } from '@/lib/utils';
+import { formatDateRange, formatDateShort, waNumber } from '@/lib/utils';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import type { SharedHotel } from '@/lib/hotels/share';
 
@@ -28,7 +28,7 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
   const prefer = (h: SharedHotel, i: number) => {
     const text = `Hi, for ${share.cityName} (${formatDateRange(share.checkIn, share.checkOut)}) I prefer option ${i + 1}: ${h.name}.`;
     // An Indian number saved without its country code still has to open the right chat.
-    if (phone) return `https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(text)}`;
+    if (phone) return `https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`;
     return mail ? `mailto:${mail}?subject=${encodeURIComponent(`Hotel choice for ${share.cityName}`)}&body=${encodeURIComponent(text)}` : null;
   };
   const cheapest = Math.min(...hotels.map((h) => h.totalPaise));

@@ -347,7 +347,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
         netPaise={itinerary.pricePaise}
         editing={saved}
         onSave={async ({ customer, markupPct }) => {
-          const r = await saveProposalAction({ itinerary, customer, markupPct, proposalId: saved?.id });
+          const r = await saveProposalAction({ itinerary, customer, markupPct, proposalId: saved?.id, leadId: itinerary.leadId });
           // Remember the proposal, so saving again updates it instead of creating another.
           if (r.ok) upsert({ ...itinerary, proposal: { id: r.id, code: r.code, status: saved?.status === 'ACCEPTED' ? 'SENT' : saved?.status ?? 'DRAFT', customerName: customer.name, customerEmail: customer.email, customerPhone: customer.phone, markupPct } });
           return r;

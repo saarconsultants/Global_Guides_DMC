@@ -29,7 +29,12 @@ export function ActionForm({ action, success, confirm: confirmMsg, resetOnSucces
         const fd = new FormData(e.currentTarget);
         start(async () => {
           try {
-            await action(fd);
+            const res = await action(fd);
+            // Actions that return { ok: false, error } explain the refusal in plain words.
+            if (res && typeof res === 'object' && (res as { ok?: unknown }).ok === false) {
+              toast.error('Not done', String((res as { error?: unknown }).error ?? 'Please try again.'));
+              return;
+            }
             if (success) toast.success(success);
             if (resetOnSuccess) ref.current?.reset();
           } catch (err: any) {
