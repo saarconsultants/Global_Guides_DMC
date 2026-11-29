@@ -3,6 +3,8 @@ import { AdminPage, FilterChip } from '@/components/admin/admin-ui';
 import { db } from '@/lib/db/client';
 import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { formatDateShort } from '@/lib/utils';
+import { SettlePending } from '@/components/admin/settle-pending';
+import type { SupplierItem } from '@/lib/bookings/confirm';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -18,7 +20,14 @@ export default async function LeamigoBookingsPage({ searchParams }: { searchPara
   if (isLive()) {
     try { rows = await listLeamigoBookings(); } catch { failed = true; }
   }
-  const saved = await db.booking.findMany({ where: { supplierJson: { not: null } }, select: { id: true, supplierJson: true } });
+  const saved = await db.booking.findMany({ where: { supplierJson: { not: null } }, select: { id: true, supplierJson: true, isTest: true, proposal: { select: { code: true } } } });
+  // Items whose booking call got no answer: someone must say whether Leamigo booked them.
+  const waiting = saved.flatMap((b) => {
+    try {
+      return (JSON.parse(b.supplierJson!) as SupplierItem[]).filter((i) => i.supplier === 'LEAMIGO' && i.status === 'PENDING')
+        .map((i) => ({ bookingId: b.id, code: b.proposal.code, isTest: b.isTest, item: i as Extract<SupplierItem, { supplier: 'LEAMIGO' }> }));
+    } catch { return []; }
+  });
   const ours = new Map<string, string>();
   for (const b of saved) {
     try { for (const i of JSON.parse(b.supplierJson!)) if (i.reference) ours.set(String(i.reference), b.id.slice(-8).toUpperCase()); } catch { /* unreadable row: not ours */ }
@@ -38,6 +47,20 @@ export default async function LeamigoBookingsPage({ searchParams }: { searchPara
             count={p === 'all' ? rows.length : rows.filter((r) => r.product === p).length} />
         ))}
       </div>
+      {waiting.length > 0 && (
+        <section aria-labelledby="waiting-h" className="rounded-lg border border-amber-300/60 bg-amber-50 p-4 space-y-3">
+          <h2 id="waiting-h" className="font-bold text-ink">Waiting for a decision ({waiting.length})</h2>
+          <p className="text-sm text-[rgb(var(--text-secondary))]">Leamigo did not answer when these were booked, so the agency&apos;s money is held. Find each one in the list below (our reference is sent to Leamigo as the agent reference), then mark it booked with Leamigo&apos;s reference, or not booked to refund the agency.</p>
+          <ul className="space-y-3">
+            {waiting.map((w) => (
+              <li key={`${w.bookingId}:${w.item.key}`} className="rounded-md border border-border-subtle bg-surface p-3 space-y-2">
+                <p className="text-sm"><span className="font-mono font-bold">{w.code}</span>{w.isTest && ' · TEST'} · {w.item.fromName}{w.item.product === 'activity' ? '' : ` → ${w.item.toName}`} · {w.item.pickupDate}{w.item.agentRef && <> · our ref <span className="font-mono">{w.item.agentRef}</span></>}</p>
+                <SettlePending bookingId={w.bookingId} itemKey={w.item.key} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {failed && <p role="alert" className="rounded-md bg-amber-50 text-amber-800 px-3 py-2 text-sm">Leamigo&apos;s booking list couldn&apos;t load. Try again in a minute.</p>}
       <div className="overflow-x-auto rounded-lg border border-border-subtle bg-surface" tabIndex={0} role="region" aria-label="Leamigo bookings">
         <table className="w-full text-sm">

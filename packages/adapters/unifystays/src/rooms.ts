@@ -2,7 +2,7 @@
 // supplier by supplier until `done` (the API caps a search at 45 seconds).
 
 import { baseUrl, headers, inrPaise, usCall, UnifyError } from './client';
-import type { UnifyRoomRequest } from './hotels';
+import { roomsTooFull, OCCUPANCY_MESSAGE, type UnifyRoomRequest } from './hotels';
 
 export interface UnifyRequirement {
   requirementId: string; code: string; scope: string; required: boolean;
@@ -137,11 +137,12 @@ async function readStream(path: string, deadline: number, onOffers: (options: an
 export async function getRoomOffers(hotelId: string, input: {
   checkIn: string; checkOut: string; rooms: UnifyRoomRequest[]; nationality?: string; maxWaitMs?: number;
 }): Promise<{ offers: UnifyOffer[]; partial: boolean; unpriced: number }> {
+  if (roomsTooFull(input.rooms)) throw new UnifyError(OCCUPANCY_MESSAGE, 400, 'OCCUPANCY', false);
   const r = await usCall<any>(`/hotels/${encodeURIComponent(hotelId)}/rooms`, {
     method: 'POST',
     body: {
       check_in: input.checkIn, check_out: input.checkOut, nationality: (input.nationality ?? 'IN').toUpperCase(),
-      rooms: input.rooms.map((x) => ({ adults: Math.min(5, Math.max(1, x.adults)), child_ages: x.childAges })),
+      rooms: input.rooms.map((x) => ({ adults: Math.max(1, x.adults), child_ages: x.childAges })),
     },
   });
   const url: string | undefined = r?.data?.sse_stream_url;

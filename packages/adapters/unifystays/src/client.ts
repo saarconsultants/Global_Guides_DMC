@@ -35,7 +35,7 @@ export interface CallOpts {
 
 export function headers(extra?: Record<string, string>): Record<string, string> {
   const key = process.env.UNIFYSTAYS_API_KEY;
-  if (!key) throw new UnifyError('UNIFYSTAYS_API_KEY is not set.', 0, 'NO_KEY', false);
+  if (!key) throw new UnifyError('Unifystays is not connected.', 0, 'NO_KEY', false);
   // Pin contract 2 so an account-level pin on Unifystays' side can't change response shapes.
   return { 'x-api-key': key, 'X-Unifystays-Currency': 'INR', 'X-Unifystays-Contract-Version': '2', Accept: 'application/json', ...extra };
 }
@@ -74,10 +74,11 @@ export async function usCall<T = any>(path: string, opts: CallOpts = {}): Promis
     // Status, code and request id only: never headers (they carry the key) or guest data.
     console.error(`[unifystays] ${method} ${path.replace(/\/(ubk|srch|stream)_[\w-]+/g, '/$1_…')} → ${res.status} ${code ?? ''} ${json?.request_id ?? res.headers.get('x-request-id') ?? ''}`);
     const message =
-      res.status === 401 || res.status === 403 ? `Unifystays rejected the API key (${code ?? res.status}).` :
+      res.status === 401 || res.status === 403 ? 'Unifystays is not available right now. Please contact support.' :
       code === 'RATE_LIMITED' ? 'Unifystays rate limit reached. Try again in a minute.' :
       code === 'MONTHLY_LIMIT_REACHED' ? 'The Unifystays monthly allowance is used up.' :
-      String(json?.error?.message ?? `Unifystays error ${res.status}`);
+      res.status >= 500 || !json?.error?.message ? 'Unifystays is temporarily unavailable. Try again in a few minutes.' :
+      String(json.error.message);
     throw new UnifyError(message, res.status, code, retryable, json?.request_id);
   }
 }
@@ -96,6 +97,7 @@ export async function probeUnifystays(): Promise<{ reachable: boolean; status: n
     const r = await usCall<any>('/destinations/autocomplete', { query: { q: 'dubai', types: 'place', limit: '1' }, timeoutMs: 8_000 });
     return { reachable: true, status: 200, ms: Date.now() - t0, detail: `Responding${baseUrl().includes('sandbox') ? ' · SANDBOX' : ''} · ${r?.data?.total ?? 0} match for Dubai` };
   } catch (e: any) {
-    return { reachable: false, status: e?.status ?? null, ms: Date.now() - t0, detail: String(e?.message ?? e) };
+    // Admin-only detail: status and code kept for diagnosis (the user-facing message hides them).
+    return { reachable: false, status: e?.status ?? null, ms: Date.now() - t0, detail: e?.status ? `HTTP ${e.status}${e.code ? ` ${e.code}` : ''} · ${e.message}` : String(e?.message ?? e) };
   }
 }

@@ -5,6 +5,7 @@
 import { lmCall, isLive, LeamigoError } from './client';
 import { inrRates, minorToInrPaise } from './fx';
 import type { LeamigoPlace } from './transfers';
+import { readCancelResult, readTimeline, type LeamigoCancelPolicy, type LeamigoCancelResult } from './booking';
 
 const BOOKING_TIMEOUT_MS = 60_000;
 
@@ -132,13 +133,13 @@ export async function createRentalBooking(req: {
   return { reference: String(reference), bookingId: String(d.booking_id ?? ''), status: String(d.status ?? '') };
 }
 
-export async function rentalCancellationPolicy(reference: string): Promise<{ freeCancellation: boolean; rules: Array<{ hoursBefore: number; chargePct: number }> }> {
+export async function rentalCancellationPolicy(reference: string): Promise<LeamigoCancelPolicy> {
   const res = await lmCall<any>(`/v1/transfers/rental/bookings/${encodeURIComponent(reference)}/cancellation-policy`, { timeoutMs: 15_000 });
   const p = res?.cancellation_policy ?? {};
-  return { freeCancellation: !!(p.freeCancellation ?? p.free_cancellation), rules: (p.rules ?? p.cancellation_rules ?? []).map(rule) };
+  return { freeCancellation: !!(p.freeCancellation ?? p.free_cancellation), rules: (p.rules ?? p.cancellation_rules ?? []).map(rule), timeline: readTimeline(res) };
 }
 
-export async function cancelRentalBooking(reference: string): Promise<{ status: string; penaltyMinor: number }> {
+export async function cancelRentalBooking(reference: string): Promise<LeamigoCancelResult> {
   const res = await lmCall<any>(`/v1/transfers/rental/bookings/${encodeURIComponent(reference)}/cancel`, { method: 'POST', timeoutMs: BOOKING_TIMEOUT_MS });
-  return { status: String(res?.status ?? ''), penaltyMinor: Number(res?.penalty_amount ?? 0) };
+  return readCancelResult(res);
 }

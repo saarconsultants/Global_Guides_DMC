@@ -41,7 +41,7 @@ The ones that matter for this release:
 | `NEXT_PUBLIC_APP_URL` | Recommended | `https://app.globalguidesdmc.com`, used in email and share links. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Required for email | Without the key nothing is emailed and code sign-in is off. |
 | `PLATFORM_ALERT_EMAIL` | Recommended | Where group-quote requests, booking failures, new sign-ups and alerts go. Default `travel@globalguidesdmc.com`. |
-| `CRON_SECRET` | Required for the daily digest | Vercel sends it to the scheduled job (see section 4). Any long random string. |
+| `CRON_SECRET` | Required for the daily jobs | Vercel sends it to the scheduled job (see section 4). Any long random string. |
 | `HEALTH_KEY` | Optional | Lets you see supplier detail on `/api/health` by sending the header `x-health-key`. Without it the public answer is just up or down. |
 | `UNIFYSTAYS_API_KEY` (+ `UNIFYSTAYS_BASE_URL` for production) | For hotels | |
 | `LEAMIGO_API_KEY`, `LEAMIGO_BASE_URL` | For transfers and activities | Empty base URL = Leamigo's test server. |
@@ -86,11 +86,12 @@ Retention, keep fewer old deployments.
 
 ---
 
-## 4. Scheduled job
+## 4. Scheduled jobs
 
-`vercel.json` runs `/api/cron/daily-digest` every day at **08:00 India time** (02:30 UTC). It emails each
-agent their follow-ups due today. Vercel sends `Authorization: Bearer <CRON_SECRET>`; without `CRON_SECRET`
-set the job refuses to run. On the free (Hobby) plan Vercel may run it any time within that hour, and only
+`vercel.json` runs two jobs every day at **08:00 India time** (02:30 UTC):
+`/api/cron/daily-digest` emails each agent their follow-ups due today, and
+`/api/public/cron/unify-status` settles pending Unify Stays hotel bookings nobody has checked.
+Vercel sends `Authorization: Bearer <CRON_SECRET>`; without `CRON_SECRET` set both jobs refuse to run. On the free (Hobby) plan Vercel may run it any time within that hour, and only
 daily schedules are allowed.
 
 ---
@@ -145,7 +146,7 @@ on the live site:
 |---|---|
 | Site is up | `/api/health` answers `"ok": true`. |
 | Database is close | `dbLatencyMs` under about 10 on the second request (signed in as platform admin, or with `x-health-key`). |
-| Suppliers | `/api/health` with header `x-health-key: <HEALTH_KEY>`, or the admin Inventory page. |
+| Suppliers | `/api/health?check=1` with header `x-health-key: <HEALTH_KEY>` (or signed in as platform admin) shows each supplier's state; or the admin Inventory page. |
 | Email | Sign in with an email code. |
 | Security headers | Any page returns `X-Frame-Options: SAMEORIGIN`; `/widget/<slug>` does not (agencies embed it). |
 

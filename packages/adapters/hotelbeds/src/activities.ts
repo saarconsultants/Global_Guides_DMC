@@ -16,6 +16,8 @@ export interface ActivitiesSearchInput {
   toDate: string;               // YYYY-MM-DD
   paxAdults: number;
   paxChildren?: number;
+  /** One age per child when known; a child without one is priced as 8. */
+  childAges?: number[];
 }
 
 export interface HotelbedsActivity {
@@ -48,7 +50,7 @@ const CACHE_MS = 90_000;
 type CachedEntry = { at: number; promise: Promise<ActivitiesSearchResult> };
 const cache = new Map<string, CachedEntry>();
 function cacheKey(i: ActivitiesSearchInput): string {
-  return `${i.cityCode}|${i.fromDate}|${i.toDate}|${i.paxAdults}-${i.paxChildren ?? 0}`;
+  return `${i.cityCode}|${i.fromDate}|${i.toDate}|${i.paxAdults}-${i.paxChildren ?? 0}|${(i.childAges ?? []).join('.')}`;
 }
 
 export async function searchActivities(input: ActivitiesSearchInput): Promise<ActivitiesSearchResult> {
@@ -77,7 +79,7 @@ export async function searchActivities(input: ActivitiesSearchInput): Promise<Ac
       order: 'DEFAULT',
       paxes: [
         ...Array.from({ length: input.paxAdults }).map(() => ({ age: 30 })),
-        ...Array.from({ length: input.paxChildren ?? 0 }).map(() => ({ age: 8 })),
+        ...Array.from({ length: input.paxChildren ?? 0 }).map((_, i) => ({ age: input.childAges?.[i] ?? 8 })),
       ],
     };
 
@@ -88,6 +90,7 @@ export async function searchActivities(input: ActivitiesSearchInput): Promise<Ac
     return { activities: normalize(res, input.cityCode, rates, input.paxAdults, input.paxChildren ?? 0), source: 'live' };
   })();
 
+  for (const [k, v] of cache) if (Date.now() - v.at >= CACHE_MS) cache.delete(k);
   cache.set(key, { at: Date.now(), promise });
   promise.catch(() => cache.delete(key));
   return promise;
@@ -129,10 +132,13 @@ function pickBestImage(images?: Array<{ urls?: Array<{ resource?: string; sizeTy
 }
 
 function normalize(res: HbActivitiesResponse, cityCode: string, rates: Rates, adults: number, children: number): HotelbedsActivity[] {
-  const list = res.activities ?? [];
+  // No code = nothing to find again or book: skip it.
+  const list = (res.activities ?? []).filter((a) => a.code);
+  const adultOf = (m?: HbModality) => m?.amountsFrom?.find((x) => x.paxType === 'ADULT')?.amount ?? m?.amountsFrom?.[0]?.amount ?? Infinity;
   return list.map((a): HotelbedsActivity => {
-    const mod = a.modalities?.[0];
-    const adultAmount = mod?.amountsFrom?.find((x) => x.paxType === 'ADULT')?.amount ?? mod?.amountsFrom?.[0]?.amount ?? 0;
+    const mod = [...(a.modalities ?? [])].sort((x, y) => adultOf(x) - adultOf(y))[0];
+    const cheapestAdult = adultOf(mod);
+    const adultAmount = Number.isFinite(cheapestAdult) ? cheapestAdult : 0;
     // amountsFrom are per-person prices; children fall back to the adult price.
     const childAmount = mod?.amountsFrom?.find((x) => x.paxType === 'CHILD')?.amount ?? adultAmount;
     const groupAmount = adultAmount * Math.max(1, adults) + childAmount * Math.max(0, children);
@@ -141,7 +147,7 @@ function normalize(res: HbActivitiesResponse, cityCode: string, rates: Rates, ad
     const d = mod?.duration ?? a.duration;
     const durationMin = d?.value ? computeMinutes(d.value, d.metric) : a.durationValue ? computeMinutes(a.durationValue, a.durationType) : 0;
     return {
-      id: `ACT-${a.code ?? Math.random().toString(36).slice(2, 8)}`,
+      id: `ACT-${a.code}`,
       name: a.name ?? 'Activity',
       slot: durationMin >= 360 ? 'full-day' : durationMin >= 240 ? 'afternoon' : 'morning',   // unknown (0) → morning
       durationMin,

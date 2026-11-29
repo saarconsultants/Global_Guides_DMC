@@ -17,16 +17,16 @@ const SEARCH_CACHE_S = 15 * 60;
 type LeamigoResult = Awaited<ReturnType<typeof searchLeamigoActivities>>;
 class IncompleteSearch extends Error { constructor(readonly result: LeamigoResult) { super('incomplete'); } }
 
-const cachedSearch = unstable_cache(async (input: { cityId?: number; cityName?: string; countryCode?: string; adults: number; children: number; optionsBudgetMs?: number }) => {
+const cachedSearch = unstable_cache(async (input: { cityId?: number; cityName?: string; countryCode?: string; adults: number; children: number; childAges?: number[]; optionsBudgetMs?: number }) => {
   const result = await searchLeamigoActivities(input);
   // A big city can't all be checked in one go, and that's kept: unchecked rows are checked when opened.
   // Only a search that found nothing because Leamigo failed isn't kept.
   // Nor is one that ran out of time, or a slow moment would show a low bookable count for 15 minutes.
   if (result.ranOut || (result.partial && !result.activities.length && !result.listOnly.length)) throw new IncompleteSearch(result);
   return result;
-}, ['leamigo-activity-search-v8'], { revalidate: SEARCH_CACHE_S });
+}, ['leamigo-activity-search-v9'], { revalidate: SEARCH_CACHE_S });
 
-async function leamigoSearch(input: { cityId?: number; cityName?: string; countryCode?: string; adults: number; children: number; optionsBudgetMs?: number }): Promise<LeamigoResult> {
+async function leamigoSearch(input: { cityId?: number; cityName?: string; countryCode?: string; adults: number; children: number; childAges?: number[]; optionsBudgetMs?: number }): Promise<LeamigoResult> {
   try {
     return await cachedSearch(input);
   } catch (e) {
@@ -42,6 +42,8 @@ export interface ActivitySearch {
   toDate: string;
   adults: number;
   children?: number;
+  /** One age per child when known: tickets are chosen by age (a 1-year-old and an 8-year-old pay differently). */
+  childAges?: number[];
   /** Also return products the supplier lists but we can't sell yet. Browsing only; never for building a trip automatically. */
   includeListOnly?: boolean;
   /** How long to spend checking options, for callers that can't wait for the usual time. */
@@ -63,12 +65,13 @@ export interface ActivitySearchResult {
 
 export async function searchAllActivities(q: ActivitySearch): Promise<ActivitySearchResult> {
   const adults = Math.max(1, q.adults || 1), children = Math.max(0, q.children ?? 0);
+  const childAges = cleanAges(q.childAges, children);
 
   // A Leamigo-only city, outside our own catalogue ("LM-<leamigo city id>").
   const lmCity = /^LM-(\d+)$/i.exec(q.cityCode);
   if (lmCity) {
     const id = Number(lmCity[1]);
-    const lm = await leamigoSearch({ cityId: id, adults, children, optionsBudgetMs: q.optionsBudgetMs });
+    const lm = await leamigoSearch({ cityId: id, adults, children, childAges, optionsBudgetMs: q.optionsBudgetMs });
     const listed = q.includeListOnly ? lm.listOnly.map(listingToApp(q.cityCode)) : [];
     return {
       activities: [...lm.activities.map(lmToApp(q.cityCode)), ...listed], source: 'live',
@@ -81,11 +84,11 @@ export async function searchAllActivities(q: ActivitySearch): Promise<ActivitySe
   const city = cityInfo(q.cityCode);
   const [hb, lm] = await Promise.all([
     hotelbedsLive('activities')
-      ? searchActivities({ cityCode: q.cityCode, fromDate: q.fromDate, toDate: q.toDate, paxAdults: adults, paxChildren: children })
+      ? searchActivities({ cityCode: q.cityCode, fromDate: q.fromDate, toDate: q.toDate, paxAdults: adults, paxChildren: children, childAges })
           .catch((e) => { console.error('[activities] hotelbeds', e?.message ?? e); return { activities: [] as HotelbedsActivity[], source: 'mock' as const, warning: 'error' as string | undefined }; })
       : Promise.resolve({ activities: [] as HotelbedsActivity[], source: 'mock' as const, warning: undefined as string | undefined }),
     leamigoLive()
-      ? leamigoSearch({ cityName: city.name, countryCode: city.countryCode, adults, children, optionsBudgetMs: q.optionsBudgetMs })
+      ? leamigoSearch({ cityName: city.name, countryCode: city.countryCode, adults, children, childAges, optionsBudgetMs: q.optionsBudgetMs })
       : Promise.resolve({ activities: [] as LeamigoActivity[], listOnly: [] as LeamigoListing[] }),
   ]);
   if (hb.warning && hb.source !== 'live') console.error('[activities] hotelbeds warning', hb.warning);
@@ -102,6 +105,13 @@ export async function searchAllActivities(q: ActivitySearch): Promise<ActivitySe
     counts,
     cityName: city.name,
   };
+}
+
+/** Ages 0-17, one per child, or none at all (a partial list would price some children by guess). */
+export function cleanAges(ages: unknown, children: number): number[] | undefined {
+  if (!Array.isArray(ages) || !children) return undefined;
+  const ok = ages.slice(0, children).map(Number).filter((a) => Number.isInteger(a) && a >= 0 && a <= 17);
+  return ok.length === children ? ok : undefined;
 }
 
 function hbToApp(a: HotelbedsActivity): Activity {

@@ -45,7 +45,7 @@ export class HotelbedsHttpError extends Error {
 export type Product = 'hotels' | 'activities' | 'transfers';
 
 export function baseUrl(): string {
-  return process.env.HOTELBEDS_BASE_URL ?? 'https://api.test.hotelbeds.com';
+  return (process.env.HOTELBEDS_BASE_URL || 'https://api.test.hotelbeds.com').replace(/\/+$/, '');
 }
 
 // Per-product credentials with fallback to the generic pair.
@@ -85,8 +85,8 @@ const PRODUCT_STATUS_PATH: Record<Product, string> = {
 };
 
 // On-demand reachability probe. Hits the product's lightweight /status endpoint.
-// "Reachable" = gateway answered with a non-5xx, non-HTML response (even a 401/404
-// proves the gateway is up). 5xx / HTML error page / timeout = supplier down.
+// "Reachable" = gateway answered with a non-5xx, non-HTML response that accepted our key.
+// 401/403 = key rejected; 5xx / HTML error page / timeout = supplier down.
 export async function probeHotelbeds(product: Product): Promise<HotelbedsProbeResult> {
   const started = Date.now();
   const { key, secret } = credsFor(product);
@@ -105,6 +105,7 @@ export async function probeHotelbeds(product: Product): Promise<HotelbedsProbeRe
     const html = /^\s*<(?:!doctype|html)/i.test(text.trimStart());
     if (res.status >= 500 || html) return { reachable: false, status: res.status, ms, detail: `Gateway error ${res.status}.` };
     if (res.ok) return { reachable: true, status: res.status, ms, detail: 'Responding (200 OK).' };
+    if (res.status === 401 || res.status === 403) return { reachable: false, status: res.status, ms, detail: `Key rejected (HTTP ${res.status}).` };
     return { reachable: true, status: res.status, ms, detail: `Gateway answered (HTTP ${res.status}).` };
   } catch (e: any) {
     const ms = Date.now() - started;
@@ -132,7 +133,8 @@ export async function hbCall<T = unknown>(path: string, body?: unknown, init?: H
   const product = init?.product ?? 'hotels';
   const { key, secret } = credsFor(product);
   if (!key || !secret) {
-    throw new Error(`HOTELBEDS_${product.toUpperCase()}_API_KEY / SECRET (or fallback HOTELBEDS_API_KEY/SECRET) not set — adapter is in mock-only mode for ${product}.`);
+    console.error(`[Hotelbeds] no credentials for ${product} (HOTELBEDS_${product.toUpperCase()}_API_KEY / SECRET)`);
+    throw new Error('Hotelbeds is not connected.');
   }
 
   const method = init?.method ?? (body ? 'POST' : 'GET');
@@ -175,6 +177,8 @@ export async function hbCall<T = unknown>(path: string, body?: unknown, init?: H
       }
     } catch (e: any) {
       if (e?.name === 'AbortError') e = new HotelbedsHttpError(504, `Request aborted after ${timeoutMs}ms timeout.`);
+      // Network-level failure (DNS, refused, reset): a clean outage error, not a raw 'fetch failed'.
+      else if (!(e instanceof HotelbedsHttpError)) e = new HotelbedsHttpError(503, '');
       // Retry once on a FAST transient blip (5xx/HTML) — never on 429 (makes it
       // worse) or 504 (budget already spent), and only with time budget left.
       const transient = e instanceof HotelbedsHttpError && e.upstream && e.status !== 429 && e.status !== 504;

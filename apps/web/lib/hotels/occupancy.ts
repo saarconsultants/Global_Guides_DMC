@@ -4,7 +4,7 @@
 import type { Room } from '@/lib/itinerary/types';
 
 export const MAX_ROOMS = 5;
-export const MAX_ADULTS = 6;
+export const MAX_ADULTS = 5;   // the strictest hotel supplier's limit per room (Unifystays: 5 guests)
 export const MAX_CHILDREN = 4;
 export const MAX_CHILD_AGE = 17;
 

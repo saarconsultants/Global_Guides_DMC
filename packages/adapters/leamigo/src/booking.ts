@@ -113,7 +113,20 @@ export async function amendTransferBooking(reference: string, a: LeamigoAmendmen
   return { amended: [...(f.booking ?? []), ...(f.transfer ?? [])] };
 }
 
-export interface LeamigoCancelPolicy { freeCancellation: boolean; rules: Array<{ hoursBefore: number; chargePct: number }> }
+export interface LeamigoCancelPolicy {
+  freeCancellation: boolean;
+  rules: Array<{ hoursBefore: number; chargePct: number }>;
+  /** Documented transfer policy shape: charge % until each UTC instant. Preferred when present (no timezone guess). */
+  timeline?: Array<{ until: string; chargePct: number }>;
+}
+
+/** Leamigo's `{ timeline: [{ until, charge_percent }] }` (transfers, rentals). Empty when absent or unreadable. */
+export function readTimeline(res: any): Array<{ until: string; chargePct: number }> {
+  const t = res?.timeline ?? res?.data?.timeline ?? res?.cancellation_policy?.timeline ?? [];
+  return (Array.isArray(t) ? t : [])
+    .map((x: any) => ({ until: String(x?.until ?? ''), chargePct: Number(x?.charge_percent ?? x?.chargePercent ?? NaN) }))
+    .filter((x) => Number.isFinite(Date.parse(x.until)) && Number.isFinite(x.chargePct));
+}
 
 export async function transferCancellationPolicy(reference: string): Promise<LeamigoCancelPolicy> {
   const res = await lmCall<any>(`/v1/transfers/bookings/${encodeURIComponent(reference)}/cancellation-policy`, { timeoutMs: 15_000 });
@@ -121,17 +134,44 @@ export async function transferCancellationPolicy(reference: string): Promise<Lea
   return {
     freeCancellation: !!p.freeCancellation,
     rules: (p.rules ?? []).map((r: any) => ({ hoursBefore: Number(r.minHoursBefore ?? r.min_hours_before ?? 0), chargePct: Number(r.chargePercent ?? r.charge_percentage ?? 0) })),
+    timeline: readTimeline(res),
   };
 }
 
 /** Charge % that applies if cancelled now, from the policy rules and pickup time. */
 export function chargePctNow(policy: LeamigoCancelPolicy, pickupAt: Date, now = new Date()): number {
   const hours = (pickupAt.getTime() - now.getTime()) / 3_600_000;
+  if (!policy.rules.length) return policy.freeCancellation && hours > 0 ? 0 : 100;
   const applicable = policy.rules.filter((r) => hours >= r.hoursBefore).sort((a, b) => b.hoursBefore - a.hoursBefore)[0];
   return applicable ? applicable.chargePct : 100;
 }
 
-export async function cancelTransferBooking(reference: string): Promise<{ status: string; penaltyMinor: number }> {
+/** The pickup date and time are local to the destination and we don't know its offset: assume the
+ *  earliest possible instant (UTC+14), so an estimate is never more generous than the real policy. */
+const WORST_CASE_OFFSET_MS = 14 * 3_600_000;
+
+/**
+ * Charge % for cancelling now. Uses Leamigo's UTC timeline when it sent one; otherwise the hour rules
+ * against the local pickup time read on the safe side (see WORST_CASE_OFFSET_MS), so it is an estimate.
+ */
+export function cancelChargePct(policy: LeamigoCancelPolicy, pickupDate: string, pickupTime: string, now = new Date()): { pct: number; estimate: boolean } {
+  const timeline = [...(policy.timeline ?? [])].sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
+  if (timeline.length) return { pct: timeline.find((t) => Date.parse(t.until) > now.getTime())?.chargePct ?? 100, estimate: false };
+  const pickupAt = new Date(Date.parse(`${pickupDate}T${pickupTime || '00:00'}:00Z`) - WORST_CASE_OFFSET_MS);
+  return { pct: Number.isFinite(pickupAt.getTime()) ? chargePctNow(policy, pickupAt, now) : 100, estimate: true };
+}
+
+/** What a cancel call reports. Null means Leamigo did not say (never read as "no penalty"). */
+export interface LeamigoCancelResult { status: string; penaltyMinor: number | null; payableMinor: number | null }
+
+const finite = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+export function readCancelResult(res: any): LeamigoCancelResult {
+  const d = res?.data ?? res;
+  return { status: String(res?.status ?? d?.status ?? ''), penaltyMinor: finite(d?.penalty_amount), payableMinor: finite(d?.supplier_payable_amount) };
+}
+
+export async function cancelTransferBooking(reference: string): Promise<LeamigoCancelResult> {
   const res = await lmCall<any>(`/v1/transfers/bookings/${encodeURIComponent(reference)}/cancel`, { method: 'POST', timeoutMs: BOOKING_TIMEOUT_MS });
-  return { status: String(res?.status ?? ''), penaltyMinor: Number(res?.penalty_amount ?? 0) };
+  return readCancelResult(res);
 }

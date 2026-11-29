@@ -15,8 +15,10 @@
 //
 // Operational:
 // - GET /health → 200, used by Railway's healthcheck.
-// - * /tripjack/<path> → forwards to TRIPJACK_BASE_URL/<path>.
+// - GET /whoami (token required) → the outbound IP to give Tripjack for whitelisting.
+// - POST /tripjack/<path> → forwards to TRIPJACK_BASE_URL/<path>, only for paths in ALLOWED.
 
+import { timingSafeEqual } from 'node:crypto';
 import express, { type Request, type Response } from 'express';
 
 const PORT = parseInt(process.env.PORT ?? '8080', 10);
@@ -33,6 +35,15 @@ if (!PROXY_AUTH_TOKEN || PROXY_AUTH_TOKEN.length < 24) {
   process.exit(1);
 }
 
+// The only Tripjack calls the web app makes. Exact match: never a prefix test.
+const ALLOWED = new Set(['/fms/v1/air-search-all']);
+
+function tokenOk(req: Request): boolean {
+  const a = Buffer.from(req.get('x-proxy-token') ?? '');
+  const b = Buffer.from(PROXY_AUTH_TOKEN);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
@@ -42,12 +53,7 @@ app.set('trust proxy', 1);
 
 // ─── Health ────────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => {
-  res.json({
-    ok: true,
-    uptime: process.uptime(),
-    target: TRIPJACK_BASE_URL,
-    time: new Date().toISOString(),
-  });
+  res.json({ ok: true });
 });
 
 app.get('/', (_req, res) => {
@@ -57,7 +63,8 @@ app.get('/', (_req, res) => {
 // ─── Diagnostic: outbound IP ──────────────────────────────────────────────
 // Hits an external IP-echo service and reports back the public IP that
 // requests originate from. Useful for telling Tripjack which IP to whitelist.
-app.get('/whoami', async (_req, res) => {
+app.get('/whoami', async (req, res) => {
+  if (!tokenOk(req)) return res.status(401).json({ error: 'Unauthorized' });
   try {
     const [v4, v6] = await Promise.allSettled([
       fetch('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(5_000) }).then((r) => r.json()),
@@ -74,17 +81,18 @@ app.get('/whoami', async (_req, res) => {
 });
 
 // ─── Proxy ─────────────────────────────────────────────────────────────────
-app.all('/tripjack/*', async (req: Request, res: Response) => {
+app.post('/tripjack/*', async (req: Request, res: Response) => {
   // 1. Auth: require the shared secret
-  const token = req.get('x-proxy-token');
-  if (token !== PROXY_AUTH_TOKEN) {
+  if (!tokenOk(req)) {
     console.warn(`[proxy] REJECT ${req.method} ${req.path} — bad token (ip=${req.ip})`);
     return res.status(401).json({ error: 'Unauthorized — invalid x-proxy-token' });
   }
 
-  // 2. Build upstream URL: /tripjack/foo/bar?x=1 → ${TRIPJACK_BASE_URL}/foo/bar?x=1
-  const upstreamPath = req.originalUrl.replace(/^\/tripjack/, '');
-  const upstreamUrl = `${TRIPJACK_BASE_URL}${upstreamPath}`;
+  // 2. Only the allowed paths: /tripjack/fms/v1/air-search-all?x=1 → ${TRIPJACK_BASE_URL}/fms/v1/air-search-all?x=1
+  const upstreamPath = req.path.replace(/^\/tripjack/, '');
+  if (!ALLOWED.has(upstreamPath)) return res.status(404).json({ error: 'Not found' });
+  const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+  const upstreamUrl = `${TRIPJACK_BASE_URL}${upstreamPath}${query}`;
 
   // 3. Forward — copy method, body. Inject apikey, strip our token.
   const headers: Record<string, string> = {
@@ -98,9 +106,9 @@ app.all('/tripjack/*', async (req: Request, res: Response) => {
   const start = Date.now();
   try {
     const upstreamRes = await fetch(upstreamUrl, {
-      method: req.method,
+      method: 'POST',
       headers,
-      body: ['GET', 'HEAD'].includes(req.method) ? undefined : JSON.stringify(req.body ?? {}),
+      body: JSON.stringify(req.body ?? {}),
       // 30s timeout matches the Vercel function timeout
       signal: AbortSignal.timeout(30_000),
     });
@@ -115,7 +123,7 @@ app.all('/tripjack/*', async (req: Request, res: Response) => {
   } catch (e: any) {
     const ms = Date.now() - start;
     console.error(`[proxy] ${req.method} ${upstreamPath} → ERROR after ${ms}ms:`, e?.message ?? e);
-    return res.status(502).json({ error: 'Upstream Tripjack call failed', detail: String(e?.message ?? e) });
+    return res.status(502).json({ error: 'Upstream Tripjack call failed' });
   }
 });
 

@@ -8,11 +8,13 @@
 //   3. All confirmed → CONFIRMED. All failed → full rollback + refund.
 //      Partial → stays PENDING with the confirmed references, flagged for ops.
 
+import { errSummary } from '@/lib/observability';
 import { db } from '@/lib/db/client';
 import { emitNotification } from '@/lib/db/notifications';
 import { proposalToItinerary } from '@/lib/db/proposals';
 import { isLive } from '@gg/hotelbeds';
-import { sampleItems } from '@/lib/bookings/sample';
+import { sampleItems, bookingMode } from '@/lib/bookings/sample';
+import { notifyPlatform } from '@/lib/email/notify';
 import { verifyQuote, validateGuests, bookHotels, PRICE_TOLERANCE_PCT, type GuestsInput, type SupplierHotelBooking, type HotelQuote } from './hotelbeds';
 import { leamigoLegs, validateContact, bookTransfers, type TransferQuote, type SupplierTransferBooking, type LeadContact } from './leamigo';
 import { isLive as leamigoLive } from '@gg/leamigo';
@@ -48,6 +50,10 @@ export async function confirmProposalBooking(args: {
   const samples = sampleItems(it);
   if (samples.length) return { ok: false, code: 'bad_status', error: `Can't book sample prices: ${samples.map((x) => x.hotelName).join(', ')}.` };
   try { validateItineraryPrices(it); } catch { return { ok: false, code: 'bad_status', error: NO_PRICE }; }
+  // Suppliers on a test system: refused on production, or booked as a TEST with no wallet charge.
+  const bm = bookingMode(it);
+  if (bm.mode === 'BLOCKED') return { ok: false, code: 'bad_status', error: bm.reason };
+  const isTest = bm.mode === 'TEST';
 
   // Which stays must go through Hotelbeds?
   const hbStays = isLive('hotels') ? it.destinations.filter((d) => d.stay?.hotel.id.startsWith('HB-')) : [];
@@ -81,9 +87,9 @@ export async function confirmProposalBooking(args: {
   // Wallet debit, worked out on the server from the saved trip (never a browser total): see walletDebitPaise.
   const visaFee = (await db.agency.findUnique({ where: { id: agencyId }, select: { visaFeePaise: true } }))?.visaFeePaise ?? 0n;
   const net = walletDebitPaise({ it, storedNetPaise: proposal.netCostPaise, visaFeePaise: visaFee, quotes: [...quoteHotels, ...quoteTransfers] });
-  // A real booking with live items must charge something. (Test-supplier bookings skip the debit
-  // before this point instead: see FOUNDATION.md "Test bookings".)
-  if (net < 0n || (liveCount > 0 && net === 0n)) return { ok: false, code: 'bad_status', error: NO_PRICE };
+  // A real booking with live items must charge something. A test booking charges nothing at all.
+  if (!isTest && (net < 0n || (liveCount > 0 && net === 0n))) return { ok: false, code: 'bad_status', error: NO_PRICE };
+  const charge = isTest ? 0n : net;
   const priorStatus = proposal.status;
 
   let bookingId: string;
@@ -95,11 +101,13 @@ export async function confirmProposalBooking(args: {
       });
       if (claimed.count === 0) throw new Error('ALREADY_BOOKED');
       // The wallet may go below zero, down to the agency's credit limit.
-      const limit = (await tx.agency.findUnique({ where: { id: agencyId }, select: { creditLimitPaise: true } }))?.creditLimitPaise ?? 0n;
-      const debited = await tx.agency.updateMany({ where: { id: agencyId, walletPaise: { gte: net - limit } }, data: { walletPaise: { decrement: net } } });
-      if (debited.count === 0) throw new Error('INSUFFICIENT_FUNDS');
-      const b = await tx.booking.create({ data: { agencyId, proposalId, paidPaise: net, status: liveCount ? 'PENDING' : 'CONFIRMED', bookedById: userId } });
-      await tx.walletTxn.create({ data: { agencyId, type: 'DEBIT', amountPaise: net, ref: proposal.code, note: `Booking · ${proposal.name}`, createdById: userId, bookingId: b.id } });
+      if (!isTest) {
+        const limit = (await tx.agency.findUnique({ where: { id: agencyId }, select: { creditLimitPaise: true } }))?.creditLimitPaise ?? 0n;
+        const debited = await tx.agency.updateMany({ where: { id: agencyId, walletPaise: { gte: net - limit } }, data: { walletPaise: { decrement: net } } });
+        if (debited.count === 0) throw new Error('INSUFFICIENT_FUNDS');
+      }
+      const b = await tx.booking.create({ data: { agencyId, proposalId, paidPaise: charge, isTest, status: liveCount ? 'PENDING' : 'CONFIRMED', bookedById: userId } });
+      if (!isTest) await tx.walletTxn.create({ data: { agencyId, type: 'DEBIT', amountPaise: net, ref: proposal.code, note: `Booking · ${proposal.name}`, createdById: userId, bookingId: b.id } });
       return b;
     })).id;
   } catch (e: any) {
@@ -122,35 +130,55 @@ export async function confirmProposalBooking(args: {
   if (liveCount && hotels.every((h) => h.status === 'FAILED')) {
     await db.$transaction(async (tx) => {
       await tx.booking.delete({ where: { id: bookingId } });
-      await tx.agency.update({ where: { id: agencyId }, data: { walletPaise: { increment: net } } });
-      await tx.walletTxn.create({ data: { agencyId, type: 'REFUND', amountPaise: net, ref: proposal.code, note: 'Supplier booking failed — debit reversed' } });
+      if (charge > 0n) {
+        await tx.agency.update({ where: { id: agencyId }, data: { walletPaise: { increment: charge } } });
+        await tx.walletTxn.create({ data: { agencyId, type: 'REFUND', amountPaise: charge, ref: proposal.code, note: 'Supplier booking failed — debit reversed' } });
+      }
       await tx.proposal.update({ where: { id: proposalId }, data: { status: priorStatus } });
     });
+    await notifyPlatform(`Booking failed · ${proposal.code}`, alertText(proposal.code, agencyId, bookingId, isTest, hotels, label));
     return { ok: false, code: 'supplier_failed', error: hotels.map((h) => `${label(h)}: ${h.error}`).join(' · '), hotels };
   }
 
   const allOk = confirmed.length === hotels.length;
-  await db.booking.update({
-    where: { id: bookingId },
-    data: {
-      status: allOk ? 'CONFIRMED' : 'PENDING',
-      pnrs: confirmed.map((h) => `${h.supplier === 'HOTELBEDS' ? 'HB' : h.supplier === 'UNIFYSTAYS' ? 'US' : 'LM'} ${h.reference}`).join(', ') || null,
-      supplierJson: hotels.length ? JSON.stringify(hotels) : null,
-    },
-  });
+  try {
+    await db.booking.update({
+      where: { id: bookingId },
+      data: {
+        status: allOk ? 'CONFIRMED' : 'PENDING',
+        pnrs: confirmed.map((h) => `${h.supplier === 'HOTELBEDS' ? 'HB' : h.supplier === 'UNIFYSTAYS' ? 'US' : 'LM'} ${h.reference}`).join(', ') || null,
+        supplierJson: hotels.length ? JSON.stringify(hotels) : null,
+      },
+    });
+  } catch (e) {
+    // Booked at the supplier but not saved here: the references exist only in this alert.
+    await notifyPlatform(`Booking not saved · ${proposal.code}`, `${alertText(proposal.code, agencyId, bookingId, isTest, hotels, label)}\n\nSaving the result failed: ${errSummary(e)}`);
+    throw e;
+  }
+  if (!allOk) await notifyPlatform(`Booking needs attention · ${proposal.code}`, alertText(proposal.code, agencyId, bookingId, isTest, hotels, label));
+  if (it.flights) await notifyPlatform(`Flight to be ticketed · ${proposal.code}`, `Booking ${bookingId} for agency ${agencyId} includes a flight. Flights are not ticketed or charged in the app: the agency tickets it.`);
   if (proposal.leadId) await db.lead.update({ where: { id: proposal.leadId }, data: { status: 'BOOKED' } });
 
   await emitNotification({
     agencyId, userId, kind: 'BOOKING_CONFIRMED',
-    title: allOk ? `Booking confirmed · ${proposal.code}` : `Booking needs attention · ${proposal.code}`,
+    title: `${isTest ? 'TEST · ' : ''}${allOk ? 'Booking confirmed' : 'Booking needs attention'} · ${proposal.code}`,
     body: allOk
       ? `${proposal.lead?.customerName ?? 'Customer'} · ${proposal.name}${confirmed.length ? ` · ${confirmed.map((h) => h.reference).join(', ')}` : ''}`
       : [
           hotels.some((h) => h.status === 'FAILED') && `${hotels.filter((h) => h.status === 'FAILED').map(label).join(', ')} could not be booked — operations will follow up.`,
-          hotels.some((h) => h.status === 'PENDING') && `${hotels.filter((h) => h.status === 'PENDING').map(label).join(', ')} is waiting for the supplier to confirm. Check its status in Bookings.`,
+          hotels.some((h) => h.status === 'PENDING' && h.supplier === 'UNIFYSTAYS') && `${hotels.filter((h) => h.status === 'PENDING' && h.supplier === 'UNIFYSTAYS').map(label).join(', ')} is waiting for the supplier to confirm. Check its status in Bookings.`,
+          hotels.some((h) => h.status === 'PENDING' && h.supplier !== 'UNIFYSTAYS') && `${hotels.filter((h) => h.status === 'PENDING' && h.supplier !== 'UNIFYSTAYS').map(label).join(', ')}: the supplier did not answer, so this may already be booked. Do not book it again; our team is checking.`,
         ].filter(Boolean).join(' '),
     href: '/bookings',
   });
 
   return { ok: true, bookingId, code: proposal.code, status: allOk ? 'CONFIRMED' : 'PENDING', hotels };
+}
+
+/** Platform alert body: codes, statuses and supplier references only, never guest names or contacts. */
+function alertText(code: string, agencyId: string, bookingId: string, isTest: boolean, items: SupplierItem[], label: (h: SupplierItem) => string): string {
+  return [
+    `Proposal ${code} · booking ${bookingId} · agency ${agencyId}${isTest ? ' · TEST booking (no wallet charge)' : ''}`,
+    ...items.map((h) => `${h.supplier} · ${label(h)} · ${h.status}${h.reference ? ` · ref ${h.reference}` : ''}${h.supplier === 'LEAMIGO' && h.agentRef ? ` · our ref ${h.agentRef}` : ''}${h.supplier === 'UNIFYSTAYS' && !h.reference ? ` · idempotency key ${h.idempotencyKey}` : ''}${h.error ? ` · ${h.error}` : ''}`),
+  ].join('\n');
 }

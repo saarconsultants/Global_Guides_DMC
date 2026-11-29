@@ -3,7 +3,10 @@
 
 import { isLive } from '@gg/hotelbeds';
 import { isLive as unifyLive } from '@gg/unifystays';
+import { isLive as leamigoLive } from '@gg/leamigo';
+import { supplierBookingMode, type Supplier } from '@/lib/flags';
 import type { Itinerary } from '@/lib/itinerary/types';
+import { leamigoLegs } from './leamigo';
 
 export interface SampleItem { cityName: string; hotelName: string; reason: string }
 
@@ -31,4 +34,33 @@ export function sampleItems(it: Itinerary): SampleItem[] {
     }
   }
   return out;
+}
+
+// ── Supplier test systems (DECISIONS.md "BOOKINGS_ALLOW_TEST_SUPPLIERS") ─────────
+
+/** The live suppliers this trip books with: the same rules confirmProposalBooking uses. */
+export function bookingSuppliers(it: Itinerary): Supplier[] {
+  const out: Supplier[] = [];
+  if (isLive('hotels') && it.destinations.some((d) => d.stay?.hotel.id.startsWith('HB-'))) out.push('HOTELBEDS');
+  if (unifyLive() && it.destinations.some((d) => d.stay?.hotel.id.startsWith('US-'))) out.push('UNIFYSTAYS');
+  if (leamigoLive() && leamigoLegs(it).length) out.push('LEAMIGO');
+  return out;
+}
+
+export const TEST_BLOCKED_REASON = 'Online booking is not switched on yet for this trip. Contact Global Guides to book it.';
+export const TEST_MIXED_REASON = 'Part of this trip would be booked for real and part only as a test, so it can’t be booked in one go. Contact Global Guides to book it.';
+
+export type BookingMode = { mode: 'LIVE' | 'TEST' } | { mode: 'BLOCKED'; reason: string };
+
+/** One mode for the whole trip. Mixed real and test suppliers are refused: a test booking skips the
+ *  wallet charge, which must never happen for a real reservation. */
+export function combineModes(modes: Array<'LIVE' | 'TEST' | 'BLOCKED'>): BookingMode {
+  if (modes.includes('BLOCKED')) return { mode: 'BLOCKED', reason: TEST_BLOCKED_REASON };
+  if (modes.includes('TEST')) return modes.includes('LIVE') ? { mode: 'BLOCKED', reason: TEST_MIXED_REASON } : { mode: 'TEST' };
+  return { mode: 'LIVE' };
+}
+
+/** LIVE: book and charge. TEST: book on the test system, no charge, marked test. BLOCKED: refuse. */
+export function bookingMode(it: Itinerary): BookingMode {
+  return combineModes(bookingSuppliers(it).map(supplierBookingMode));
 }

@@ -81,7 +81,7 @@ export async function POST(req: Request) {
     const res = await searchTransfers({
       fromType: arrival ? 'IATA' : 'ATLAS', fromCode: arrival ? input.airportCode! : input.hotelAtlasCode,
       toType: arrival ? 'ATLAS' : 'IATA', toCode: arrival ? input.hotelAtlasCode : input.airportCode!,
-      pickupDate: input.pickupDate, adults: input.adults || 1, children: input.children ?? 0, infants: 0,
+      pickupDate: input.pickupDate, pickupTime: input.pickupTime, adults: input.adults || 1, children: input.children ?? 0, infants: 0,
     });
     return { transfers: res.transfers.map((t) => hbToApp(t, input.kind, fromName, toName)), live: res.source === 'live', warning: res.source === 'live' ? res.warning : undefined };
   })();

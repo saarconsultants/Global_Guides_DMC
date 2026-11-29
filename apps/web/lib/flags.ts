@@ -23,7 +23,10 @@ export function isTestHost(url: string): boolean {
   try { return TEST_HOST.test(new URL(url).hostname); } catch { return true; }   // unreadable URL: treat as test, the safe side
 }
 
-/** True when this supplier's adapter points at a sandbox/staging/test host (from its base URL). */
+/** True when this supplier's adapter points at a sandbox/staging/test host. Reads each adapter's own
+ *  baseUrl() (same env var, same default, empty value = default), so it can't drift from where calls go.
+ *  Tripjack in proxy mode: the URL is the proxy's, so this can't see the host behind it (no flight
+ *  booking exists, so nothing is booked on that basis). */
 export function supplierIsTest(supplier: Supplier): boolean {
   const url = { HOTELBEDS: hotelbedsBase, UNIFYSTAYS: unifyBase, LEAMIGO: leamigoBase, TRIPJACK: tripjackBase }[supplier]();
   return isTestHost(url);

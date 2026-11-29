@@ -8,6 +8,7 @@
 
 import { lmCall, isLive, LeamigoError } from './client';
 import { inrRates, minorToInrPaise } from './fx';
+import { readCancelResult, type LeamigoCancelPolicy, type LeamigoCancelResult } from './booking';
 
 const BOOKING_TIMEOUT_MS = 60_000;
 const ZERO_DECIMAL = new Set(['JPY', 'KRW', 'VND', 'IDR', 'CLP', 'ISK', 'HUF', 'TWD', 'UGX']);
@@ -112,13 +113,22 @@ const fitsQty = (t: any, qty: number) => qty >= Number(t.min_purchase_qty ?? 1) 
 const isChildTicket = (t: any) => CHILD_TICKET.test(String(t.name ?? '')) || (numOrNull(t.range_to) !== null && numOrNull(t.range_to)! < 18);
 const cheapest = (tickets: any[]) => tickets.reduce((x, y) => (Number(y.price) < Number(x.price) ? y : x));
 
+// Discounted tickets need proof (age, student card, residency): never sold to "an adult" by default.
+const CONCESSION = /\b(senior|student|resident|local|military|disab\w*|carer|companion|citizen)\b/i;
+const INFANT = /\b(infant|baby|toddler)\b/i;
+const label = (t: any) => `${t.id ?? ''} ${t.name ?? ''}`;
+const covers = (t: any, age: number) => age >= (numOrNull(t.range_from) ?? 0) && age <= (numOrNull(t.range_to) ?? 200);
+const priciest = (tickets: any[]) => tickets.reduce((x, y) => (Number(y.price) > Number(x.price) ? y : x));
+
 /**
  * The tickets this party needs from one option, or null if it can't be sold to
  * them. On per-person options the ticket range is an age band (Adult 18-65,
- * Child 5-17), so adults never get a child ticket however cheap. On per-ticket
- * options the range is a head count ("Ticket for 1-5 pax").
+ * Child 5-17), so adults never get a child ticket however cheap, nor a
+ * concession (senior, student, resident) ticket. Children get the ticket that
+ * covers their age when ages are known; without ages, never an infant ticket.
+ * On per-ticket options the range is a head count ("Ticket for 1-5 pax").
  */
-function ticketsForParty(option: any, adults: number, children: number): Array<{ ticket: any; quantity: number }> | null {
+export function ticketsForParty(option: any, adults: number, children: number, childAges?: number[]): Array<{ ticket: any; quantity: number }> | null {
   const active = (option.tickets ?? []).filter((t: any) => t.status === 'active');
   if (!active.length) return null;
   const pax = adults + children;
@@ -138,13 +148,30 @@ function ticketsForParty(option: any, adults: number, children: number): Array<{
     return fitsQty(largest, quantity) ? [{ ticket: largest, quantity }] : null;
   }
 
-  const forAdults = active.filter((t: any) => !isChildTicket(t) && fitsQty(t, adults));
-  if (!forAdults.length) return null;
+  const forAdults = active.filter((t: any) => !isChildTicket(t) && !CONCESSION.test(label(t)) && covers(t, 30) && fitsQty(t, adults));
+  if (!forAdults.length) return null;   // shown as a listing rather than sold with the wrong ticket
   const adult = cheapest(forAdults);
   if (!children) return [{ ticket: adult, quantity: adults }];
-  const forChildren = active.filter((t: any) => isChildTicket(t) && fitsQty(t, children));
+
+  const ages = (childAges ?? []).slice(0, children);
+  if (ages.length === children) {
+    // Per child: the cheapest ticket covering that age, child tickets first, else the adult ticket.
+    const lines = new Map<any, number>([[adult, adults]]);
+    for (const age of ages) {
+      // An infant ticket with no age range "covers" everyone: only children under 3 may get one.
+      const fit = active.filter((t: any) => covers(t, age) && !CONCESSION.test(label(t)) && (age < 3 || !INFANT.test(label(t))));
+      const kids = fit.filter(isChildTicket);
+      const t = kids.length ? cheapest(kids) : fit.includes(adult) ? adult : fit.length ? cheapest(fit) : adult;
+      lines.set(t, (lines.get(t) ?? 0) + 1);
+    }
+    const picked = [...lines].map(([ticket, quantity]) => ({ ticket, quantity }));
+    return picked.every((l) => fitsQty(l.ticket, l.quantity)) ? picked : null;
+  }
+
+  // No ages: the dearest child ticket that isn't for infants (a free infant ticket for every child under-prices).
+  const forChildren = active.filter((t: any) => isChildTicket(t) && !INFANT.test(label(t)) && !((numOrNull(t.range_to) ?? 99) <= 2) && !CONCESSION.test(label(t)) && fitsQty(t, children));
   if (!forChildren.length) return fitsQty(adult, pax) ? [{ ticket: adult, quantity: pax }] : null;
-  return [{ ticket: adult, quantity: adults }, { ticket: cheapest(forChildren), quantity: children }];
+  return [{ ticket: adult, quantity: adults }, { ticket: priciest(forChildren), quantity: children }];
 }
 
 function bookingTypeOf(o: any): LeamigoActivity['bookingType'] {
@@ -152,13 +179,13 @@ function bookingTypeOf(o: any): LeamigoActivity['bookingType'] {
 }
 
 /** Every option this party can buy, priced in INR, cheapest first. */
-function priceOptions(options: any[], adults: number, children: number, fallbackCurrency: string, rates: Awaited<ReturnType<typeof inrRates>>): LeamigoActivityOption[] {
+function priceOptions(options: any[], adults: number, children: number, fallbackCurrency: string, rates: Awaited<ReturnType<typeof inrRates>>, childAges?: number[]): LeamigoActivityOption[] {
   const toPaise = (minor: number, cur: string) => minorToInrPaise(rates, minor, cur, precisionOf(cur));
   const out: LeamigoActivityOption[] = [];
   for (const o of options ?? []) {
     if (o.status !== 'active') continue;
     if (!['date_required', 'date_time_required', 'open'].includes(o.booking_type) && !o.is_open_dated) continue;
-    const picked = ticketsForParty(o, adults, children);
+    const picked = ticketsForParty(o, adults, children, childAges);
     if (!picked) continue;
     let total = 0;
     let priced = true;
@@ -207,6 +234,7 @@ const MIN_OPTIONS_MS = 20_000;         // however long the list took, options st
 const MAX_OPTIONS_END_MS = 45_000;     // ...but finish by here, well inside the server's 60s limit
 const LIST_CONCURRENCY = 3;
 const PAGE_SIZE = 100;
+const LIST_BUDGET_MS = 20_000;         // stop asking for more catalogue pages after this; keep what came back
 const CONCURRENCY = 6;
 
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
@@ -275,12 +303,14 @@ export async function leamigoCityPoint(name: string, countryCode?: string): Prom
 
 /** Every listed product for a filter, a few pages at a time. A bad page is retried once; if it still fails, keep what came back. */
 async function listActivities(filter: Record<string, string>): Promise<{ rows: any[]; complete: boolean }> {
+  const until = Date.now() + LIST_BUDGET_MS;
   const fetchPage = (page: number) => lmCall<any>('/v1/activities', { query: { ...filter, limit: String(PAGE_SIZE), page: String(page) }, timeoutMs: 12_000 });
   const first = await fetchPage(1).catch(() => fetchPage(1));
   const rows: any[] = [...(first?.data ?? [])];
   const pages = Array.from({ length: Math.max(0, Number(first?.meta?.total_pages ?? 1) - 1) }, (_, i) => i + 2);
   let complete = true;
   await mapLimit(pages, LIST_CONCURRENCY, async (page) => {
+    if (Date.now() > until) { complete = false; return; }
     try {
       const res = await fetchPage(page).catch(() => fetchPage(page));
       rows.push(...(res?.data ?? []));
@@ -289,7 +319,7 @@ async function listActivities(filter: Record<string, string>): Promise<{ rows: a
   return { rows, complete };
 }
 
-export async function searchLeamigoActivities(input: { cityName?: string; countryCode?: string; cityId?: number; adults: number; children?: number; optionsBudgetMs?: number }): Promise<{ activities: LeamigoActivity[]; listOnly: LeamigoListing[]; warning?: string; partial?: boolean; ranOut?: boolean }> {
+export async function searchLeamigoActivities(input: { cityName?: string; countryCode?: string; cityId?: number; adults: number; children?: number; childAges?: number[]; optionsBudgetMs?: number }): Promise<{ activities: LeamigoActivity[]; listOnly: LeamigoListing[]; warning?: string; partial?: boolean; ranOut?: boolean }> {
   if (!isLive()) return { activities: [], listOnly: [] };
   const startedAt = Date.now();
   const adults = Math.max(1, input.adults), children = Math.max(0, input.children ?? 0);
@@ -327,7 +357,7 @@ export async function searchLeamigoActivities(input: { cityName?: string; countr
       const opts = await cached(optCache, a.id, `/v1/activities/${a.id}/options`);
       if (Date.now() - t0 > SLOW_CALL_MS) strike(supplier); else strikes.delete(supplier);
       checked.add(a.id);
-      const options = priceOptions(opts?.options ?? [], adults, children, String(opts?.currency ?? a.pricing?.currency ?? 'USD'), rates);
+      const options = priceOptions(opts?.options ?? [], adults, children, String(opts?.currency ?? a.pricing?.currency ?? 'USD'), rates, input.childAges);
       const best = options[0];
       if (!best) return;
       const det = await cached(detCache, a.id, `/v1/activities/${a.id}`).catch(() => null);
@@ -381,10 +411,10 @@ export async function searchLeamigoActivities(input: { cityName?: string; countr
 }
 
 /** One activity's options for this party, checked live when an agent opens a listing. */
-export async function leamigoActivityOptions(activityId: number, adults: number, children = 0): Promise<LeamigoActivityOption[]> {
+export async function leamigoActivityOptions(activityId: number, adults: number, children = 0, childAges?: number[]): Promise<LeamigoActivityOption[]> {
   if (!isLive()) return [];
   const opts = await cached(optCache, activityId, `/v1/activities/${activityId}/options`);
-  return priceOptions(opts?.options ?? [], Math.max(1, adults), Math.max(0, children), String(opts?.currency ?? 'USD'), await inrRates());
+  return priceOptions(opts?.options ?? [], Math.max(1, adults), Math.max(0, children), String(opts?.currency ?? 'USD'), await inrRates(), childAges);
 }
 
 export interface LeamigoActivityInfo {
@@ -533,15 +563,23 @@ export async function activityBookingDetails(reference: string): Promise<{ statu
   return { status: String(d?.status ?? ''), platformFeeMinor: Number(d?.platform_fee_amount ?? 0), platformCurrency: String(d?.platform_currency ?? 'USD'), voucherUrl: url, supplierRef: d?.supplier_booking_ref ?? undefined };
 }
 
-export async function activityCancellationPolicy(reference: string): Promise<{ rules: Array<{ hoursBefore: number; chargePct: number }> }> {
+export async function activityCancellationPolicy(reference: string): Promise<LeamigoCancelPolicy> {
   const res = await lmCall<any>(`/v1/activities/bookings/${encodeURIComponent(reference)}/cancellation-policy`, { timeoutMs: 15_000 });
-  const p = res?.cancellation_policy ?? {};
-  return { rules: (p.rules ?? []).map((r: any) => ({ hoursBefore: Number(r.minHoursBefore ?? r.min_hours_before ?? 0), chargePct: Number(r.chargePercent ?? r.charge_percentage ?? 0) })) };
+  return activityPolicyFrom(res?.cancellation_policy ?? {});
 }
 
-export async function cancelActivityBooking(reference: string): Promise<{ status: string; penaltyMinor: number }> {
+/** Rule list, or Headout's `{ cancellable, cancellableUpToInMinutes }` (free until that many minutes before). */
+export function activityPolicyFrom(p: any): LeamigoCancelPolicy {
+  const rules = (p.rules ?? []).map((r: any) => ({ hoursBefore: Number(r.minHoursBefore ?? r.min_hours_before ?? 0), chargePct: Number(r.chargePercent ?? r.charge_percentage ?? 0) }));
+  if (!rules.length && p.cancellable === true && typeof p.cancellableUpToInMinutes === 'number') {
+    return { freeCancellation: true, rules: [{ hoursBefore: p.cancellableUpToInMinutes / 60, chargePct: 0 }, { hoursBefore: 0, chargePct: 100 }] };
+  }
+  return { freeCancellation: !!(p.free_cancellation ?? p.freeCancellation), rules };
+}
+
+export async function cancelActivityBooking(reference: string): Promise<LeamigoCancelResult> {
   const res = await lmCall<any>(`/v1/activities/bookings/${encodeURIComponent(reference)}/cancel`, { method: 'POST', timeoutMs: BOOKING_TIMEOUT_MS });
-  return { status: String(res?.status ?? ''), penaltyMinor: Number(res?.penalty_amount ?? 0) };
+  return readCancelResult(res);
 }
 
 /** Converter for supplier minor units → INR paise (null when the currency is unknown). */

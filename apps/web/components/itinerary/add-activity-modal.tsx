@@ -26,11 +26,13 @@ interface Props {
   date?: string;             // YYYY-MM-DD of the day this activity is for
   paxAdults?: number;
   paxChildren?: number;
+  /** One age per child, when the trip has them: tickets are priced by age. */
+  childAges?: number[];
 }
 
 type Source = 'live' | 'mock' | 'unsupported-city' | 'loading';
 
-export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPick, onClear, currentId, date, paxAdults = 2, paxChildren = 0 }: Props) {
+export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPick, onClear, currentId, date, paxAdults = 2, paxChildren = 0, childAges }: Props) {
   const money = useMoney();
   const [liveActivities, setLiveActivities] = useState<Activity[]>([]);
   const [source, setSource] = useState<Source>('mock');
@@ -52,7 +54,7 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
     fetch('/api/search-activities', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cityCode, fromDate: date, toDate: date, paxAdults, paxChildren }),
+      body: JSON.stringify({ cityCode, fromDate: date, toDate: date, paxAdults, paxChildren, childAges }),
     })
       .then((res) => res.json())
       .then((r) => {
@@ -73,7 +75,7 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
         console.error("[supplier-search]", e); setWarning(String(e?.message ?? e));
         setLiveActivities([]);
       });
-  }, [open, cityCode, date, paxAdults, paxChildren]);
+  }, [open, cityCode, date, paxAdults, paxChildren, childAges?.join('.')]);   // ages by value: the array is new each render
 
   // Reset the search box + detail view whenever the modal opens or context changes.
   useEffect(() => { if (open) { setDetail(null); setTiming(null); } }, [open, cityCode, slot]);
@@ -109,6 +111,7 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
           onBookable={setDetail}
           adults={paxAdults}
           childCount={paxChildren}
+          childAges={childAges}
           onAdd={() => choose(detail)}
         />
       ) : (
@@ -195,7 +198,7 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
   );
 }
 
-function ActivityDetail({ a, date, isCurrent, onBack, onAdd, onOption, onBookable, adults, childCount }: { a: Activity; date?: string; isCurrent: boolean; onBack: () => void; onAdd: () => void; onOption: (o: NonNullable<Activity['options']>[number]) => void; onBookable: (next: Activity) => void; adults: number; childCount: number }) {
+function ActivityDetail({ a, date, isCurrent, onBack, onAdd, onOption, onBookable, adults, childCount, childAges }: { a: Activity; date?: string; isCurrent: boolean; onBack: () => void; onAdd: () => void; onOption: (o: NonNullable<Activity['options']>[number]) => void; onBookable: (next: Activity) => void; adults: number; childCount: number; childAges?: number[] }) {
   const money = useMoney();
   return (
     <div className="space-y-4">
@@ -221,7 +224,7 @@ function ActivityDetail({ a, date, isCurrent, onBack, onAdd, onOption, onBookabl
 
       {a.listOnly ? (
         <>
-          <ListingCheck a={a} adults={adults} childCount={childCount} onBookable={onBookable} />
+          <ListingCheck a={a} adults={adults} childCount={childCount} childAges={childAges} onBookable={onBookable} />
           <ActivityInfo a={a} />
         </>
       ) : a.leamigo ? (

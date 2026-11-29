@@ -35,7 +35,7 @@ interface Hotel { supplier?: 'UNIFYSTAYS'; unify?: { requirements: Array<{ code:
 interface Issue { cityName: string; hotelName: string; reason: string }
 interface TQ { product?: 'transfer' | 'rental' | 'activity'; key: string; fromName: string; toName: string; pickupDate: string; pickupTime: string; vehicleName: string; provider: string; netPaise: number; quotedPaise: number; priceChangePct: number; sameVehicle: boolean; cancellationText: string; kind: string }
 interface Contact { salutation: 'Mr' | 'Mrs' | 'Ms' | 'Miss' | 'Dr'; firstName: string; lastName: string; email: string; phone: string; flightNumber: string }
-interface Prep { hotels: Hotel[]; transfers: TQ[]; manual: Issue[]; problems: Issue[]; token?: string; expiresAt?: string; tolerancePct: number; rooms: Array<{ adults: number; children?: number }>; leadName: string | null }
+interface Prep { hotels: Hotel[]; transfers: TQ[]; manual: Issue[]; problems: Issue[]; token?: string; expiresAt?: string; tolerancePct: number; rooms: Array<{ adults: number; children?: number }>; leadName: string | null; testBooking?: string; flightsToTicket?: boolean }
 interface Guest { name: string; surname: string; title: string; dob?: string; passportNo?: string; passportExpiry?: string; passportCountry?: string }
 const blank = (over: Partial<Guest> = {}): Guest => ({ name: '', surname: '', title: '', ...over });
 // Extra details some hotel suppliers ask for. NATIONALITY shares the passport-country field.
@@ -69,7 +69,8 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
   const needsContact = hasTransfers || (prep?.hotels ?? []).some((h) => h.supplier === 'UNIFYSTAYS');
   const live = hasHotels || hasTransfers;
   const increase = [...(prep?.hotels ?? []), ...(prep?.transfers ?? [])].reduce((s, h) => s + Math.max(0, h.netPaise - h.quotedPaise), 0);
-  const debit = netCostPaise + increase;
+  // A test booking (supplier test systems) charges nothing: the server skips the debit too.
+  const debit = prep?.testBooking ? 0 : netCostPaise + increase;
   const enough = balancePaise + creditLimitPaise >= debit;
   const onCredit = Math.min(debit, Math.max(0, debit - Math.max(0, balancePaise)));
   const rises = [...(prep?.hotels ?? []).map((h) => ({ name: h.hotelName, pct: h.priceChangePct })), ...(prep?.transfers ?? []).map((t) => ({ name: `${t.fromName} → ${t.toName}`, pct: t.priceChangePct }))].filter((x) => x.pct > (prep?.tolerancePct ?? 2));
@@ -113,8 +114,8 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
       const j = await r.json();
       if (j.ok) {
         setResult({ status: j.status, hotels: j.hotels ?? [] }); setStep('done');
-        if (j.status === 'CONFIRMED') toast.success('Booking confirmed', `${code} is booked. Wallet debited ${money(debit)}.`);
-        else if ((j.hotels ?? []).some((h: { status: string }) => h.status === 'PENDING') && !(j.hotels ?? []).some((h: { status: string }) => h.status === 'FAILED')) toast.warning('Booked, waiting for the hotel supplier', `${code} is saved and paid. A hotel is still confirming: use Check status in Bookings before sending vouchers.`);
+        if (j.status === 'CONFIRMED') toast.success('Booking confirmed', prep?.testBooking ? `${code} is saved as a test booking. Nothing was charged.` : `${code} is booked. Wallet debited ${money(debit)}.`);
+        else if ((j.hotels ?? []).some((h: { status: string }) => h.status === 'PENDING') && !(j.hotels ?? []).some((h: { status: string }) => h.status === 'FAILED')) toast.warning('Booked, waiting for a supplier', `${code} is saved. An item is still waiting for its supplier: check it in Bookings before sending vouchers.`);
         else toast.error('Partly booked', 'Some hotels did not confirm. Our team has been alerted.');
         router.refresh();
       } else {
@@ -210,6 +211,8 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
                 </div>
               ))}
 
+              {prep.testBooking && <Note tone="warn">{prep.testBooking}. These suppliers are on their test systems: nothing is reserved and your wallet is not charged.</Note>}
+              {prep.flightsToTicket && <Note tone="info">Flights in this trip are not booked or charged here: they are to be ticketed by your agency.</Note>}
               {prep.manual.length > 0 && <Note tone="info">Booked by our team after confirmation: {prep.manual.map((m) => `${m.hotelName} (${m.cityName})`).join(', ')}.</Note>}
               {prep.problems.map((p, i) => <Note key={i} tone="warn">{p.hotelName} ({p.cityName}): {p.reason}</Note>)}
 
@@ -302,7 +305,9 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
                   </div>
                 ))}
               </div>
-              <Note tone="info">Confirming books these hotels, transfers and activities with the suppliers and debits {money(debit)} from your wallet. Cancellation fees apply as shown on the previous step.</Note>
+              <Note tone="info">{prep?.testBooking
+                ? 'Confirming books these items on the suppliers’ test systems. Nothing is reserved and your wallet is not charged.'
+                : <>Confirming books these hotels, transfers and activities with the suppliers and debits {money(debit)} from your wallet. Cancellation fees apply as shown on the previous step.</>}</Note>
               <div className="flex items-center justify-between gap-2 pt-1">
                 <Button variant="ghost" onClick={() => setStep('review')}>Back</Button>
                 <Button disabled={!guestsOk} onClick={confirm} className="gap-1.5"><CheckCircle2 className="w-4 h-4" />Confirm & book</Button>

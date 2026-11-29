@@ -182,8 +182,14 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                     d.setDate(d.getDate() + totalNightsLocal);
                     return d.toISOString().slice(0, 10);
                   })();
-                  const outboundSearchHref = `/flights?from=${fromIATA}&to=${toIATA}&date=${itinerary.intake.departureDate}&adults=${adults}&returnTo=${id}&leg=outbound`;
-                  const returnSearchHref   = `/flights?from=${lastIATA}&to=${fromIATA}&date=${returnDate}&adults=${adults}&returnTo=${id}&leg=return`;
+                  // Airline fares: under 2 = infant, 2-11 = child, 12+ = adult. Everyone is priced, not just the adults.
+                  const ages = itinerary.intake.rooms.flatMap((r) => (r.childAges ?? []).slice(0, r.children));
+                  const kids = itinerary.intake.rooms.reduce((s, r) => s + (r.children ?? 0), 0);
+                  const infants = ages.filter((a) => a < 2).length;
+                  const teens = ages.filter((a) => a >= 12).length;
+                  const pax = `adults=${adults + teens}&children=${kids - infants - teens}&infants=${infants}`;
+                  const outboundSearchHref = `/flights?from=${fromIATA}&to=${toIATA}&date=${itinerary.intake.departureDate}&${pax}&returnTo=${id}&leg=outbound`;
+                  const returnSearchHref   = `/flights?from=${lastIATA}&to=${fromIATA}&date=${returnDate}&${pax}&returnTo=${id}&leg=return`;
 
                   if (!itinerary.flights) {
                     return (
@@ -273,6 +279,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                     airportName={cityInfo(d.cityCode).airportName}
                     paxAdults={itinerary.intake.rooms.reduce((s, r) => s + r.adults, 0)}
                     paxChildren={itinerary.intake.rooms.reduce((s, r) => s + (r.children ?? 0), 0)}
+                    childAges={itinerary.intake.rooms.flatMap((r) => (r.childAges ?? []).slice(0, r.children ?? 0))}
                     onAddTransfer={(t) => { addTransfer(itinerary.id, d.dayNo, t); }}
                     onReplaceTransfer={(oldId, t) => { removeInclusion(itinerary.id, d.dayNo, oldId); addTransfer(itinerary.id, d.dayNo, t); }}
                     onSetActivity={(slot, a) => {

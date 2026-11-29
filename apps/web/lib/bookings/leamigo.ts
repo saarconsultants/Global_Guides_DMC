@@ -46,8 +46,10 @@ export interface TransferQuote {
 export interface SupplierTransferBooking {
   supplier: 'LEAMIGO';
   product?: LeamigoProduct;    // absent on bookings made before rentals/activities = 'transfer'
-  status: 'CONFIRMED' | 'FAILED' | 'CANCELLED';
+  /** PENDING: the booking call got no clear answer (timeout, network, 5xx), so it may exist at Leamigo. */
+  status: 'CONFIRMED' | 'PENDING' | 'FAILED' | 'CANCELLED';
   key: string;
+  agentRef?: string;           // our reference sent to Leamigo (agent_ref_id / partnerReference), to match a PENDING item
   fromName: string;
   toName: string;
   pickupDate: string;
@@ -232,12 +234,12 @@ export async function bookTransfers(args: { transfers: TransferQuote[]; contact:
   const phone = c.phone.replace(/[\s-]/g, '');
   const person = { salutation: c.salutation, firstName: c.firstName.trim(), lastName: c.lastName.trim(), email: c.email.trim(), phone };
   return Promise.all(args.transfers.map(async (q): Promise<SupplierTransferBooking> => {
+    const agentRef = `${args.clientReference}-${q.key}`;
     const base = {
       supplier: 'LEAMIGO' as const, product: q.product, key: q.key, fromName: q.fromName, toName: q.toName,
       pickupDate: q.pickupDate, pickupTime: q.pickupTime, vehicleName: q.vehicleName, provider: q.provider,
-      netPaise: q.netPaise, cancellationRules: q.cancellationRules,
+      netPaise: q.netPaise, cancellationRules: q.cancellationRules, agentRef,
     };
-    const agentRef = `${args.clientReference}-${q.key}`;
     try {
       if (q.product === 'rental') {
         const b = await createRentalBooking({ prebookingId: q.prebookingId, ...person, agentRef });
@@ -251,10 +253,17 @@ export async function bookTransfers(args: { transfers: TransferQuote[]; contact:
       });
       return { ...base, status: 'CONFIRMED', reference: b.reference, bookingId: b.bookingId, supplierContact: b.supplierContact };
     } catch (e: any) {
+      // A lost answer on the booking call may still have booked. (An activity's hold is safe to lose:
+      // bookOneActivity handles its own booking step.)
+      if (q.product !== 'activity' && answerLost(e)) return { ...base, status: 'PENDING', error: LOST_ANSWER };
       return { ...base, status: 'FAILED', error: e?.message ?? 'Leamigo booking failed.' };
     }
   }));
 }
+
+const LOST_ANSWER = 'The supplier did not answer. This may already be booked: do not book it again. Our team will check.';
+/** Timeout, network failure or a 5xx: the request may have gone through. A missing key (NO_KEY) is a plain failure. */
+const answerLost = (e: any) => e?.code === 'TIMEOUT' || e?.code === 'NETWORK' || e?.status >= 500;
 
 const ACTIVITY_PRICE_TOLERANCE_PCT = 2;
 
@@ -277,7 +286,11 @@ async function bookOneActivity(q: TransferQuote, base: Omit<SupplierTransferBook
   if (nowPaise !== null && pct(nowPaise, q.netPaise) > ACTIVITY_PRICE_TOLERANCE_PCT) {
     return { ...base, status: 'FAILED', error: `Supplier price rose ${pct(nowPaise, q.netPaise)}% at booking time — not booked. Re-quote this activity.` };
   }
-  const b = await bookActivity(hold.prebookingId);
+  let b: Awaited<ReturnType<typeof bookActivity>>;
+  try { b = await bookActivity(hold.prebookingId); } catch (e: any) {
+    if (answerLost(e)) return { ...base, status: 'PENDING', error: LOST_ANSWER };
+    throw e;
+  }
   const det = await activityBookingDetails(b.reference).catch(() => null);
   const feePaise = det ? fx(det.platformFeeMinor, det.platformCurrency) ?? undefined : undefined;
   return {

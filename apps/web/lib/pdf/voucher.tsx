@@ -4,6 +4,7 @@
 
 import { Document, Page, View, Text, StyleSheet, Image } from '@react-pdf/renderer';
 import { formatMoneyCode } from '@/lib/money';
+import { TEST_BOOKING_LABEL } from '@/lib/flags';
 import type { Itinerary } from '@/lib/itinerary/types';
 import type { SupplierHotelBooking } from '@/lib/bookings/hotelbeds';
 import type { SupplierUnifyBooking } from '@/lib/bookings/unifystays';
@@ -25,6 +26,8 @@ export interface VoucherPdfInput {
   itinerary: Itinerary;
   /** Hotelbeds confirmations (certification §4 voucher fields). */
   supplierHotels?: Array<SupplierHotelBooking | SupplierUnifyBooking | SupplierTransferBooking>;
+  /** Booked on a supplier test system: nothing is reserved. */
+  isTest?: boolean;
 }
 
 function fmtDate(s: string) {
@@ -64,7 +67,7 @@ export function buildVoucherPdf(input: VoucherPdfInput) {
   return <VoucherPdf {...input} />;
 }
 
-function VoucherPdf({ agency, code, bookedAt, customerName, currency = 'INR', rate = 1, itinerary: it, supplierHotels }: VoucherPdfInput) {
+function VoucherPdf({ agency, code, bookedAt, customerName, currency = 'INR', rate = 1, itinerary: it, supplierHotels, isTest }: VoucherPdfInput) {
   const hb = (supplierHotels ?? []).filter((h): h is SupplierHotelBooking => h.supplier === 'HOTELBEDS' && h.status === 'CONFIRMED' && !!h.booking);
   const lm = (supplierHotels ?? []).filter((h): h is SupplierTransferBooking => h.supplier === 'LEAMIGO' && h.status === 'CONFIRMED');
   // Only CONFIRMED: a pending Unifystays booking never gets a voucher.
@@ -83,7 +86,7 @@ function VoucherPdf({ agency, code, bookedAt, customerName, currency = 'INR', ra
       <Page size="A4" style={s.page}>
         <View style={s.hero}>
           {isRasterLogo(agency.logoUrl) ? <Image src={agency.logoUrl!} style={s.logo} /> : <Text style={s.wordmark}>{agency.name}</Text>}
-          <Text style={s.badge}>Booking Confirmed</Text>
+          <Text style={s.badge}>{isTest ? TEST_BOOKING_LABEL : 'Booking Confirmed'}</Text>
           <Text style={s.title}>{title}</Text>
           <Text style={s.heroMeta}>{customerName ? `Booked for ${customerName}` : 'Confirmed booking'}</Text>
         </View>
@@ -198,6 +201,8 @@ function VoucherPdf({ agency, code, bookedAt, customerName, currency = 'INR', ra
             <View style={s.section}>
               <Text style={s.sectionLabel}>Flights</Text>
               <View style={s.card}>
+                {/* Flights are quoted in the app, never ticketed or charged by it (DECISIONS.md). */}
+                <Text style={s.bold}>To be ticketed by your agency</Text>
                 {it.flights.segments.map((seg, i) => (
                   <Text key={i} style={s.muted}>{seg.airlineCode} {seg.flightNumber} · {seg.fromIATA} {seg.departureAt.slice(11, 16)} – {seg.toIATA} {seg.arrivalAt.slice(11, 16)}</Text>
                 ))}
