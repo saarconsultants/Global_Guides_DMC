@@ -45,7 +45,7 @@ export function inventoryStatus(): ApiStatus[] {
       live: hotelbedsIsLive('hotels'),
       off: hbOff,
       test: hotelbedsIsLive('hotels') && hbTest,
-      note: hotelbedsIsLive('hotels') ? 'Live · hotels' : (hbOff ? turnedOff : 'Not connected — set HOTELBEDS_HOTELS_API_KEY'),
+      note: hotelbedsIsLive('hotels') ? 'Keys set · hotels' : (hbOff ? turnedOff : 'Not connected — set HOTELBEDS_HOTELS_API_KEY'),
     },
     {
       key: 'unifystays',
@@ -53,7 +53,7 @@ export function inventoryStatus(): ApiStatus[] {
       provider: 'Unifystays',
       live: unifyIsLive(),
       test: unifyIsLive() && supplierIsTest('UNIFYSTAYS'),
-      note: unifyIsLive() ? 'Live · multi-supplier hotels' : 'Not connected — set UNIFYSTAYS_API_KEY',
+      note: unifyIsLive() ? 'Keys set · multi-supplier hotels' : 'Not connected — set UNIFYSTAYS_API_KEY',
     },
     {
       key: 'transfers',
@@ -62,7 +62,7 @@ export function inventoryStatus(): ApiStatus[] {
       live: hotelbedsIsLive('transfers'),
       off: hbOff,
       test: hotelbedsIsLive('transfers') && hbTest,
-      note: hotelbedsIsLive('transfers') ? 'Live · airport ↔ hotel' : (hbOff ? turnedOff : 'Not connected — set HOTELBEDS_TRANSFERS_API_KEY'),
+      note: hotelbedsIsLive('transfers') ? 'Keys set · airport ↔ hotel' : (hbOff ? turnedOff : 'Not connected — set HOTELBEDS_TRANSFERS_API_KEY'),
     },
     {
       key: 'leamigo',
@@ -70,7 +70,7 @@ export function inventoryStatus(): ApiStatus[] {
       provider: 'Leamigo',
       live: leamigoIsLive(),
       test: leamigoIsLive() && supplierIsTest('LEAMIGO'),
-      note: leamigoIsLive() ? 'Live · transfers, cars with driver and activities' : 'Not connected — set LEAMIGO_API_KEY',
+      note: leamigoIsLive() ? 'Keys set · transfers, cars with driver and activities' : 'Not connected — set LEAMIGO_API_KEY',
     },
     {
       key: 'activities',
@@ -79,7 +79,7 @@ export function inventoryStatus(): ApiStatus[] {
       live: hotelbedsIsLive('activities'),
       off: hbOff,
       test: hotelbedsIsLive('activities') && hbTest,
-      note: hotelbedsIsLive('activities') ? 'Live · tours & excursions' : (hbOff ? turnedOff : 'Not connected — set HOTELBEDS_ACTIVITIES_API_KEY'),
+      note: hotelbedsIsLive('activities') ? 'Keys set · tours & excursions' : (hbOff ? turnedOff : 'Not connected — set HOTELBEDS_ACTIVITIES_API_KEY'),
     },
   ];
 }

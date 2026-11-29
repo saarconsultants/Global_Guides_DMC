@@ -32,7 +32,7 @@ export default async function InviteAcceptPage({ params }: { params: Promise<{ t
   return (
     <AuthShell
       panelTitle={`Join ${agency}`}
-      panelBody={`You've been invited as ${role}. You'll build and send trip proposals with your team.`}
+      panelBody={invite.role === 'AGENCY_OWNER' ? `You've been invited as the owner. You'll set up your agency and its team, and build and send trip proposals to customers.` : `You've been invited as ${role}. You'll build and send trip proposals with your team.`}
       title={state.title}
       subtitle={state.subtitle}
       footer={open ? undefined : <>Already have an account? <Link href="/login" className="text-crimson-700 hover:underline font-medium">Sign in</Link></>}

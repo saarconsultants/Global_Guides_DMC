@@ -22,10 +22,3 @@ export function productLabel(v: string): string {
 export function appliesToLabel(v: string): string {
   return APPLIES_TO.find((p) => p.value === v)?.label ?? v;
 }
-
-/** Stored paise -> rupee string for an input ("" when unset). */
-export function paiseToRupeesInput(p: bigint | number | null | undefined): string {
-  if (p == null) return '';
-  const r = Number(p) / 100;
-  return Number.isInteger(r) ? String(r) : r.toFixed(2);
-}

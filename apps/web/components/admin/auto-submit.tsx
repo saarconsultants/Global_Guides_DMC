@@ -29,8 +29,8 @@ export function AutoSubmitSelect({
 }
 
 export function AutoSubmitNumber({
-  name, defaultValue, step, className, placeholder, ariaLabel,
-}: { name: string; defaultValue: string | number | null; step?: string; className?: string; placeholder?: string; ariaLabel?: string }) {
+  name, defaultValue, step, min, max, className, placeholder, ariaLabel,
+}: { name: string; defaultValue: string | number | null; step?: string; min?: string; max?: string; className?: string; placeholder?: string; ariaLabel?: string }) {
   const last = useRef<string>(String(defaultValue ?? ''));
   return (
     <input
@@ -39,13 +39,17 @@ export function AutoSubmitNumber({
       type="number"
       defaultValue={defaultValue ?? ''}
       step={step}
+      min={min}
+      max={max}
       placeholder={placeholder}
       className={className ?? 'money h-9 w-20 rounded-md border border-border-control bg-surface px-2 text-[14px] text-ink text-right'}
       onBlur={(e) => {
-        if (e.currentTarget.value !== last.current) {
-          last.current = e.currentTarget.value;
-          submitForm(e.currentTarget);
-        }
+        const el = e.currentTarget;
+        if (el.value === last.current) return;
+        // Out of range: show the browser's message and put the saved value back instead of submitting.
+        if (!el.checkValidity()) { el.reportValidity(); el.value = last.current; return; }
+        last.current = el.value;
+        submitForm(el);
       }}
     />
   );

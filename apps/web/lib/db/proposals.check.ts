@@ -5,7 +5,6 @@ import assert from 'node:assert';
 import { db } from './client';
 import { agencyTaxSettings, isOverseasTrip, quoteValidUntil, proposalValidUntil, genCode, tripChanged } from './proposals';
 import { responseState, recordProposalAcceptance, recordProposalDecline, recordProposalChangeRequest, latestVersionToken } from './share';
-import { commissionBasis } from './commissions';
 import { customerDayText, stayFreeUntil, vehicleLabel } from '@/lib/itinerary/display';
 import { textOn, contrastRatio, readableBrand } from '@/app/p/public-page';
 
@@ -63,13 +62,6 @@ delete process.env.RESEND_API_KEY;   // the response checks notify staff: never 
   assert.equal(stayFreeUntil(h), '01 Mar, 23:59');
   assert.equal(stayFreeUntil({ ...h, rateKey: 'R1' }, Date.parse('2099-06-01')), null);   // deadline passed
   assert.equal(stayFreeUntil({ ...h, roomOptions: [] }), null);
-
-  // ── Commission basis ──
-  const pr = { netCostPaise: 100_000n, markupPaise: 15_000n };
-  assert.equal(commissionBasis(40_000n, 'NET', pr), 40_000n);
-  assert.equal(commissionBasis(40_000n, 'MARKUP', pr), 6_000n);
-  assert.equal(commissionBasis(40_000n, 'TOTAL', pr), 46_000n);
-  assert.equal(commissionBasis(40_000n, 'TOTAL', { netCostPaise: 0n, markupPaise: 0n }), 0n);
 
   // ── Brand text colour ──
   assert.equal(textOn('#0369A1'), '#ffffff');

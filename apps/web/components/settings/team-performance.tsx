@@ -35,6 +35,7 @@ export async function TeamPerformance({ agencyId, viewerId, all, windowKey }: { 
         <div>
           <h3 id="perf-heading" className="text-[16px] font-extrabold text-ink">Performance</h3>
           <p className="text-[13px] text-[rgb(var(--text-secondary))] mt-0.5">{all ? 'How your team converts enquiries into bookings.' : 'How your own proposals are converting.'}</p>
+          {all && <Link href="/team/sales" className="inline-flex items-center min-h-9 text-[13px] font-bold text-crimson-700 hover:underline">Monthly sales</Link>}
         </div>
         <div className="inline-flex rounded-md border border-border-subtle overflow-hidden" role="group" aria-label="Time period">
           {PERFORMANCE_WINDOWS.map((w) => (

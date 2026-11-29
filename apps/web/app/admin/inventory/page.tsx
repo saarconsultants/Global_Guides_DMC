@@ -5,9 +5,12 @@ import { inventoryStatus } from '@/lib/inventory-status';
 import { Plane, Hotel, Car, MapPin, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { InventoryProbe } from '@/components/admin/inventory-probe';
 import { AdminPage, Disclosure } from '@/components/admin/admin-ui';
+import { PageHeader } from '@/components/ui/page-header';
+import { supplierBookingMode, flightsEnabled, type Supplier } from '@/lib/flags';
 
 export const dynamic = 'force-dynamic';
 
+const SUPPLIER: Record<string, Supplier> = { flights: 'TRIPJACK', hotels: 'HOTELBEDS', transfers: 'HOTELBEDS', activities: 'HOTELBEDS', unifystays: 'UNIFYSTAYS', leamigo: 'LEAMIGO' };
 const ICONS: Record<string, any> = { flights: Plane, hotels: Hotel, unifystays: Hotel, transfers: Car, leamigo: Car, activities: MapPin };
 
 /** Two suppliers provide transfers (and two hotels), so the card title names the supplier. */
@@ -41,15 +44,11 @@ export default async function AdminInventoryPage() {
 
   return (
     <AdminPage>
-      <header>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-[28px] leading-[1.1] font-extrabold tracking-[-0.02em] text-ink">Inventory APIs</h1>
-          <Pill variant={allLive ? 'success' : 'neutral'}>{liveCount} of {wanted.length} connected</Pill>
-        </div>
-        <p className="text-[14.5px] text-[rgb(var(--text-secondary))] mt-2 max-w-2xl leading-relaxed">
-          The suppliers behind the itinerary builder. Use &ldquo;Check now&rdquo; on a card to test the connection right now.
-        </p>
-      </header>
+      <PageHeader
+        title="Inventory APIs"
+        description="The suppliers behind the itinerary builder. Use “Check now” on a card to test the connection right now."
+        actions={<Pill variant={allLive ? 'success' : 'neutral'}>{liveCount} of {wanted.length} connected</Pill>}
+      />
 
       {allLive ? (
         <div className="rounded-md border border-success-500/30 bg-success-100 text-success-600 px-4 py-3 text-sm flex items-start gap-2">
@@ -71,6 +70,10 @@ export default async function AdminInventoryPage() {
       <div className="grid gap-4 sm:grid-cols-2">
         {apis.map((a) => {
           const Icon = ICONS[a.key] ?? Plane;
+          const supplier = SUPPLIER[a.key];
+          const test = !!a.test;   // from inventoryStatus: keys point at the supplier's test server (Tripjack via the proxy is never test)
+          const blocked = test && supplierBookingMode(supplier!) === 'BLOCKED';
+          const flightsOff = a.key === 'flights' && !flightsEnabled();
           return (
             <Card key={a.key}>
               <CardContent className="pt-5">
@@ -85,12 +88,17 @@ export default async function AdminInventoryPage() {
                     </div>
                   </div>
                   {a.off && !a.live ? <Pill variant="neutral">Turned off</Pill>
-                    : a.live && a.test ? <Pill variant="warning">Test server</Pill>
-                    : <Pill variant={a.live ? 'success' : 'warning'}>{a.live ? 'Live' : 'Not connected'}</Pill>}
+                    : <Pill variant={a.live && !test && !flightsOff ? 'success' : 'warning'}>{!a.live ? 'Not connected' : flightsOff ? 'Hidden' : test ? 'Test mode' : 'Live'}</Pill>}
                 </div>
                 <p className="text-sm text-[rgb(var(--text-secondary))] mt-3">
                   {a.live || a.off ? a.note : 'Using sample rates until connected.'}
                 </p>
+                {test && (
+                  <p className="text-[13px] text-amber-900 mt-1">
+                    Connected to the supplier&apos;s test server. {blocked ? 'Bookings with this supplier are blocked on the live site.' : 'Bookings are made as test bookings: no wallet charge, not a real reservation.'}
+                  </p>
+                )}
+                {flightsOff && <p className="text-[13px] text-amber-900 mt-1">Flights are switched off for agents (FLIGHTS_ENABLED is not 1).</p>}
                 <InventoryProbe apiKey={a.key} live={a.live} />
               </CardContent>
             </Card>
@@ -102,7 +110,7 @@ export default async function AdminInventoryPage() {
         <CardContent className="pt-5 text-[13px] text-[rgb(var(--text-secondary))] space-y-2">
           <p className="text-ink font-bold text-[15px]">How the status works</p>
           <p className="leading-relaxed">
-            &ldquo;Live&rdquo; means the supplier&apos;s keys are in place, not that the supplier is answering right now. &ldquo;Check now&rdquo; always makes a fresh call and shows whether it responded.
+            &ldquo;Live&rdquo; means the supplier&apos;s keys are in place and point at its real server, not that the supplier is answering right now. &ldquo;Test mode&rdquo; means the keys point at the supplier&apos;s test server. &ldquo;Check now&rdquo; always makes a fresh call and shows whether it responded.
           </p>
           <Disclosure summary="Setup details">
             <div className="space-y-3">

@@ -59,31 +59,38 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     notif = { unread, items: items.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, href: n.href, readAt: n.readAt?.toISOString() ?? null, createdAt: n.createdAt.toISOString() })) };
   }
 
+  const nav = (
+    <TopNav
+      walletLabel={walletLabel}
+      actor={actor ? { name: actor.name ?? actor.email, role: actor.role, agencyName: actor.agency?.name ?? 'Platform', logoUrl: actor.agency?.logoUrl ?? null } : null}
+      perms={{
+        wallet: can(actor?.role, 'wallet.view'),
+        topup: can(actor?.role, 'wallet.topup'),
+        settings: can(actor?.role, 'settings.branding'),
+        team: can(actor?.role, 'team.manage'),
+      }}
+      flightsOn={flightsEnabled()}
+      notif={notif}
+    />
+  );
+
   return (
     <html lang="en" data-scroll-behavior="smooth" className={`${archivo.variable} ${b612.variable}`}>
       <body>
         <CurrencyProvider currency={currency} rate={rate}>
           <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-[100] focus:top-2 focus:left-2 focus:inline-flex focus:items-center focus:min-h-[44px] focus:rounded-md focus:bg-crimson-900 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white focus:shadow-lg">Skip to content</a>
-          {actor?.impersonating && (
-            <div className="bg-amber-500 text-crimson-900">
-              <div className="shell h-9 flex items-center justify-between gap-3 text-sm">
-                <span className="inline-flex items-center gap-1.5 font-medium"><Eye className="w-4 h-4" /> Viewing <strong>{actor.agency?.name}</strong> as platform admin</span>
-                <form action={exitImpersonationAction}><button className="text-xs font-bold underline hover:no-underline">Exit to admin</button></form>
+          {actor?.impersonating ? (
+            // Banner and nav stick together, so the look-only notice and Exit never scroll away.
+            <div className="sticky top-0 z-30">
+              <div role="status" className="bg-amber-500 text-crimson-900">
+                <div className="shell min-h-9 py-1.5 flex items-center justify-between gap-3 text-sm">
+                  <span className="inline-flex items-center gap-1.5 font-medium min-w-0"><Eye className="w-4 h-4 shrink-0" aria-hidden /><span className="truncate">Look-only view of <strong>{actor.agency?.name}</strong>. You can see everything; changes are blocked.</span></span>
+                  <form action={exitImpersonationAction} className="shrink-0"><button className="min-h-8 px-3 rounded-md bg-crimson-900 text-white text-xs font-bold hover:bg-crimson-700">Exit to admin</button></form>
+                </div>
               </div>
+              {nav}
             </div>
-          )}
-          <TopNav
-            walletLabel={walletLabel}
-            actor={actor ? { name: actor.name ?? actor.email, role: actor.role, agencyName: actor.agency?.name ?? 'Platform', logoUrl: actor.agency?.logoUrl ?? null } : null}
-            perms={{
-              wallet: can(actor?.role, 'wallet.view'),
-              topup: can(actor?.role, 'wallet.topup'),
-              settings: can(actor?.role, 'settings.branding'),
-              team: can(actor?.role, 'team.manage'),
-            }}
-            flightsOn={flightsEnabled()}
-            notif={notif}
-          />
+          ) : nav}
           <main id="main-content">{children}</main>
           {actor && <BugReportButton />}
           <ScrollCalm />

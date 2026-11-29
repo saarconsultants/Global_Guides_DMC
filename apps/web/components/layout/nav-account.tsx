@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Headphones, Wallet, ChevronDown, LogOut, ShieldCheck, Settings, Users, KeyRound, MessageCircle, Mail, Phone, Pencil, AlertTriangle } from 'lucide-react';
+import { Headphones, Wallet, ChevronDown, LogOut, ShieldCheck, Settings, Users, KeyRound, MessageCircle, Mail, Phone, Pencil, AlertTriangle, TrendingUp } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -147,6 +147,7 @@ export function NavAccount({ actor, walletLabel, perms, compact }: { actor: Acto
             {perms.settings && <Link href="/settings" onClick={() => setProfileOpen(false)} className={item}><Settings className="w-4 h-4 text-navy-500" /> Agency settings</Link>}
             {perms.team && <Link href="/settings/team" onClick={() => setProfileOpen(false)} className={item}><Users className="w-4 h-4 text-navy-500" /> Team</Link>}
             {perms.wallet && <Link href="/statement" onClick={() => setProfileOpen(false)} className={item}><Wallet className="w-4 h-4 text-navy-500" /> Wallet &amp; statement</Link>}
+            {actor.role !== 'COUNSELLOR' && <Link href="/team/sales" onClick={() => setProfileOpen(false)} className={item}><TrendingUp className="w-4 h-4 text-navy-500" /> Monthly sales</Link>}
             <Link href="/settings/account" onClick={() => setProfileOpen(false)} className={item}><KeyRound className="w-4 h-4 text-navy-500" /> My account</Link>
             {actor.role === 'SUPER_ADMIN' && (
               <Link href="/admin" onClick={() => setProfileOpen(false)} className={item}><ShieldCheck className="w-4 h-4 text-crimson-700" /> Platform admin</Link>

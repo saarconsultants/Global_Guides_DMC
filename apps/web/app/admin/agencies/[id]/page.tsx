@@ -1,4 +1,5 @@
 import { db } from '@/lib/db/client';
+import { requireSuperAdmin, getActor } from '@/lib/auth/ctx';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
 import { Button } from '@/components/ui/button';
@@ -8,32 +9,29 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { formatINR, formatDateShort } from '@/lib/utils';
 import { StatCard } from '@/components/ui/stat-card';
 import { notFound } from 'next/navigation';
-import { getActor } from '@/lib/auth/ctx';
-import { setAgencyStatusAction, updateAgencyMarkupAction, creditAgencyWalletAction, setAgencyCreditLimitAction, saveCommissionRuleAction, deleteCommissionRuleAction } from '@/app/actions/admin';
+import { setAgencyStatusAction, updateAgencyMarkupAction, adjustAgencyWalletAction, setAgencyCreditLimitAction, saveCommissionRuleAction, deleteCommissionRuleAction, sendOwnerInviteAction, updateAgencyDetailsAction } from '@/app/actions/admin';
 import { viewAsAgencyAction } from '@/app/actions/impersonation';
-import { ArrowLeft, FileText, Users as UsersIcon, Wallet, Percent, Coins, Trash2, Plus, ArrowLeftRight } from 'lucide-react';
+import { platformCommissionTotalPaise } from '@/lib/db/commissions';
+import { ArrowLeft, FileText, Users as UsersIcon, Wallet, Percent, Coins, Trash2, Plus, Eye, Mail, History, Building2 } from 'lucide-react';
 import Link from 'next/link';
 import { ActionForm } from '@/components/ui/action-form';
-import { statusLabel } from '@/lib/labels';
+import { statusLabel, roleLabel } from '@/lib/labels';
 import { AdminPage, PrintedDate } from '@/components/admin/admin-ui';
 import { PRODUCT_TYPES, APPLIES_TO, productLabel, appliesToLabel } from '@/components/admin/commission-labels';
+import { WalletAdjustForm } from '@/components/admin/wallet-adjust-form';
+import { formatRupeesExact } from '@/lib/admin/wallet-adjust';
+import { CopyLink } from '@/components/admin/copy-link';
+import { appUrl } from '@/lib/flags';
 import { formatDateTimeIST } from '@/lib/format';
+import { auditLabel } from '@/lib/admin/audit-labels';
 
 export const dynamic = 'force-dynamic';
-
-// Plain names for AdminAuditLog actions; anything not listed shows its raw name.
-const AUDIT_LABELS: Record<string, string> = {
-  'agency.create': 'Agency onboarded', 'agency.status': 'Status changed', 'agency.markup': 'Default markup changed',
-  'agency.creditLimit': 'Credit limit changed', 'wallet.credit': 'Wallet credited', 'agency.viewAs.start': 'Started viewing as agency',
-  'agency.viewAs.end': 'Stopped viewing as agency', 'commission.rule.create': 'Commission rule added',
-  'commission.rule.update': 'Commission rule changed', 'commission.rule.delete': 'Commission rule deleted',
-};
 
 function auditDetail(reason: string | null, meta: string | null): string {
   let m: Record<string, unknown> = {};
   try { m = meta ? JSON.parse(meta) : {}; } catch { /* old or hand-written row */ }
   const parts: string[] = [];
-  if (m.from !== undefined || m.to !== undefined) parts.push(`${statusLabel(String(m.from ?? '—'))} → ${statusLabel(String(m.to ?? '—'))}`);
+  if ((m.from !== undefined || m.to !== undefined) && typeof m.from !== 'object' && typeof m.to !== 'object') parts.push(`${statusLabel(String(m.from ?? '—'))} → ${statusLabel(String(m.to ?? '—'))}`);
   if (typeof m.fromPaise === 'string') parts.push(`was ${formatINR(BigInt(m.fromPaise))}`);
   if (typeof m.productType === 'string') parts.push(`${productLabel(m.productType)}${typeof m.percent === 'number' ? ` ${m.percent}%` : ''}`);
   if (reason) parts.push(reason);
@@ -51,24 +49,39 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: a?.name ?? 'Not found' };
 }
 
-export default async function AdminAgencyDetail({ params }: { params: Promise<{ id: string }> }) {
+const INVITE_NOTICE: Record<string, { tone: string; text: string }> = {
+  sent: { tone: 'bg-success-100 text-success-600', text: 'Agency created. We emailed the owner an invite to set their password.' },
+  skipped: { tone: 'bg-amber-100 text-amber-900', text: 'Agency created. Email is switched off, so copy the invite link below and send it to the owner yourself.' },
+  failed: { tone: 'bg-amber-100 text-amber-900', text: 'Agency created, but the invite email could not be sent. Copy the invite link below and send it to the owner yourself.' },
+};
+
+export default async function AdminAgencyDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ invite?: string }> }) {
+  await requireSuperAdmin();
   const { id } = await params;
+  const sp = await searchParams;
   const agency = await db.agency.findUnique({
     where: { id }, include: {
       users: { orderBy: { createdAt: 'asc' } },
+      invites: { where: { acceptedAt: null }, orderBy: { createdAt: 'desc' } },
       proposals: { take: 10, orderBy: { createdAt: 'desc' }, select: { id: true, code: true, name: true, status: true, pricePaise: true, lead: { select: { customerName: true } } } },
-      commissionEntries: { take: 10, orderBy: { createdAt: 'desc' } },
-      _count: { select: { proposals: true, bookings: true, commissionEntries: true } },
+      walletTxns: { take: 20, orderBy: { createdAt: 'desc' } },
+      _count: { select: { proposals: true, walletTxns: true } },
     },
   });
   if (!agency) notFound();
 
-  const totalRevenue = agency.commissionEntries.reduce((s, e) => s + Number(e.amountPaise), 0);
-  const [commissionRules, platformRules, auditRows] = await Promise.all([
+  const [estCommission, confirmedBookings, commissionRules, platformRules, auditRows] = await Promise.all([
+    platformCommissionTotalPaise({ agencyId: agency.id }),
+    db.booking.count({ where: { agencyId: agency.id, status: 'CONFIRMED' } }),
     db.commissionRule.findMany({ where: { agencyId: agency.id }, orderBy: { productType: 'asc' } }),
     db.commissionRule.findMany({ where: { agencyId: null, active: true }, orderBy: { productType: 'asc' } }),
     db.adminAuditLog.findMany({ where: { agencyId: agency.id }, orderBy: { createdAt: 'desc' }, take: 20 }),
   ]);
+  // Who posted each manual wallet entry.
+  const posterIds = [...new Set(agency.walletTxns.map((t) => t.createdById).filter((x): x is string => !!x))];
+  const posters = new Map((posterIds.length ? await db.user.findMany({ where: { id: { in: posterIds } }, select: { id: true, name: true, email: true } }) : []).map((u) => [u.id, u.name ?? u.email]));
+  const notice = sp.invite ? INVITE_NOTICE[sp.invite] : undefined;
+  const ownerInvite = agency.invites.find((i) => i.role === 'AGENCY_OWNER');
 
   return (
     <AdminPage>
@@ -80,43 +93,67 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
         actions={
           <div className="flex flex-wrap items-center gap-3">
             <form action={viewAsAgencyAction.bind(null, agency.id)}>
-              <Button size="sm" variant="secondary" className="gap-1.5"><ArrowLeftRight className="w-4 h-4" />View as this agency</Button>
+              <Button size="sm" variant="secondary" className="gap-1.5" title="See the agency's screens. Changes are blocked while you look."><Eye className="w-4 h-4" />View as this agency (look only)</Button>
             </form>
             <span className="font-mono text-[12.5px] font-bold text-crimson-700">{agency.code}</span>
             <Pill variant={statusVariant[agency.status] ?? 'neutral'}>{statusLabel(agency.status)}</Pill>
             {agency.logoUrl && <img src={agency.logoUrl} alt="" className="h-10 w-auto rounded bg-white p-1 border border-border-subtle" />}
-            <span className="w-8 h-8 rounded-full border border-border-subtle" style={{ background: agency.primaryColor ?? '#0369A1' }} />
+            <span aria-hidden className="w-8 h-8 rounded-full border border-border-subtle" style={{ background: agency.primaryColor ?? '#0369A1' }} />
           </div>
         }
       />
 
+      {notice && <p role="status" className={`rounded-md px-4 py-3 text-sm ${notice.tone}`}>{notice.text}</p>}
+
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <StatCard label="Users" value={String(agency.users.length)} sub="team members" />
-        <StatCard label="Proposals" value={String(agency._count.proposals)} sub={`${agency._count.bookings} booked`} />
-        <StatCard label="Wallet" value={formatINR(agency.walletPaise)} sub={agency.creditLimitPaise > 0n ? `credit limit ${formatINR(agency.creditLimitPaise)}` : 'available balance'} mono />
-        <StatCard label="Commission earned" value={formatINR(BigInt(totalRevenue))} sub={`${agency._count.commissionEntries} entries`} mono />
+        <StatCard label="Proposals" value={String(agency._count.proposals)} sub={`${confirmedBookings} confirmed booking${confirmedBookings === 1 ? '' : 's'}`} />
+        <StatCard label="Wallet" value={formatINR(agency.walletPaise)} sub={agency.creditLimitPaise > 0n ? `credit limit ${formatINR(agency.creditLimitPaise)}` : 'prepaid, no credit limit'} mono />
+        <StatCard label="Estimated commission" value={formatINR(estCommission)} sub="on booked trips, not collected" mono />
       </div>
+
+      {agency.users.length === 0 && (
+        <Card>
+          <CardContent className="pt-5 space-y-4">
+            <h2 className="text-sm font-semibold text-ink inline-flex items-center gap-1.5"><Mail className="w-4 h-4 text-crimson-700" />Owner invite</h2>
+            {ownerInvite ? (
+              <div className="space-y-2">
+                <p className="text-sm text-[rgb(var(--text-secondary))]">
+                  Invite for <span className="font-medium text-ink">{ownerInvite.email}</span>
+                  {ownerInvite.expiresAt < new Date() ? ' has expired. Send a new one below.' : `, works until ${formatDateTimeIST(ownerInvite.expiresAt)}. The owner opens it to set a password. Anyone with this link can claim the account, so share it only with the owner.`}
+                </p>
+                {ownerInvite.expiresAt >= new Date() && <CopyLink value={`${appUrl()}/invite/${ownerInvite.token}`} label="Owner invite link" />}
+              </div>
+            ) : (
+              <p className="text-sm text-[rgb(var(--text-secondary))]">Nobody can sign in to this agency yet. Send the owner an invite to set their password.</p>
+            )}
+            <ActionForm action={sendOwnerInviteAction.bind(null, agency.id)} success="Invite emailed" className="flex flex-col sm:flex-row gap-2 sm:items-end">
+              <div className="flex-1">
+                <Label>Owner email</Label>
+                <Input name="email" type="email" required defaultValue={ownerInvite?.email ?? agency.email ?? ''} />
+              </div>
+              <Button size="sm" variant="secondary">{ownerInvite ? 'Send a new invite' : 'Send invite'}</Button>
+            </ActionForm>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardContent className="pt-5">
-            <h3 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><UsersIcon className="w-4 h-4 text-crimson-700" />Account status</h3>
-            <ActionForm action={setAgencyStatusAction.bind(null, agency.id)} success="Status updated" className="space-y-2">
+            <h2 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><UsersIcon className="w-4 h-4 text-crimson-700" />Account status</h2>
+            <ActionForm action={setAgencyStatusAction.bind(null, agency.id)} confirm={`Change ${agency.name}'s account status? A suspended agency's staff are signed out and its customer links stop working.`} success="Status updated" className="space-y-2">
               <select name="status" aria-label="Account status" defaultValue={agency.status} className="control">
-                <option value="ACTIVE">Active — full access</option>
-                <option value="PENDING">Pending — onboarding</option>
-                <option value="SUSPENDED">Suspended — sign-in blocked</option>
+                <option value="ACTIVE">Active: full access</option>
+                <option value="PENDING">Pending: onboarding</option>
+                <option value="SUSPENDED">Suspended: sign-in blocked</option>
               </select>
               <Button size="sm" variant="secondary" className="w-full">Update status</Button>
             </ActionForm>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-5">
-            <h3 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><Percent className="w-4 h-4 text-crimson-700" />Default markup</h3>
+            <h2 className="text-sm font-semibold text-ink mt-6 mb-3 inline-flex items-center gap-1.5"><Percent className="w-4 h-4 text-crimson-700" />Default markup</h2>
             <ActionForm action={updateAgencyMarkupAction.bind(null, agency.id)} success="Markup saved" className="space-y-2">
               <div className="flex items-center gap-2">
-                <Input type="number" name="markupPct" aria-label="Default markup percent" defaultValue={agency.markupPct} step={0.5} min={0} max={100} className="flex-1 money" />
+                <Input type="number" name="markupPct" aria-label="Default markup percent" defaultValue={agency.markupPct} step="any" min={0} max={100} required className="flex-1 money" />
                 <span className="text-sm text-[rgb(var(--text-secondary))]">%</span>
               </div>
               <Button size="sm" variant="secondary" className="w-full">Save markup</Button>
@@ -125,16 +162,16 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
         </Card>
         <Card>
           <CardContent className="pt-5">
-            <h3 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><Wallet className="w-4 h-4 text-crimson-700" />Wallet credit</h3>
-            <ActionForm action={creditAgencyWalletAction.bind(null, agency.id)} confirm="Credit this agency's wallet?" confirmLabel="Credit wallet" destructive={false} success="Wallet credited" className="space-y-2">
-              <Input type="number" name="rupees" aria-label="Credit amount in rupees" placeholder="₹ amount" required min={1} step={1} />
-              <Input type="text" name="note" aria-label="Credit note" placeholder="Note (optional)" />
-              <Button size="sm" className="w-full">Credit wallet</Button>
-            </ActionForm>
-            <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">Recorded as a credit in the agency&apos;s wallet history.</p>
-            <h3 className="text-sm font-semibold text-ink mt-5 mb-3">Credit limit</h3>
-            <ActionForm action={setAgencyCreditLimitAction.bind(null, agency.id)} confirm="Change this agency's credit limit?" confirmLabel="Save credit limit" destructive={false} success="Credit limit saved" className="space-y-2">
-              <Input type="number" name="rupees" aria-label="Credit limit in rupees" defaultValue={Number(agency.creditLimitPaise / 100n)} min={0} step={1000} className="money" />
+            <h2 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><Wallet className="w-4 h-4 text-crimson-700" />Wallet entry</h2>
+            <WalletAdjustForm action={adjustAgencyWalletAction.bind(null, agency.id)} agencyName={agency.name} />
+            <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">Shows in the agency&apos;s wallet statement and in the <Link href={`/admin/audit?agency=${agency.id}` as any} className="text-crimson-700 hover:underline">audit log</Link> with your name. Amounts above ₹5,00,000 ask twice.</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <h2 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><Coins className="w-4 h-4 text-crimson-700" />Credit limit</h2>
+            <ActionForm action={setAgencyCreditLimitAction.bind(null, agency.id)} confirm={`Change ${agency.name}'s credit limit?`} success="Credit limit saved" className="space-y-2">
+              <Input type="number" name="rupees" aria-label="Credit limit in rupees" defaultValue={Number(agency.creditLimitPaise / 100n)} min={0} step={1} required className="money" />
               <Button size="sm" variant="secondary" className="w-full">Save credit limit</Button>
             </ActionForm>
             <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">The agency can book until its wallet is this far below zero. 0 means prepaid only.</p>
@@ -142,15 +179,56 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
         </Card>
       </div>
 
+      <Card>
+        <CardContent className="pt-5">
+          <h2 className="text-sm font-semibold text-ink mb-3 inline-flex items-center gap-1.5"><Building2 className="w-4 h-4 text-crimson-700" />Agency details</h2>
+          <ActionForm action={updateAgencyDetailsAction.bind(null, agency.id)} success="Details saved" className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+            <div><Label required>Agency name</Label><Input name="name" required maxLength={120} defaultValue={agency.name} /></div>
+            <div><Label required>Agency email</Label><Input name="email" type="email" required defaultValue={agency.email ?? ''} /></div>
+            <div><Label>Contact phone</Label><Input name="contact" type="tel" maxLength={40} defaultValue={agency.contact ?? ''} /></div>
+            <Button size="sm" variant="secondary">Save details</Button>
+          </ActionForm>
+          <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">The agency&apos;s record only. People sign in with their own email, which this does not change.</p>
+        </CardContent>
+      </Card>
+
+      <section>
+        <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3 inline-flex items-center gap-2"><History className="w-5 h-5 text-crimson-700" />Wallet history</h2>
+        <Card><CardContent className="pt-2">
+          {agency.walletTxns.length === 0 ? (
+            <EmptyState dense icon={<Wallet className="w-7 h-7" />} title="No wallet movements yet" body="Credits, booking charges and refunds appear here." />
+          ) : (
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Wallet history table">
+              <table className="w-full text-sm">
+                <thead><tr className="text-left label border-b border-border"><th className="py-3 pr-4">Date</th><th className="py-3 pr-4">Type</th><th className="py-3 pr-4">Reference</th><th className="py-3 pr-4 w-full">Note</th><th className="py-3 pr-4">By</th><th className="py-3 pr-4 text-right">Amount</th></tr></thead>
+                <tbody>
+                  {agency.walletTxns.map((t) => (
+                    <tr key={t.id} className="border-b border-border-subtle">
+                      <td className="py-3 pr-4 whitespace-nowrap text-[rgb(var(--text-secondary))] text-[12.5px]">{formatDateTimeIST(t.createdAt)}</td>
+                      <td className="py-3 pr-4"><Pill variant={t.type === 'DEBIT' ? 'danger' : t.type === 'REFUND' ? 'warning' : 'success'}>{statusLabel(t.type)}</Pill></td>
+                      <td className="py-3 pr-4 font-mono text-[12px] whitespace-nowrap">{t.ref === 'admin-manual' ? 'Platform admin' : t.ref ?? '—'}</td>
+                      <td className="py-3 pr-4 text-[rgb(var(--text-secondary))]">{t.note ?? '—'}</td>
+                      <td className="py-3 pr-4 whitespace-nowrap text-[12.5px]">{t.createdById ? posters.get(t.createdById) ?? '—' : 'System'}</td>
+                      <td className={`py-3 pr-4 money text-right whitespace-nowrap ${t.type === 'DEBIT' ? 'text-danger-500' : 'text-success-500'}`}>{t.type === 'DEBIT' ? '−' : '+'}{formatRupeesExact(t.amountPaise)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {agency._count.walletTxns > agency.walletTxns.length && <p className="text-xs text-[rgb(var(--text-secondary))] text-center pt-3">Showing the latest {agency.walletTxns.length} of {agency._count.walletTxns}. View as this agency to see the full statement.</p>}
+            </div>
+          )}
+        </CardContent></Card>
+      </section>
+
       {/* Agency-specific commission overrides */}
       <section>
         <h2 className="text-xl font-semibold text-ink mb-1 inline-flex items-center gap-2"><Coins className="w-5 h-5 text-crimson-700" />Commission overrides</h2>
-        <p className="text-sm text-[rgb(var(--text-secondary))] mb-3">Rules set here apply only to <span className="font-medium text-ink">{agency.name}</span> and take priority over platform defaults. Product types without an override fall back to the platform rule.</p>
+        <p className="text-sm text-[rgb(var(--text-secondary))] mb-3">Rules set here apply only to <span className="font-medium text-ink">{agency.name}</span> and take priority over platform defaults. Commission is an estimate for reporting; nothing is deducted from the wallet.</p>
         <Card><CardContent className="pt-5 space-y-5">
           {commissionRules.length > 0 ? (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Commission overrides table">
               <table className="w-full text-sm">
-                <thead><tr className="text-left label border-b border-border"><th className="py-2 pr-4">Product</th><th className="py-2 pr-4">Rate</th><th className="py-2 pr-4">Applies to</th><th className="py-2 pr-4">Status</th><th className="py-2 pr-4">Note</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <thead><tr className="text-left label border-b border-border"><th className="py-2 pr-4">Product</th><th className="py-2 pr-4">Rate</th><th className="py-2 pr-4">Calculated on</th><th className="py-2 pr-4">Status</th><th className="py-2 pr-4">Note</th><th><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                   {commissionRules.map((r) => (
                     <tr key={r.id} className="border-b border-border-subtle/60">
@@ -161,7 +239,7 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
                       <td className="py-2 pr-4 text-[rgb(var(--text-secondary))] text-xs">{r.note ?? '—'}</td>
                       <td className="py-2 text-right">
                         <ActionForm action={deleteCommissionRuleAction.bind(null, r.id)} confirm="Delete this commission override?" success="Override removed">
-                          <button className="w-8 h-8 inline-flex items-center justify-center rounded-md text-danger-500 hover:bg-danger-100" aria-label="Delete rule"><Trash2 className="w-4 h-4" /></button>
+                          <button className="w-8 h-8 inline-flex items-center justify-center rounded-md text-danger-500 hover:bg-danger-100" aria-label={`Delete ${productLabel(r.productType)} override`}><Trash2 className="w-4 h-4" /></button>
                         </ActionForm>
                       </td>
                     </tr>
@@ -170,11 +248,10 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
               </table>
             </div>
           ) : (
-            <p className="text-sm text-[rgb(var(--text-secondary))]">No overrides yet — this agency uses the platform defaults{platformRules.length ? ` (${platformRules.map((r) => `${productLabel(r.productType)} ${r.percent ?? 0}%`).join(', ')})` : ''}.</p>
+            <p className="text-sm text-[rgb(var(--text-secondary))]">No overrides yet. This agency uses the platform defaults{platformRules.length ? ` (${platformRules.map((r) => `${productLabel(r.productType)} ${r.percent ?? 0}%`).join(', ')})` : ''}.</p>
           )}
 
-          {/* Add rule */}
-          <form action={saveCommissionRuleAction} className="border-t border-border-subtle pt-4 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+          <ActionForm action={saveCommissionRuleAction} success="Override saved" resetOnSuccess className="border-t border-border-subtle pt-4 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
             <input type="hidden" name="agencyId" value={agency.id} />
             <input type="hidden" name="active" value="on" />
             <div>
@@ -185,19 +262,19 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
             </div>
             <div>
               <Label>Commission %</Label>
-              <Input type="number" name="percent" step={0.5} min={0} max={100} placeholder="e.g. 8" className="money" />
+              <Input type="number" name="percent" step="any" min={0} max={100} placeholder="e.g. 8" className="money" />
             </div>
             <div>
-              <Label>Applies to</Label>
-              <select name="appliesTo" className="control">
+              <Label>Calculated on</Label>
+              <select name="appliesTo" className="control" defaultValue="TOTAL">
                 {APPLIES_TO.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
               </select>
             </div>
             <Button size="sm" className="gap-1.5"><Plus className="w-4 h-4" />Add override</Button>
             <div className="sm:col-span-4">
-              <Input name="note" aria-label="Override note" placeholder="Note (optional) — e.g. negotiated rate for FY26" />
+              <Input name="note" aria-label="Override note" placeholder="Note (optional), e.g. negotiated rate for FY26" />
             </div>
-          </form>
+          </ActionForm>
         </CardContent></Card>
       </section>
 
@@ -205,14 +282,14 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
         <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3">Team ({agency.users.length})</h2>
         <Card><CardContent className="pt-2">
           {agency.users.length === 0 ? (
-            <EmptyState dense icon={<UsersIcon className="w-7 h-7" />} title="No users yet" body="The owner can invite team members from Settings → Team." />
+            <EmptyState dense icon={<UsersIcon className="w-7 h-7" />} title="No users yet" body="Once the owner accepts the invite above, they can add their team from Settings, Team." />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Team table">
               <table className="w-full text-sm">
                 <thead><tr className="text-left label border-b border-border"><th className="py-3 pr-4">Email</th><th>Name</th><th>Role</th><th>Last login</th><th>Joined</th></tr></thead>
                 <tbody>
                   {agency.users.map((u) => (
-                    <tr key={u.id} className="border-b border-border-subtle hover:bg-surface-2"><td className="py-3 pr-4">{u.email}</td><td>{u.name ?? '—'}</td><td><Pill variant="neutral">{statusLabel(u.role)}</Pill></td><td className="text-[rgb(var(--text-secondary))]">{u.lastLoginAt ? <PrintedDate d={u.lastLoginAt} /> : <span className="text-xs">Never</span>}</td><td className="text-[rgb(var(--text-secondary))]"><PrintedDate d={u.createdAt} /></td></tr>
+                    <tr key={u.id} className="border-b border-border-subtle hover:bg-surface-2"><td className="py-3 pr-4">{u.email}</td><td>{u.name ?? '—'}</td><td><Pill variant="neutral">{roleLabel(u.role)}</Pill></td><td className="text-[rgb(var(--text-secondary))]">{u.lastLoginAt ? <PrintedDate d={u.lastLoginAt} /> : <span className="text-xs">Never</span>}</td><td className="text-[rgb(var(--text-secondary))]"><PrintedDate d={u.createdAt} /></td></tr>
                   ))}
                 </tbody>
               </table>
@@ -227,7 +304,7 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
           {agency.proposals.length === 0 ? (
             <EmptyState dense icon={<FileText className="w-7 h-7" />} title="No proposals yet" body="Once this agency creates proposals, the most recent 10 show up here." />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Recent proposals table">
               <table className="w-full text-sm">
                 <thead><tr className="text-left label border-b border-border"><th className="py-3 pr-4">Code</th><th>Customer</th><th>Trip</th><th className="text-right">Price</th><th>Status</th></tr></thead>
                 <tbody>
@@ -256,7 +333,7 @@ export default async function AdminAgencyDetail({ params }: { params: Promise<{ 
                     <tr key={r.id} className="border-b border-border-subtle">
                       <td className="py-3 pr-4 whitespace-nowrap text-[rgb(var(--text-secondary))]">{formatDateTimeIST(r.createdAt)}</td>
                       <td className="pr-4">{r.actorEmail ?? '—'}</td>
-                      <td className="pr-4 font-medium text-ink whitespace-nowrap">{AUDIT_LABELS[r.action] ?? r.action}</td>
+                      <td className="pr-4 font-medium text-ink whitespace-nowrap">{auditLabel(r.action)}</td>
                       <td className="text-right money whitespace-nowrap pr-4">{r.amountPaise != null ? formatINR(r.amountPaise) : '—'}</td>
                       <td className="text-[rgb(var(--text-secondary))] text-xs">{auditDetail(r.reason, r.meta)}</td>
                     </tr>

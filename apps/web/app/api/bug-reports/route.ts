@@ -5,6 +5,16 @@ import { getActor } from '@/lib/auth/ctx';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/** Keep only the path and query of the reported page, so the admin screen never links off-site. */
+function pagePath(raw: unknown): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(String(raw ?? ''), 'http://x');
+    return (u.pathname + u.search).slice(0, 500) || null;
+  } catch { return null; }
+}
+const slack = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 export async function POST(req: Request) {
   let body: any;
   try { body = await req.json(); } catch { return NextResponse.json({ ok: false, error: 'Invalid body' }, { status: 400 }); }
@@ -16,7 +26,7 @@ export async function POST(req: Request) {
   const severity = ['LOW', 'MEDIUM', 'HIGH', 'BLOCKER'].includes(String(body.severity).toUpperCase()) ? String(body.severity).toUpperCase() : 'MEDIUM';
   const category = ['BUG', 'UX', 'DATA', 'PERFORMANCE', 'FEATURE_REQUEST', 'OTHER'].includes(String(body.category).toUpperCase()) ? String(body.category).toUpperCase() : 'BUG';
 
-  // Optional session (a customer on /p/[token] can also report — userId stays null)
+  // Optional session: reports also arrive from app/error.tsx, where nobody may be signed in.
   let userId: string | null = null;
   let agencyId: string | null = null;
   let userName: string | null = null;
@@ -37,7 +47,7 @@ export async function POST(req: Request) {
       severity, category,
       title: title.slice(0, 200),
       body: bodyText.slice(0, 4000),
-      pageUrl:   String(body.pageUrl   ?? '').slice(0, 500) || null,
+      pageUrl:   pagePath(body.pageUrl),
       userAgent: String(body.userAgent ?? '').slice(0, 500) || null,
       viewport:  String(body.viewport  ?? '').slice(0, 20)  || null,
     },
@@ -47,10 +57,11 @@ export async function POST(req: Request) {
   const hook = process.env.SLACK_BUG_WEBHOOK;
   if (hook) {
     const sevEmoji: Record<string, string> = { LOW: 'ℹ️', MEDIUM: '⚠️', HIGH: '🔥', BLOCKER: '🚨' };
-    const txt = `${sevEmoji[severity] ?? '⚠️'} *[${severity}] ${category}* — ${title}\n` +
-                `> ${bodyText.slice(0, 300)}${bodyText.length > 300 ? '…' : ''}\n` +
-                `Reporter: ${userName ?? userEmail ?? 'anonymous'}` +
-                (body.pageUrl ? ` · <${body.pageUrl}>` : '');
+    // Reporter text is escaped so it can't post mentions (<!channel>) or disguised links into Slack.
+    const txt = `${sevEmoji[severity] ?? '⚠️'} *[${severity}] ${category}* — ${slack(title)}\n` +
+                `> ${slack(bodyText.slice(0, 300))}${bodyText.length > 300 ? '…' : ''}\n` +
+                `Reporter: ${slack(userName ?? userEmail ?? 'not signed in')}` +
+                (report.pageUrl ? ` · page ${slack(report.pageUrl)}` : '');
     fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: txt }) }).catch(() => {});
   }
 

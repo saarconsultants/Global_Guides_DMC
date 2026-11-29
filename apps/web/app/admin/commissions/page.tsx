@@ -1,4 +1,5 @@
 import { db } from '@/lib/db/client';
+import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
@@ -9,9 +10,8 @@ import { saveCommissionRuleAction, deleteCommissionRuleAction } from '@/app/acti
 import { Percent, Info, Check } from 'lucide-react';
 import { AutoSubmitSelect, AutoSubmitNumber } from '@/components/admin/auto-submit';
 import { ActionForm } from '@/components/ui/action-form';
-import { AdminPage, GhostEmpty, RowFact } from '@/components/admin/admin-ui';
+import { AdminPage, GhostEmpty } from '@/components/admin/admin-ui';
 import { PRODUCT_TYPES, APPLIES_TO, productLabel, appliesToLabel } from '@/components/admin/commission-labels';
-import { formatINR } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +30,7 @@ type Rule = {
 export const metadata = { title: 'Commission rules' };
 
 export default async function AdminCommissionsPage() {
+  await requireSuperAdmin();
   const [rules, agencies] = await Promise.all([
     db.commissionRule.findMany({ orderBy: [{ agencyId: 'asc' }, { productType: 'asc' }], include: { agency: { select: { name: true, code: true } } } }),
     db.agency.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, code: true } }),
@@ -42,7 +43,7 @@ export default async function AdminCommissionsPage() {
     <AdminPage>
       <PageHeader
         title="Commission rules"
-        description="The share the platform earns on each product. An agency-specific rule wins over the platform default."
+        description="The share the platform expects to earn on each product. An agency-specific rule wins over the platform default."
       />
 
       <Card>
@@ -54,7 +55,10 @@ export default async function AdminCommissionsPage() {
             <div className="text-sm">
               <p className="font-semibold text-ink">Platform commission is not agency markup</p>
               <p className="text-[rgb(var(--text-secondary))] mt-1 leading-relaxed">
-                What you set here is the cut <strong className="text-ink">Global Guides</strong> earns from each agency&apos;s bookings. Agencies can&apos;t see or change it. Agencies set their own customer-facing markup under <strong className="text-ink">Settings → Sales &amp; markup</strong>, separately.
+                What you set here is the cut <strong className="text-ink">Global Guides</strong> expects from each agency&apos;s trips. It is an estimate for reporting only: nothing is deducted from any wallet. Agencies can&apos;t see or change it, and set their own customer markup separately in Settings.
+              </p>
+              <p className="text-[rgb(var(--text-secondary))] mt-2 leading-relaxed">
+                A <strong className="text-ink">Whole invoice</strong> rule replaces the per-product rules for the agencies it covers. A product rule earns nothing on trips without that product. &quot;Calculated on&quot; picks the base: the product&apos;s net cost, its share of the agency markup, or its share of the selling price (before GST and TCS).
               </p>
             </div>
           </div>
@@ -76,14 +80,14 @@ export default async function AdminCommissionsPage() {
 }
 
 /** Hidden copies of every field except the one being edited, so a single-field save keeps the rest intact. */
-function HiddenRule({ r, omit }: { r: Rule; omit: 'productType' | 'percent' | 'appliesTo' | 'active' }) {
+function HiddenRule({ r, omit }: { r: Rule; omit: 'productType' | 'percent' | 'appliesTo' | 'active' | 'flat' }) {
   return (
     <>
       <input type="hidden" name="id" value={r.id} />
       <input type="hidden" name="agencyId" value={r.agencyId ?? ''} />
       {omit !== 'productType' && <input type="hidden" name="productType" value={r.productType} />}
       {omit !== 'percent' && <input type="hidden" name="percent" value={r.percent ?? ''} />}
-      <input type="hidden" name="flatPaise" value={r.flatPaise != null ? String(r.flatPaise) : ''} />
+      {omit !== 'flat' && <input type="hidden" name="flatPaise" value={r.flatPaise != null ? String(r.flatPaise) : ''} />}
       {omit !== 'appliesTo' && <input type="hidden" name="appliesTo" value={r.appliesTo} />}
       <input type="hidden" name="note" value={r.note ?? ''} />
       {omit !== 'active' && <input type="hidden" name="active" value={r.active ? 'on' : ''} />}
@@ -97,41 +101,41 @@ function scopeName(r: Rule) {
 
 function ProductField({ r }: { r: Rule }) {
   return (
-    <form action={saveCommissionRuleAction} className="inline">
+    <ActionForm action={saveCommissionRuleAction} success="Rule saved" className="inline">
       <HiddenRule r={r} omit="productType" />
       <AutoSubmitSelect name="productType" defaultValue={r.productType} options={PRODUCT_TYPES} ariaLabel={`Product, ${scopeName(r)} rule`} />
-    </form>
+    </ActionForm>
   );
 }
 
 function PercentField({ r }: { r: Rule }) {
   return (
-    <form action={saveCommissionRuleAction} className="inline-flex items-center gap-1">
+    <ActionForm action={saveCommissionRuleAction} success="Rule saved" className="inline-flex items-center gap-1">
       <HiddenRule r={r} omit="percent" />
-      <AutoSubmitNumber name="percent" defaultValue={r.percent} step="0.1" ariaLabel={`Commission percent, ${scopeName(r)} ${productLabel(r.productType)} rule`} />
+      <AutoSubmitNumber name="percent" defaultValue={r.percent} step="any" min="0" max="100" ariaLabel={`Commission percent, ${scopeName(r)} ${productLabel(r.productType)} rule`} />
       <span className="money text-[13px] text-[rgb(var(--text-secondary))]">%</span>
-    </form>
+    </ActionForm>
   );
 }
 
 function AppliesToField({ r }: { r: Rule }) {
   return (
-    <form action={saveCommissionRuleAction} className="inline">
+    <ActionForm action={saveCommissionRuleAction} success="Rule saved" className="inline">
       <HiddenRule r={r} omit="appliesTo" />
-      <AutoSubmitSelect name="appliesTo" defaultValue={r.appliesTo} options={APPLIES_TO} ariaLabel={`Applies to, ${scopeName(r)} ${productLabel(r.productType)} rule`} />
-    </form>
+      <AutoSubmitSelect name="appliesTo" defaultValue={r.appliesTo} options={APPLIES_TO} ariaLabel={`Calculated on, ${scopeName(r)} ${productLabel(r.productType)} rule`} />
+    </ActionForm>
   );
 }
 
 function ActiveToggle({ r }: { r: Rule }) {
   return (
-    <form action={saveCommissionRuleAction} className="inline">
+    <ActionForm action={saveCommissionRuleAction} success={r.active ? 'Rule turned off' : 'Rule turned on'} className="inline">
       <HiddenRule r={r} omit="active" />
       <input type="hidden" name="active" value={!r.active ? 'on' : ''} />
       <button className="cursor-pointer min-h-8" aria-pressed={r.active} aria-label={`${scopeName(r)} ${productLabel(r.productType)} rule active`} title={r.active ? 'Click to turn off' : 'Click to turn on'}>
         <Pill variant={r.active ? 'success' : 'neutral'}>{r.active ? 'On' : 'Off'}</Pill>
       </button>
-    </form>
+    </ActionForm>
   );
 }
 
@@ -143,8 +147,15 @@ function DeleteRule({ r, hoverReveal }: { r: Rule; hoverReveal?: boolean }) {
   );
 }
 
-function Flat({ r }: { r: Rule }) {
-  return r.flatPaise != null ? <span className="money">{formatINR(r.flatPaise)}</span> : <span className="text-[rgb(var(--text-tertiary))]">—</span>;
+/** Editable flat fee in rupees; clearing the box removes the fee. */
+function FlatField({ r }: { r: Rule }) {
+  return (
+    <ActionForm action={saveCommissionRuleAction} success="Rule saved" className="inline-flex items-center gap-1">
+      <HiddenRule r={r} omit="flat" />
+      <span className="money text-[13px] text-[rgb(var(--text-secondary))]">₹</span>
+      <AutoSubmitNumber name="flatRupees" defaultValue={r.flatPaise != null ? Number(r.flatPaise) / 100 : null} step="any" min="0" ariaLabel={`Flat fee in rupees, ${scopeName(r)} ${productLabel(r.productType)} rule`} />
+    </ActionForm>
+  );
 }
 
 function Scope({ r }: { r: Rule }) {
@@ -189,8 +200,8 @@ function RuleTable({ title, subtitle, rows, platform }: { title: string; subtitl
                     <div className="grid grid-cols-2 gap-3">
                       <div><p className="label mb-1">Product</p><ProductField r={r} /></div>
                       <div><p className="label mb-1">Percent</p><PercentField r={r} /></div>
-                      <div><p className="label mb-1">Applies to</p><AppliesToField r={r} /></div>
-                      <RowFact label="Flat fee"><Flat r={r} /></RowFact>
+                      <div><p className="label mb-1">Calculated on</p><AppliesToField r={r} /></div>
+                      <div><p className="label mb-1">Flat fee</p><FlatField r={r} /></div>
                     </div>
                     <div className="flex items-center justify-between gap-3">
                       <p className="text-[13px] text-[rgb(var(--text-secondary))] min-w-0 truncate">{r.note ?? ''}</p>
@@ -201,7 +212,7 @@ function RuleTable({ title, subtitle, rows, platform }: { title: string; subtitl
               </ul>
 
               {/* Desktop: table */}
-              <div className="hidden lg:block overflow-x-auto">
+              <div className="hidden lg:block overflow-x-auto" tabIndex={0} role="region" aria-label={`${title} table`}>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left label border-b border-border">
@@ -209,7 +220,7 @@ function RuleTable({ title, subtitle, rows, platform }: { title: string; subtitl
                       <th className="py-3 pr-4 font-semibold">Product</th>
                       <th className="py-3 pr-4 font-semibold text-right">Percent</th>
                       <th className="py-3 pr-4 font-semibold text-right whitespace-nowrap">Flat fee</th>
-                      <th className="py-3 pr-4 font-semibold whitespace-nowrap">Applies to</th>
+                      <th className="py-3 pr-4 font-semibold whitespace-nowrap">Calculated on</th>
                       <th className="py-3 pr-4 font-semibold">Active</th>
                       <th className="py-3 pr-4 font-semibold w-full">Note</th>
                       <th className="py-3 font-semibold"><span className="sr-only">Actions</span></th>
@@ -221,7 +232,7 @@ function RuleTable({ title, subtitle, rows, platform }: { title: string; subtitl
                         <td className="py-3 pr-4"><Scope r={r} /></td>
                         <td className="py-3 pr-4"><ProductField r={r} /></td>
                         <td className="py-3 pr-4 text-right"><PercentField r={r} /></td>
-                        <td className="py-3 pr-4 text-right whitespace-nowrap"><Flat r={r} /></td>
+                        <td className="py-3 pr-4 text-right whitespace-nowrap"><FlatField r={r} /></td>
                         <td className="py-3 pr-4"><AppliesToField r={r} /></td>
                         <td className="py-3 pr-4"><ActiveToggle r={r} /></td>
                         <td className="py-3 pr-4 text-[rgb(var(--text-secondary))] text-xs max-w-xs truncate">{r.note ?? '—'}</td>
@@ -241,7 +252,7 @@ function RuleTable({ title, subtitle, rows, platform }: { title: string; subtitl
 
 function RuleForm({ agencies }: { agencies: { id: string; name: string; code: string }[] }) {
   return (
-    <form action={saveCommissionRuleAction} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
+    <ActionForm action={saveCommissionRuleAction} success="Rule saved" resetOnSuccess className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
       <div className="sm:col-span-2 lg:col-span-2">
         <Label>Applies to agency</Label>
         <select name="agencyId" className="control" defaultValue="">
@@ -257,11 +268,11 @@ function RuleForm({ agencies }: { agencies: { id: string; name: string; code: st
       </div>
       <div>
         <Label>Commission %</Label>
-        <Input name="percent" placeholder="e.g. 5" type="number" step="0.1" min={0} max={100} className="money" />
+        <Input name="percent" placeholder="e.g. 5" type="number" step="any" min={0} max={100} className="money" />
       </div>
       <div>
         <Label>Flat fee (₹)</Label>
-        <Input name="flatRupees" placeholder="e.g. 500" type="number" step="1" min={0} className="money" />
+        <Input name="flatRupees" placeholder="e.g. 500" type="number" step="any" min={0} className="money" />
       </div>
       <div>
         <Label>Calculated on</Label>
@@ -281,6 +292,6 @@ function RuleForm({ agencies }: { agencies: { id: string; name: string; code: st
         Active
       </label>
       <div className="sm:col-span-2 lg:col-span-6 flex justify-end"><Button type="submit">Save rule</Button></div>
-    </form>
+    </ActionForm>
   );
 }

@@ -4,9 +4,21 @@
 //  - platformPerformance()       → per-agency funnel across the platform (super-admin)
 //
 // "Sent" counts proposals that actually reached a customer (left DRAFT, not retired).
-// "Won" = ACCEPTED or BOOKED. Revenue sums the customer price of won proposals.
+// "Won" = ACCEPTED or BOOKED. Revenue (shown as "Sales value") sums the customer price of won proposals.
+// "Viewed" = proposals the customer has opened at least once, whatever their status now.
 
 import { db } from './client';
+
+// Counted in the database (groupBy), never by loading every proposal row.
+const VIEWED = { OR: [{ firstViewedAt: { not: null } }, { lastViewedAt: { not: null } }] };
+type Group = { status: string; _count: { _all: number }; _sum: { pricePaise: bigint | null } };
+function addGroup(a: ReturnType<typeof blankAgg>, g: Group) {
+  const n = g._count._all;
+  if (g.status === 'DRAFT') a.drafts += n;
+  if (SENT_STATUSES.includes(g.status)) a.sent += n;
+  if (WON_STATUSES.includes(g.status)) { a.won += n; a.revenuePaise += g._sum.pricePaise ?? 0n; }
+  if (g.status === 'BOOKED') a.booked += n;
+}
 
 const SENT_STATUSES = ['SENT', 'VIEWED', 'ACCEPTED', 'DECLINED', 'BOOKED'];
 const WON_STATUSES = ['ACCEPTED', 'BOOKED'];
@@ -38,32 +50,29 @@ function blankAgg() {
 export async function agentPerformance(agencyId: string, opts: { windowDays?: number } = {}): Promise<AgentPerformance> {
   const since = opts.windowDays ? new Date(Date.now() - opts.windowDays * 86_400_000) : undefined;
 
-  const [users, proposals] = await Promise.all([
+  const where = { agencyId, ...(since && { createdAt: { gte: since } }) };
+  const [users, groups, viewed] = await Promise.all([
     db.user.findMany({
       where: { agencyId },
       select: { id: true, name: true, email: true, role: true },
       orderBy: { createdAt: 'asc' },
     }),
-    db.proposal.findMany({
-      where: { agencyId, ...(since && { createdAt: { gte: since } }) },
-      select: { ownerUserId: true, status: true, pricePaise: true },
-    }),
+    db.proposal.groupBy({ by: ['ownerUserId', 'status'], where, _count: { _all: true }, _sum: { pricePaise: true } }),
+    db.proposal.groupBy({ by: ['ownerUserId'], where: { ...where, ...VIEWED }, _count: { _all: true } }),
   ]);
 
   const agg = new Map<string, ReturnType<typeof blankAgg>>();
   for (const u of users) agg.set(u.id, blankAgg());
   const UNASSIGNED = '__unassigned__';
 
-  for (const p of proposals) {
-    const key = p.ownerUserId && agg.has(p.ownerUserId) ? p.ownerUserId : (p.ownerUserId ?? UNASSIGNED);
+  // Proposals by someone outside the team (removed staff, or the platform admin) go to "Unassigned".
+  const bucket = (owner: string | null) => {
+    const key = owner && agg.has(owner) ? owner : UNASSIGNED;
     if (!agg.has(key)) agg.set(key, blankAgg());
-    const a = agg.get(key)!;
-    if (p.status === 'DRAFT') a.drafts++;
-    if (SENT_STATUSES.includes(p.status)) a.sent++;
-    if (p.status === 'VIEWED') a.viewed++;
-    if (WON_STATUSES.includes(p.status)) { a.won++; a.revenuePaise += p.pricePaise; }
-    if (p.status === 'BOOKED') a.booked++;
-  }
+    return agg.get(key)!;
+  };
+  for (const g of groups) addGroup(bucket(g.ownerUserId), g);
+  for (const v of viewed) bucket(v.ownerUserId).viewed += v._count._all;
 
   const rows: AgentRow[] = users.map((u) => {
     const a = agg.get(u.id) ?? blankAgg();
@@ -121,12 +130,9 @@ export interface PlatformPerformance {
 export async function platformPerformance(opts: { windowDays?: number } = {}): Promise<PlatformPerformance> {
   const since = opts.windowDays ? new Date(Date.now() - opts.windowDays * 86_400_000) : undefined;
 
-  const [agencies, proposals, userCounts] = await Promise.all([
+  const [agencies, groups, userCounts] = await Promise.all([
     db.agency.findMany({ select: { id: true, name: true, code: true }, orderBy: { createdAt: 'asc' } }),
-    db.proposal.findMany({
-      where: { ...(since && { createdAt: { gte: since } }) },
-      select: { agencyId: true, status: true, pricePaise: true },
-    }),
+    db.proposal.groupBy({ by: ['agencyId', 'status'], where: { ...(since && { createdAt: { gte: since } }) }, _count: { _all: true }, _sum: { pricePaise: true } }),
     db.user.groupBy({ by: ['agencyId'], where: { role: { in: ['AGENCY_OWNER', 'COUNSELLOR', 'OPS'] } }, _count: { _all: true } }),
   ]);
 
@@ -135,12 +141,9 @@ export async function platformPerformance(opts: { windowDays?: number } = {}): P
 
   const agg = new Map<string, ReturnType<typeof blankAgg>>();
   for (const a of agencies) agg.set(a.id, blankAgg());
-  for (const p of proposals) {
-    if (!agg.has(p.agencyId)) agg.set(p.agencyId, blankAgg());
-    const a = agg.get(p.agencyId)!;
-    if (SENT_STATUSES.includes(p.status)) a.sent++;
-    if (WON_STATUSES.includes(p.status)) { a.won++; a.revenuePaise += p.pricePaise; }
-    if (p.status === 'BOOKED') a.booked++;
+  for (const g of groups) {
+    if (!agg.has(g.agencyId)) agg.set(g.agencyId, blankAgg());
+    addGroup(agg.get(g.agencyId)!, g);
   }
 
   const rows: AgencyPerfRow[] = agencies.map((ag) => {

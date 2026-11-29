@@ -3,6 +3,7 @@ import { StatCard } from '@/components/ui/stat-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { db } from '@/lib/db/client';
+import { requireSuperAdmin } from '@/lib/auth/ctx';
 import { platformCommissionTotalPaise } from '@/lib/db/commissions';
 import { formatINR, formatDateShort } from '@/lib/utils';
 import Link from 'next/link';
@@ -16,12 +17,13 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Admin' };
 
 export default async function AdminOverview() {
+  await requireSuperAdmin();
   const [agencyCount, proposalCount, bookingCount, totalCommission, recent] = await Promise.all([
     db.agency.count(),
     db.proposal.count(),
-    db.booking.count(),
+    db.booking.count({ where: { status: 'CONFIRMED' } }),
     platformCommissionTotalPaise(),
-    db.proposal.findMany({ orderBy: { createdAt: 'desc' }, take: 8, select: { id: true, code: true, name: true, status: true, pricePaise: true, travelDate: true, agency: { select: { name: true, code: true } } } }),
+    db.proposal.findMany({ orderBy: { createdAt: 'desc' }, take: 8, select: { id: true, code: true, name: true, status: true, pricePaise: true, travelDate: true, agency: { select: { id: true, name: true, code: true } } } }),
   ]);
 
   const kpis = [
@@ -67,7 +69,7 @@ export default async function AdminOverview() {
                       <p className="font-semibold text-ink truncate">{p.name}</p>
                       <div className="flex items-end justify-between gap-3">
                         <div className="min-w-0 text-[13px] text-[rgb(var(--text-secondary))]">
-                          <p className="truncate">{p.agency.name}</p>
+                          <Link href={`/admin/agencies/${p.agency.id}` as any} className="block truncate hover:text-crimson-700">{p.agency.name}</Link>
                           <PrintedDate d={p.travelDate} />
                         </div>
                         <span className="money text-[16px] text-ink whitespace-nowrap">{formatINR(p.pricePaise)}</span>
@@ -92,7 +94,7 @@ export default async function AdminOverview() {
                       {recent.map((p) => (
                         <tr key={p.id} className="border-b border-border-subtle hover:bg-surface-2 transition-colors">
                           <td className="py-3 pr-4"><span className="font-mono text-[12.5px] font-bold text-crimson-700 whitespace-nowrap">{p.code}</span></td>
-                          <td className="py-3 pr-4 font-medium whitespace-nowrap">{p.agency.name}</td>
+                          <td className="py-3 pr-4 font-medium whitespace-nowrap"><Link href={`/admin/agencies/${p.agency.id}` as any} className="hover:text-crimson-700">{p.agency.name}</Link></td>
                           <td className="py-3 pr-4">{p.name}</td>
                           <td className="py-3 pr-4"><PrintedDate d={p.travelDate} /></td>
                           <td className="py-3 pr-4 money text-right whitespace-nowrap">{formatINR(p.pricePaise)}</td>
@@ -112,6 +114,8 @@ export default async function AdminOverview() {
         <Link href="/admin/agencies" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Manage agencies <ArrowRight className="w-3.5 h-3.5" /></Link>
         <Link href="/admin/templates" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Publish a template <ArrowRight className="w-3.5 h-3.5" /></Link>
         <Link href="/admin/commissions" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Commission rules <ArrowRight className="w-3.5 h-3.5" /></Link>
+        <Link href="/admin/inbox" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Group requests <ArrowRight className="w-3.5 h-3.5" /></Link>
+        <Link href="/admin/audit" className="inline-flex items-center gap-1.5 min-h-8 text-sm text-crimson-700 hover:underline font-semibold">Audit log <ArrowRight className="w-3.5 h-3.5" /></Link>
       </section>
     </AdminPage>
   );

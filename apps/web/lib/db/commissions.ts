@@ -1,126 +1,59 @@
-// Commission engine. Reads CommissionRule rows (agency-specific > platform default)
-// and writes CommissionEntry rows for a saved proposal.
-//
-// Pricing model:
-//   - We approximate per-product spend by category from the Itinerary JSON.
-//   - Until adapters return real cost lines, we treat TOTAL category-spend as the basis.
-//   - For each product category, the most specific active rule wins.
+// Estimated platform commission (DECISIONS: reporting only; nothing is deducted from any wallet).
+// Reads CommissionRule rows and writes CommissionEntry rows for a saved proposal. The maths is in
+// lib/admin/commission-math.ts (pure, self-checked); product nets come from the same price helper
+// that prices the proposal, so commission and quote always agree.
 
+import type { Prisma } from '@prisma/client';
 import { db } from './client';
-import type { Day } from '@/lib/itinerary/types';
+import { itineraryPriceBreakdown } from '@/lib/itinerary/price';
+import { commissionLines, type ProductNets } from '@/lib/admin/commission-math';
+import { appliesToLabel } from '@/components/admin/commission-labels';
+import { formatINR } from '@/lib/utils';
 
-type Category = 'FLIGHT' | 'HOTEL' | 'TRANSFER' | 'ACTIVITY' | 'VISA' | 'INSURANCE' | 'INVOICE_TOTAL';
-
-interface SpendBreakdown { FLIGHT: bigint; HOTEL: bigint; TRANSFER: bigint; ACTIVITY: bigint; VISA: bigint; INSURANCE: bigint; INVOICE_TOTAL: bigint; }
-
-function spendBreakdownFromProposal(p: { destinations: string; days: string; visa: string; insurance: string; netCostPaise: bigint; flights: string | null }): SpendBreakdown {
-  const dests = JSON.parse(p.destinations) as any[];
-  const days  = JSON.parse(p.days) as Day[];
-  const visa  = JSON.parse(p.visa) as any[];
-  const ins   = JSON.parse(p.insurance) as any;
-  const flights = p.flights ? JSON.parse(p.flights) : null;
-
-  let hotel = 0;
-  for (const d of dests) if (d.stay) hotel += (d.stay.hotel.pricePerNightPaise ?? 0) * (d.nights ?? 0);
-
-  let transfer = 0, activity = 0;
-  for (const day of days) {
-    for (const inc of day.inclusions ?? []) {
-      if (inc.kind === 'transfer') transfer += inc.transfer?.pricePaise ?? 0;
-    }
-    for (const slot of ['morning','afternoon','evening'] as const) {
-      const a = (day as any)[slot]; if (a?.pricePaise) activity += a.pricePaise;
-    }
-  }
-
-  const visaTotal = (visa ?? []).reduce((s, v) => s + (v.included ? (v.pricePaise ?? 0) : 0), 0);
-  const insuranceTotal = ins?.included ? (ins.pricePaise ?? 0) : 0;
-  const flightTotal = (flights?.totalPaise ?? 0) + (flights?.return?.totalPaise ?? 0);
-  const total = Number(p.netCostPaise);   // net; the rule's appliesTo scales it (see commissionBasis)
-
-  return {
-    FLIGHT:        BigInt(Math.round(flightTotal)),
-    HOTEL:         BigInt(Math.round(hotel)),
-    TRANSFER:      BigInt(Math.round(transfer)),
-    ACTIVITY:      BigInt(Math.round(activity)),
-    VISA:          BigInt(Math.round(visaTotal)),
-    INSURANCE:     BigInt(Math.round(insuranceTotal)),
-    INVOICE_TOTAL: BigInt(Math.round(total)),
-  };
-}
-
-type Rule = { id: string; agencyId: string | null; productType: string; percent: number | null; flatPaise: bigint | null; updatedAt: Date };
-
-/** Per product: the agency's own rule beats the platform default; among duplicates the most recently edited wins. */
-export function pickRules<R extends Rule>(rules: R[], agencyId: string): Map<string, R> {
-  const best = new Map<string, R>();
-  const rank = (r: Rule) => (r.agencyId === agencyId ? 1 : 0);
-  for (const r of rules) {
-    if (r.agencyId !== agencyId && r.agencyId !== null) continue;
-    const cur = best.get(r.productType);
-    if (!cur || rank(r) > rank(cur) || (rank(r) === rank(cur) && r.updatedAt > cur.updatedAt)) best.set(r.productType, r);
-  }
-  return best;
-}
+const json = <T,>(s: string | null | undefined, fallback: T): T => { try { return s ? (JSON.parse(s) as T) : fallback; } catch { return fallback; } };
 
 export async function computeAndRecordCommissions(proposalId: string) {
-  const p = await db.proposal.findUnique({ where: { id: proposalId } });
+  const p = await db.proposal.findUnique({ where: { id: proposalId }, include: { agency: { select: { visaFeePaise: true } } } });
   if (!p) return;
-  const breakdown = spendBreakdownFromProposal(p);
-  // One read for every rule that can apply, then one transaction: 3 round trips instead of up to 23.
-  const rules = pickRules(await db.commissionRule.findMany({ where: { active: true, OR: [{ agencyId: p.agencyId }, { agencyId: null }] } }), p.agencyId);
+  const b = itineraryPriceBreakdown({
+    destinations: json(p.destinations, []), days: json(p.days, []), visa: json(p.visa, []),
+    flights: json(p.flights, undefined), intake: { rooms: json<{ rooms?: any[] }>(p.travelers, {}).rooms ?? [] } as any,
+  }, { visaFeePaise: p.agency.visaFeePaise });
+  const big = (n: number) => BigInt(Math.max(0, Math.round(n || 0)));
+  const nets: ProductNets = { FLIGHT: big(b.flights), HOTEL: big(b.stays), TRANSFER: big(b.transfers), ACTIVITY: big(b.activities), VISA: big(b.visa), INSURANCE: 0n };
+  const sell = p.pricePaise - p.gstPaise - p.tcsPaise;
 
-  const cats: Category[] = ['FLIGHT', 'HOTEL', 'TRANSFER', 'ACTIVITY', 'VISA', 'INSURANCE', 'INVOICE_TOTAL'];
-  const rows = [];
-  for (const cat of cats) {
-    const rule = rules.get(cat);
-    if (!rule) continue;
-    // The rule's % applies to the net spend, the agency's markup on it, or the customer total.
-    const basis = commissionBasis(breakdown[cat], rule.appliesTo, p);
-    if (basis === 0n && !rule.flatPaise) continue;
-    let amount = 0n;
-    if (rule.percent) amount += BigInt(Math.round(Number(basis) * (rule.percent / 100)));
-    if (rule.flatPaise) amount += BigInt(rule.flatPaise);
-    if (amount === 0n) continue;
-    rows.push({
-      agencyId: p.agencyId, proposalId: p.id, productType: cat,
-      basisPaise: basis, amountPaise: amount,
-      note: `Rule ${rule.id} · ${rule.percent ?? 0}%${rule.flatPaise ? ` + flat ${rule.flatPaise}` : ''}`,
-    });
-  }
-  // Replace the proposal's entries atomically (re-saves stay idempotent).
+  const rules = await db.commissionRule.findMany({ where: { active: true, OR: [{ agencyId: p.agencyId }, { agencyId: null }] } });
+  const lines = commissionLines(rules, p.agencyId, nets, { netPaise: p.netCostPaise, markupPaise: p.markupPaise, sellPaise: sell > 0n ? sell : 0n });
+
+  // Replace this proposal's entries in one step, so a failure or a double save never leaves half a set.
   await db.$transaction([
     db.commissionEntry.deleteMany({ where: { proposalId } }),
-    db.commissionEntry.createMany({ data: rows }),
+    db.commissionEntry.createMany({
+      data: lines.map((l) => ({
+        agencyId: p.agencyId, proposalId: p.id, productType: l.productType, basisPaise: l.basisPaise, amountPaise: l.amountPaise,
+        note: `${l.rule.agencyId ? 'Agency' : 'Platform'} rule · ${l.rule.percent ?? 0}% of ${appliesToLabel(l.rule.appliesTo).toLowerCase()}${l.rule.flatPaise ? ` + ${formatINR(l.rule.flatPaise)} flat` : ''}`,
+      })),
+    }),
   ]);
-}
-
-/**
- * Scales a category's net spend to what the rule applies to (integer paise; 0 when the trip has no net).
- * TOTAL is the customer price before GST/TCS (taxes are not the agency's or the platform's revenue).
- */
-export function commissionBasis(netBasis: bigint, appliesTo: string, p: { netCostPaise: bigint; markupPaise: bigint }): bigint {
-  if (appliesTo !== 'MARKUP' && appliesTo !== 'TOTAL') return netBasis;
-  if (p.netCostPaise <= 0n) return 0n;
-  return (netBasis * (appliesTo === 'MARKUP' ? p.markupPaise : p.netCostPaise + p.markupPaise)) / p.netCostPaise;
 }
 
 // Estimated commission is reported for booked trips only: drafts, declined and replaced versions earn nothing.
 const BOOKED_ONLY = { proposal: { status: 'BOOKED' } };
 
 export async function platformCommissionTotalPaise(opts: { from?: Date; to?: Date; agencyId?: string } = {}): Promise<bigint> {
-  const where: any = { ...BOOKED_ONLY };
+  const where: Prisma.CommissionEntryWhereInput = { ...BOOKED_ONLY };
   if (opts.agencyId) where.agencyId = opts.agencyId;
   if (opts.from || opts.to) where.createdAt = { gte: opts.from, lte: opts.to };
-  const rows = await db.commissionEntry.findMany({ where, select: { amountPaise: true } });
-  return rows.reduce((s, r) => s + r.amountPaise, 0n);
+  const r = await db.commissionEntry.aggregate({ where, _sum: { amountPaise: true } });
+  return r._sum.amountPaise ?? 0n;
 }
 
-export async function listAllCommissions(opts: { take?: number } = {}) {
+export async function listAllCommissions(opts: { where?: Prisma.CommissionEntryWhereInput; take?: number } = {}) {
   return db.commissionEntry.findMany({
-    where: BOOKED_ONLY,
+    where: { ...opts.where, ...BOOKED_ONLY },
     orderBy: { createdAt: 'desc' },
-    include: { agency: { select: { name: true, code: true } }, proposal: { select: { code: true, name: true } } },
+    include: { agency: { select: { name: true, code: true } }, proposal: { select: { code: true, name: true, status: true } } },
     take: opts.take ?? 200,
   });
 }
