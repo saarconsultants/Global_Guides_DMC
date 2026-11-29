@@ -4,11 +4,17 @@
   "installCommand": "npm install",
   "framework": "nextjs",
   "regions": [
-    "bom1"
+    "sin1"
   ],
   "git": {
     "deploymentEnabled": {
       "main": true
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/daily-digest",
+      "schedule": "30 2 * * *"
+    }
+  ]
 }
