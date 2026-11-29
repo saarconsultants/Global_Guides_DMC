@@ -9,6 +9,7 @@ import { formatMoney, currencyMeta } from '@/lib/money';
 interface Props {
   defaultMarkupPct: number;
   overrides: Record<string, number>;
+  flightsOn: boolean;
 }
 
 const PRODUCTS = [
@@ -19,7 +20,7 @@ const PRODUCTS = [
   { key: 'VISA', label: 'Visa' },
 ];
 
-export function MarginCalculator({ defaultMarkupPct, overrides }: Props) {
+export function MarginCalculator({ defaultMarkupPct, overrides, flightsOn }: Props) {
   const [netInr, setNetInr] = useState('100000');
   const [product, setProduct] = useState('HOTEL');
 
@@ -53,7 +54,7 @@ export function MarginCalculator({ defaultMarkupPct, overrides }: Props) {
           <div>
             <Label>Product type</Label>
             <select value={product} onChange={(e) => setProduct(e.target.value)} className="control">
-              {PRODUCTS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+              {PRODUCTS.filter((p) => flightsOn || p.key !== 'FLIGHT').map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
             </select>
           </div>
         </div>

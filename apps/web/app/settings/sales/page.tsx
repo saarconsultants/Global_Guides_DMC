@@ -16,6 +16,7 @@ import { SUPPORTED_CURRENCIES } from '@/lib/money';
 import { CalendarRange, Globe } from 'lucide-react';
 import { ActionForm } from '@/components/ui/action-form';
 import { SettingsNotice } from '@/components/settings/settings-notice';
+import { flightsEnabled } from '@/lib/flags';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,7 @@ export default async function SalesSettingsPage() {
   const actor = await requireAgency();
   if (!can(actor.role, 'settings.markup')) redirect('/settings/account');
   const agency = await db.agency.findUnique({ where: { id: actor.agencyId } });
+  const flightsOn = flightsEnabled();
   if (!agency) return null;
   const overrides: Record<string, number> = parseProductOverrides(agency.markupConfigJson);
   const lookOnly = !!actor.impersonating;
@@ -86,7 +88,9 @@ export default async function SalesSettingsPage() {
               <p className="text-xs text-[rgb(var(--text-secondary))]">Leave a field empty to use the default markup ({agency.markupPct}%) for that product. Values are %.</p>
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
-              {PRODUCT_META.map(({ key, label, icon: Icon }) => (
+              {/* Flights off: keep any saved flight markup without offering the field. */}
+              {!flightsOn && <input type="hidden" name="markup_FLIGHT" value={overrides.FLIGHT ?? ''} />}
+              {PRODUCT_META.filter((p) => flightsOn || p.key !== 'FLIGHT').map(({ key, label, icon: Icon }) => (
                 <div key={key}>
                   <Label>
                     <span className="inline-flex items-center gap-1.5"><Icon className="w-3.5 h-3.5 text-crimson-700" />{label}</span>
@@ -129,7 +133,7 @@ export default async function SalesSettingsPage() {
           </CardContent>
         </Card>
 
-        <MarginCalculator defaultMarkupPct={agency.markupPct} overrides={overrides} />
+        <MarginCalculator defaultMarkupPct={agency.markupPct} overrides={overrides} flightsOn={flightsOn} />
 
         <Card>
           <CardContent className="pt-6 text-xs text-[rgb(var(--text-secondary))]">

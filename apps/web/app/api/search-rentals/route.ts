@@ -43,7 +43,7 @@ export async function POST(req: Request) {
         pricePaise: r.pricePaise,
         description: [r.vehicleName, `${r.hours}h`, r.kmsIncluded ? `${r.kmsIncluded} km included` : '', r.minimumHours ? `${r.minimumHours}h minimum` : '', r.instantConfirmation ? 'instant confirmation' : '', r.cityRadiusOnly ? 'within city' : '', r.tollsAndParkingIncluded ? 'tolls & parking included' : 'tolls & parking extra', r.freeCancellation ? 'free cancellation' : ''].filter(Boolean).join(' · '),
         supplierInfo: {
-          operator: r.provider, vehicleName: r.vehicleName, models: r.vehicleModels, photo: r.vehicleImg,
+          vehicleName: r.vehicleName, models: r.vehicleModels, photo: r.vehicleImg,
           maxPassengers: r.maxPax, maxLuggage: r.maxLuggage, kmsIncluded: r.kmsIncluded, minimumHours: r.minimumHours,
           features: [
             r.instantConfirmation && 'Instant confirmation', r.freeCancellation && 'Free cancellation',

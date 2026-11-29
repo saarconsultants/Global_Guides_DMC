@@ -176,7 +176,7 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
                     <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">{t.supplierInfo ? '' : `Up to ${t.bagsAllowed} bag${t.bagsAllowed === 1 ? '' : 's'} · `}Pickup on {formatTripDate(pickupDate)}{pickupTime ? ` at ${pickupTime}` : ''}</p>
                   </div>
                   <div className="flex items-center justify-between gap-3 sm:block sm:text-right sm:flex-shrink-0">
-                    <p className="font-mono font-semibold text-ink">{money(withExtras(t).pricePaise)}</p>
+                    <p className="money text-ink">{money(withExtras(t).pricePaise)}</p>
                     {chosenExtras(t).length > 0 && <p className="text-[11px] text-[rgb(var(--text-secondary))]">with extras</p>}
                     <Button size="sm" className="sm:mt-2" disabled={isCurrent(t)} onClick={() => { onPick(withExtras(t)); onClose(); }}>{isCurrent(t) ? 'Selected' : 'Select'}</Button>
                   </div>

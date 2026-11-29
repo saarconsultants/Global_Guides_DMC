@@ -81,7 +81,7 @@ export function AddRentalModal({ open, onClose, cityName, hotelName, hotel, city
                 {t.supplierInfo ? <TransferSupplierDetails info={t.supplierInfo} /> : t.description && <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">{t.description}</p>}
               </div>
               <div className="flex items-center justify-between gap-3 sm:block sm:text-right sm:flex-shrink-0">
-                <p className="font-mono font-semibold text-ink">{money(t.pricePaise)}</p>
+                <p className="money text-ink">{money(t.pricePaise)}</p>
                 <Button size="sm" className="sm:mt-2" onClick={() => { onPick(t); onClose(); }}>Select</Button>
               </div>
             </div>

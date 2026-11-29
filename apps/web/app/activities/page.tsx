@@ -17,6 +17,7 @@ import { oneRoomOcc } from '@/lib/hotels/occupancy';
 import { counsellorSellPcts, searchPriceView } from '@/lib/search/sell-markups';
 import { scaleActivity, upBy } from '@/lib/itinerary/sell-view';
 import { PriceViewProvider } from '@/components/search/price-view';
+import { CardGrid } from '@/components/ui/page-loading';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -152,9 +153,7 @@ function ResultsLoading() {
   return (
     <div role="status" className="space-y-4">
       <p className="text-sm text-[rgb(var(--text-secondary))]">Getting live prices… The first search for a big city can take up to 40 seconds. Searches are kept for a few minutes after that.</p>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => <div key={i} className="h-72 rounded-lg bg-surface border border-border-subtle animate-pulse" />)}
-      </div>
+      <div aria-hidden><CardGrid n={6} /></div>
     </div>
   );
 }

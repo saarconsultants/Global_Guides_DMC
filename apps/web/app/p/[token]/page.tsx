@@ -64,6 +64,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
 
   const cities = it.destinations.map((d) => d.cityName);
   const nights = it.destinations.reduce((s, d) => s + d.nights, 0);
+  const stayedNights = it.destinations.reduce((s, d) => s + (d.stay ? d.nights : 0), 0);
   // Destination photo collage for the hero — hotel photos first, then activity
   // photos. Rendered only when we have at least 2 (a lone photo looks sparse);
   // with 0–1 the hero is a plain ink band.
@@ -106,7 +107,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
   let taxRates: { gstPct?: number; tcsPct?: number } = {};
   try { taxRates = p.taxJson ? JSON.parse(p.taxJson) : {}; } catch { /* old row */ }
   const breakdown = [
-    { label: `Hotels · ${nights} night${nights !== 1 ? 's' : ''}`, paise: staySell, indicative: sampleStay.some(Boolean) },
+    { label: `Hotels · ${stayedNights} night${stayedNights !== 1 ? 's' : ''}`, paise: staySell, indicative: sampleStay.some(Boolean) },
     { label: it.flights?.return ? 'Return flights' : 'Flights', paise: flightSell, indicative: false },
     { label: `Transfers · ${transferCount}`, paise: transferSell, indicative: sampleTransfers },
     { label: `Activities · ${activityCount}`, paise: activitySell, indicative: sampleActivities },
@@ -193,6 +194,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                 <p className="label">{d.nights} night{d.nights !== 1 ? 's' : ''} in</p>
                 <p className="text-lg font-bold text-ink">{d.cityName}</p>
                 {d.stay && <p className="text-sm text-[rgb(var(--text-secondary))] mt-1 inline-flex items-center gap-1.5"><span className="inline-flex items-center gap-0.5 text-amber-700" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3 h-3 fill-amber-700" />)}</span>{d.stay.hotel.name}</p>}
+                {!d.stay && <p className="text-sm text-[rgb(var(--text-secondary))] mt-1">Hotel to be confirmed by your travel consultant</p>}
               </div>
             ))}
           </div>

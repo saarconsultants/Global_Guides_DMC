@@ -172,7 +172,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
                   </label>
                 )}
                 <span className="inline-flex items-center gap-0.5 text-amber-700" role="img" aria-label={`${h.stars} star`}>{Array.from({ length: h.stars }).map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-amber-700" />)}</span>
-                {isLiveHotelId(h.id) ? <Pill variant="live">Live</Pill> : <Pill variant="warning">Sample price</Pill>}
+                {h.needsPriceCheck ? <Pill variant="neutral">Price on check</Pill> : isLiveHotelId(h.id) ? <Pill variant="live">Live</Pill> : <Pill variant="warning">Sample price</Pill>}
               </div>
               <h3 className="mt-1 text-[17px] font-bold text-ink tracking-[-0.01em] leading-tight">
                 {h.id.startsWith('HB-') ? <Link href={`/hotels/${h.id}?${new URLSearchParams({ from: `/hotels?${sp.toString()}` })}` as any} className="hover:text-crimson-700">{h.name}</Link> : h.name}

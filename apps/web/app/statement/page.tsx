@@ -73,7 +73,7 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
           ) : (
             <div className="lg:w-[220px] border-t lg:border-t-0 lg:border-l border-dashed border-white/25 px-6 py-5 flex flex-col justify-center gap-1">
               <p className="label text-white/60">Bank transfer</p>
-              <p className="text-[12px] text-white/80">Ask Global Guides for bank details: WhatsApp +91 83780 73375 or travel@globalguidesdmc.com.</p>
+              <p className="text-[12px] text-white/80">Ask Global Guides for bank details: WhatsApp <span className="whitespace-nowrap">+91 83780 73375</span> or travel@globalguidesdmc.com.</p>
             </div>
           )}
         </div>
@@ -107,7 +107,24 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
               body={range ? 'Choose other dates, or show all dates.' : 'Confirm a booking to see a debit, or top up to see a credit. Every wallet movement is listed here.'}
             />
           ) : (
-            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Transactions">
+            <>
+            {/* Phones: one compact row per movement, amount and balance always in view. */}
+            <ul className="sm:hidden divide-y divide-border-subtle" aria-label="Transactions">
+              {txns.map((t) => (
+                <li key={t.id} className="py-3 flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-mono text-xs text-[rgb(var(--text-secondary))]">{formatDateTimeIST(t.createdAt)}</p>
+                    <p className="flex items-center gap-2 min-w-0"><Pill variant={t.type === 'DEBIT' ? 'danger' : t.type === 'REFUND' ? 'warning' : 'success'}>{statusLabel(t.type)}</Pill>{t.ref && <span className="font-mono text-xs truncate">{t.ref}</span>}</p>
+                    {t.note && <p className="text-[13px] text-[rgb(var(--text-secondary))] line-clamp-2">{t.note}</p>}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className={`money whitespace-nowrap ${t.type === 'DEBIT' ? 'text-danger-500' : 'text-success-500'}`}>{t.type === 'DEBIT' ? '−' : '+'}{fmt(t.amountPaise)}</p>
+                    <p className="text-xs text-[rgb(var(--text-secondary))] whitespace-nowrap mt-0.5">Bal <span className="money">{fmt(t.balanceAfterPaise)}</span></p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden sm:block overflow-x-auto" tabIndex={0} role="region" aria-label="Transactions">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left label border-b border-border">
@@ -135,6 +152,7 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </CardContent>
       </Card>

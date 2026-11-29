@@ -90,7 +90,6 @@ async function main() {
     { productType: 'TRANSFER',       percent: 10,  appliesTo: 'TOTAL', note: 'Platform commission on transfers' },
     { productType: 'ACTIVITY',       percent: 12,  appliesTo: 'TOTAL', note: 'Platform commission on activities/tours' },
     { productType: 'VISA',           percent: 5,   appliesTo: 'TOTAL', note: 'Platform commission on visa services' },
-    { productType: 'INSURANCE',      percent: 20,  appliesTo: 'TOTAL', note: 'Platform commission on insurance' },
   ];
   for (const r of defaultRules) {
     const existing = await db.commissionRule.findFirst({ where: { agencyId: null, productType: r.productType } });

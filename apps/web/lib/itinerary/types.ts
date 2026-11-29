@@ -83,7 +83,7 @@ export interface Transfer {
 }
 
 export interface TransferSupplierInfo {
-  operator?: string; vehicleName?: string; models?: string[]; photo?: string;
+  vehicleName?: string; models?: string[]; photo?: string;
   maxPassengers?: number; maxLuggage?: number; freeWaitMin?: number;
   kmsIncluded?: number; minimumHours?: number;
   features: string[];          // "Instant confirmation", "Meet & greet"…

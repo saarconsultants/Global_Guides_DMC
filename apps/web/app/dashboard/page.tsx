@@ -21,6 +21,7 @@ import { anyHotelSupplierLive } from '@/lib/hotels/live';
 import { getDisplayMoney } from '@/lib/money-server';
 import { StatCard } from '@/components/ui/stat-card';
 import { cloneAndRedirectAction } from '@/app/actions/clone-template';
+import { flyerPricePaise } from '@/lib/pdf/common';
 import { ArrowRight, Eye, MessageCircleQuestion, Clock, CheckCircle2, CalendarClock } from 'lucide-react';
 import type { Metadata } from 'next';
 
@@ -80,7 +81,7 @@ export default async function DashboardPage() {
     leadCount, leadPrev, propCount, propPrev, bookedCount, bookedPrev, bookedValue,
     totalProposals, sharedAny, user,
     followUps, accepted, newLeads, viewedNoResponse, sentNotViewed, deskCounts,
-    departures, templates,
+    departures, templates, markup,
   ] = await Promise.all([
     db.lead.count({ where: { ...leads, createdAt: created(since30) } }),
     db.lead.count({ where: { ...leads, createdAt: created(since60, since30) } }),
@@ -104,6 +105,7 @@ export default async function DashboardPage() {
       select: { id: true, isTest: true, proposal: { select: { id: true, code: true, name: true, travelDate: true, lead: { select: { customerName: true } } } } },
     }),
     db.itineraryTemplate.findMany({ where: { published: true }, orderBy: { createdAt: 'desc' }, take: 3, select: TEMPLATE_CARD_SELECT }),
+    db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupRulesJson: true } }),
   ]);
   const walletPaise = actor.agency?.walletPaise ?? 0n;
   const convRate = propCount > 0 ? Math.round((bookedCount / propCount) * 100) : 0;
@@ -214,7 +216,7 @@ export default async function DashboardPage() {
                       <div className="bg-surface-2 px-4 py-3 flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="label">From, per adult</div>
-                          <div className="mt-0.5 money text-[19px] text-ink truncate">{fmt(t.startingPricePaise)}</div>
+                          <div className="mt-0.5 money text-[19px] text-ink truncate">{fmt(flyerPricePaise(t.startingPricePaise, markup ?? {}, codes))}</div>
                         </div>
                         <form action={cloneAndRedirectAction.bind(null, t.id)} className="shrink-0">
                           <SubmitButton size="sm" variant="secondary" pendingLabel="Building trip…">Use this package</SubmitButton>

@@ -155,7 +155,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
 
           {/* Proposals */}
           <section>
-            <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3">Proposals ({lead.proposals.length})</h2>
+            <h2 className="text-[18px] font-extrabold text-ink tracking-[-0.01em] mb-3">Proposals ({live.length}){lead.proposals.length > live.length && <span className="ml-2 text-sm font-semibold text-[rgb(var(--text-tertiary))]">+ {lead.proposals.length - live.length} replaced version{lead.proposals.length - live.length !== 1 ? 's' : ''}</span>}</h2>
             <Card><CardContent className="pt-2">
               {lead.proposals.length === 0 ? (
                 <EmptyState dense icon={<FileText className="w-7 h-7" />} title="No proposals yet" body="Build a trip from here and save it: it is added to this lead." primary={{ label: 'Build a proposal', href: tripFromLead(lead) }} />

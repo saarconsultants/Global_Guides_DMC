@@ -58,7 +58,8 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   // because changing it while open re-renders the page and drops the dialog's share step.
   const movedTo = useRef<string | null>(null);
   const [hydrating, setHydrating] = useState(false);
-  const [hydrateFailed, setHydrateFailed] = useState(false);
+  // Why the trip could not be opened: an unsaved trip from elsewhere, refused/missing, or the request failed.
+  const [hydrateFailed, setHydrateFailed] = useState<null | 'unsaved' | 'denied' | 'network'>(null);
   const [addHotelFor, setAddHotelFor] = useState<number | null>(null);   // index of a hotel-less stop
 
   // Hydrate from DB if not in memory (page refresh, deep link from My Proposals, etc.)
@@ -70,12 +71,12 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
       const draft = raw ? (JSON.parse(raw) as Itinerary) : null;
       if (draft && (id.startsWith('it_') || draft.proposal?.id === id)) { upsert(draft); return; }
     } catch { /* unreadable draft: load the saved version */ }
-    if (id.startsWith('it_')) { setHydrateFailed(true); return; }
+    if (id.startsWith('it_')) { setHydrateFailed('unsaved'); return; }
     setHydrating(true);
     loadItineraryByIdAction(id).then((r) => {
       if (r.ok) { savedTrips.set(id, r.itinerary); upsert(r.itinerary); }
-      else setHydrateFailed(true);
-    }).catch(() => setHydrateFailed(true))
+      else setHydrateFailed('denied');
+    }).catch(() => setHydrateFailed('network'))
       .finally(() => setHydrating(false));
   }, [id, itinerary, hydrating, hydrateFailed, upsert]);
 
@@ -186,9 +187,13 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
     <div className="min-h-[60vh] flex items-center justify-center px-6">
       <div className="max-w-md text-center" role="alert">
         <h1 className="text-[20px] font-extrabold text-ink">We couldn&apos;t open this trip</h1>
-        <p className="mt-2 text-sm text-[rgb(var(--text-secondary))]">Check your connection and try again. It may also have been deleted, or it was an unsaved trip from another tab or an earlier visit. Unsaved trips only stay in the tab they were built in.</p>
+        <p className="mt-2 text-sm text-[rgb(var(--text-secondary))]">
+          {hydrateFailed === 'denied' ? 'This trip isn’t available to you. It may belong to a colleague or have been deleted. Ask your agency owner if you need it.'
+            : hydrateFailed === 'unsaved' ? 'It was an unsaved trip from another tab or an earlier visit. Unsaved trips only stay in the tab they were built in.'
+            : 'Check your connection and try again.'}
+        </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          {!id.startsWith('it_') && <Button variant="secondary" onClick={() => setHydrateFailed(false)}>Try again</Button>}
+          {hydrateFailed === 'network' && <Button variant="secondary" onClick={() => setHydrateFailed(null)}>Try again</Button>}
           <ButtonLink href="/proposals">Go to Proposals</ButtonLink>
           <ButtonLink href="/itinerary/new" variant="secondary">New trip</ButtonLink>
         </div>

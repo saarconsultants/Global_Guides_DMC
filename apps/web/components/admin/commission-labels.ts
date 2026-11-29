@@ -16,7 +16,8 @@ export const APPLIES_TO = [
 ];
 
 export function productLabel(v: string): string {
-  return PRODUCT_TYPES.find((p) => p.value === v)?.label ?? v;
+  // Insurance is no longer offered, but old rules and entries still name it.
+  return PRODUCT_TYPES.find((p) => p.value === v)?.label ?? (v === 'INSURANCE' ? 'Insurance' : v);
 }
 export function appliesToLabel(v: string): string {
   return APPLIES_TO.find((p) => p.value === v)?.label ?? v;

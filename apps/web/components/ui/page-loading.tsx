@@ -41,7 +41,7 @@ function TableBlock({ rows = 6 }: { rows?: number }) {
   );
 }
 
-function CardGrid({ n = 6 }: { n?: number }) {
+export function CardGrid({ n = 6 }: { n?: number }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: n }).map((_, i) => (

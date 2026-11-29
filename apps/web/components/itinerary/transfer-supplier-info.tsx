@@ -12,13 +12,12 @@ export function TransferSupplierPhoto({ info }: { info?: TransferSupplierInfo })
   );
 }
 
-/** Everything the supplier says about a ride: who runs it, the car, what's included, the terms. */
+/** Everything the supplier says about a ride: the car, what's included, the terms. */
 export function TransferSupplierDetails({ info, chosen, onToggleExtra }: { info?: TransferSupplierInfo; chosen?: string[]; onToggleExtra?: (name: string) => void }) {
   // Follows the Transfers page's Net / Customer price switch; net inside the builder.
   const { fmt: money } = useSearchMoney('TRANSFER');
   if (!info) return null;
   const facts = [
-    info.operator && `Operator: ${info.operator}`,
     info.category && info.category !== info.vehicleName ? `${info.vehicleName} (${info.category})` : info.vehicleName,
     info.maxPassengers ? `Up to ${info.maxPassengers} passengers` : null,
     info.maxLuggage ? `${info.maxLuggage} bags` : null,

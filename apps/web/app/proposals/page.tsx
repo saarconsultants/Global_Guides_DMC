@@ -159,7 +159,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
                 <tbody>
                   {decorated.map((p) => (
                     <tr key={p.id} className="border-b border-border-subtle hover:bg-surface-2 transition-colors group align-top">
-                      <td className="py-3 pr-4 font-mono text-[12.5px] font-bold">
+                      <td className="py-3 pr-4 font-mono text-[12.5px] font-bold whitespace-nowrap">
                         <Link href={`/itinerary/${p.id}/customize` as any} className="text-crimson-700 hover:underline">{p.code}</Link>
                         {p.version > 1 && <span className="ml-1.5 text-[10px] text-[rgb(var(--text-tertiary))]">v{p.version}</span>}
                       </td>
@@ -172,7 +172,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Pr
                       <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap text-[rgb(var(--text-secondary))]">{formatDateIST(p.createdAt)}</td>
                       <td className="py-3 pr-4 money text-right">{fmt(p.pricePaise)}</td>
                       <td className="py-3 pr-4"><StatusPills p={p} /></td>
-                      <td className="py-3 pr-4">
+                      <td className="py-3 pr-4 min-w-[26rem]">
                         <ProposalActions p={p} emailOn={emailOn} walletBalance={actor.agency?.walletPaise ?? 0n} creditLimit={actor.agency?.creditLimitPaise ?? 0n} />
                       </td>
                     </tr>
@@ -275,7 +275,7 @@ function ProposalActions({ p, emailOn, walletBalance, creditLimit, stacked }: { 
           </ActionForm>
         )}
         <form action={duplicateProposalAction.bind(null, p.id)} className="inline">
-          <RowSubmitButton icon={<Copy className="w-3 h-3" />} label="Copy" pendingLabel="Copying…" title="Copy as a new draft for a new customer" />
+          <RowSubmitButton icon={<Copy className="w-3 h-3" />} label="Duplicate" pendingLabel="Duplicating…" title="Duplicate as a new draft for a new customer" />
         </form>
       </div>
     </div>

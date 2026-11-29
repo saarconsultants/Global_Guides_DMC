@@ -177,12 +177,12 @@ export function AddActivityModal({ open, onClose, cityCode, cityName, slot, onPi
               <div className="flex items-center justify-between gap-3 sm:block sm:text-right sm:flex-shrink-0">
                 {a.listOnly ? (
                   <>
-                    <p className="font-mono font-semibold text-ink">{a.pricePaise > 0 ? money(a.pricePaise) : 'Price on request'}</p>
+                    <p className="money text-ink">{a.pricePaise > 0 ? money(a.pricePaise) : 'Price on request'}</p>
                     <p className="text-[11px] text-[rgb(var(--text-secondary))]">listed from</p>
                   </>
                 ) : (
                   <>
-                    <p className="font-mono font-semibold text-ink">{money(a.pricePaise)}</p>
+                    <p className="money text-ink">{money(a.pricePaise)}</p>
                     <p className="text-[11px] text-[rgb(var(--text-secondary))]">for {party} traveller{party !== 1 ? 's' : ''}</p>
                     <Button size="sm" className="sm:mt-2" onClick={(e) => { e.stopPropagation(); choose(a); }} disabled={a.id === currentId}>
                       {a.id === currentId ? 'Added' : 'Add'}

@@ -83,9 +83,9 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
             {b.pnrs && <Line label="Supplier refs" value={refsText(b.pnrs) ?? ''} mono />}
             {showMoney && !b.isTest && (
               <>
-                <Line label="Charged to wallet" value={fmt(b.paidPaise)} mono />
-                {b.refundedPaise > 0n && <Line label="Refunded" value={fmt(b.refundedPaise)} mono />}
-                {b.refundedPaise > 0n && <Line label="Kept after refunds" value={fmt(b.paidPaise - b.refundedPaise)} mono />}
+                <Line label="Charged to wallet" value={fmt(b.paidPaise)} money />
+                {b.refundedPaise > 0n && <Line label="Refunded" value={fmt(b.refundedPaise)} money />}
+                {b.refundedPaise > 0n && <Line label="Kept after refunds" value={fmt(b.paidPaise - b.refundedPaise)} money />}
               </>
             )}
           </CardContent>
@@ -162,11 +162,11 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   );
 }
 
-function Line({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Line({ label, value, mono, money }: { label: string; value: string; mono?: boolean; money?: boolean }) {
   return (
     <p className="flex items-baseline justify-between gap-3">
       <span className="text-[rgb(var(--text-secondary))]">{label}</span>
-      <span className={`text-right text-ink ${mono ? 'font-mono text-[12.5px] break-all' : ''}`}>{value}</span>
+      <span className={`text-right text-ink ${mono ? 'font-mono text-[12.5px] break-all' : ''} ${money ? 'money' : ''}`}>{value}</span>
     </p>
   );
 }

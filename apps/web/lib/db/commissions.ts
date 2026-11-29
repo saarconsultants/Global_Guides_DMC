@@ -39,7 +39,7 @@ export async function computeAndRecordCommissions(proposalId: string) {
 }
 
 // Estimated commission is reported for booked trips only: drafts, declined and replaced versions earn nothing.
-const BOOKED_ONLY = { proposal: { status: 'BOOKED' } };
+export const BOOKED_ONLY = { proposal: { status: 'BOOKED' as const } };
 
 export async function platformCommissionTotalPaise(opts: { from?: Date; to?: Date; agencyId?: string } = {}): Promise<bigint> {
   const where: Prisma.CommissionEntryWhereInput = { ...BOOKED_ONLY };

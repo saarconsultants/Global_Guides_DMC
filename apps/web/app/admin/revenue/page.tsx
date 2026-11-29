@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
-import { listAllCommissions, platformCommissionTotalPaise } from '@/lib/db/commissions';
+import { BOOKED_ONLY, listAllCommissions, platformCommissionTotalPaise } from '@/lib/db/commissions';
 import { formatINR } from '@/lib/utils';
 import { Download, X } from 'lucide-react';
 import { AdminPage, FilterChip, FilterRow, GhostEmpty, PrintedDate } from '@/components/admin/admin-ui';
@@ -23,7 +23,9 @@ export const metadata = { title: 'Estimated commission' };
 export default async function AdminRevenuePage({ searchParams }: Props) {
   await requireSuperAdmin();
   const f = revenueFilter(await searchParams);
-  const { days, where } = f;
+  const { days } = f;
+  // Window figures count booked trips only, like the all-time total and the CSV export.
+  const where = { ...f.where, ...BOOKED_ONLY };
 
   const [totalAllTime, agg, byAgencyRows, byCatRows, rows, agencies] = await Promise.all([
     platformCommissionTotalPaise(),

@@ -13,6 +13,8 @@ import { SubmitButton } from '@/components/ui/submit-button';
 import { regionSrc } from '@/lib/promos';
 import { Sparkles } from 'lucide-react';
 import { RouteCode } from '@/components/ui/pass';
+import { requireActor } from '@/lib/auth/ctx';
+import { flyerPricePaise } from '@/lib/pdf/common';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,8 +45,13 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
     return q.size ? `/suggested?${q}` : '/suggested';
   };
 
-  const templates = await db.itineraryTemplate.findMany({ where, orderBy: { createdAt: 'desc' }, select: TEMPLATE_CARD_SELECT });
-
+  const actor = await requireActor();
+  const [templates, markup] = await Promise.all([
+    db.itineraryTemplate.findMany({ where, orderBy: { createdAt: 'desc' }, select: TEMPLATE_CARD_SELECT }),
+    actor.agencyId ? db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupRulesJson: true } }) : null,
+  ]);
+  // Same customer "From" price as the flyer (agency markup applied); platform staff without an agency see the net price.
+  const fromPaise = (paise: bigint, codes: string[]) => (actor.agencyId ? flyerPricePaise(paise, markup ?? {}, codes) : paise);
 
   return (
     <div>
@@ -109,7 +116,7 @@ export default async function SuggestedPage({ searchParams }: { searchParams: Pr
                   <div className="border-t-2 border-dashed border-border-subtle px-4 py-3 flex items-center justify-between">
                     <div>
                       <p className="label">From, per adult</p>
-                      <p className="money text-[19px] text-ink mt-0.5">{fmt(t.startingPricePaise)}</p>
+                      <p className="money text-[19px] text-ink mt-0.5">{fmt(fromPaise(t.startingPricePaise, codes))}</p>
                     </div>
                     <form action={cloneAndRedirectAction.bind(null, t.id)}>
                       <SubmitButton size="sm" variant="secondary" pendingLabel="Building trip…">Use this package</SubmitButton>
