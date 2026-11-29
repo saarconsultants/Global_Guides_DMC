@@ -7,6 +7,8 @@ import { revalidatePath } from 'next/cache';
 export async function markReadAction(ids: string[]) {
   if (!Array.isArray(ids) || !ids.every((i) => typeof i === 'string')) return;
   const actor = await requireAgency();
+  // View as agency is look-only: opening the bell must not mark the agency's notifications read for its staff.
+  if (actor.impersonating) return;
   await markReadForUser(actor.agencyId, actor.userId, ids);
   revalidatePath('/dashboard');
   revalidatePath('/leads');

@@ -14,6 +14,8 @@ import { REGIONS, CATEGORIES, DEFAULT_PRICE_NOTE } from '@/components/admin/temp
 // Every action returns { ok, error } instead of throwing: thrown messages are hidden in production.
 type Result = { ok: true } | { ok: false; error: string };
 const fail = (error: string): Result => ({ ok: false, error });
+// View as agency is look-only (DECISIONS): platform changes wait until the admin stops viewing.
+const STOP_VIEWING = 'Stop viewing as an agency first.';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INVITE_DAYS = 7;
 
@@ -21,6 +23,7 @@ const STATUS_WORD: Record<string, string> = { ACTIVE: 'active', PENDING: 'pendin
 
 export async function setAgencyStatusAction(agencyId: string, formData: FormData): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const status = String(formData.get('status') ?? '');
   if (!STATUS_WORD[status]) return fail('Choose a status.');
   const before = await db.agency.findUnique({ where: { id: agencyId }, select: { status: true } });
@@ -52,6 +55,7 @@ async function issueOwnerInvite(agencyId: string, agencyName: string, email: str
 
 export async function createAgencyManualAction(_prev: { error?: string } | null, formData: FormData): Promise<{ error?: string }> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return { error: STOP_VIEWING };
   const name    = String(formData.get('name') ?? '').trim().slice(0, 120);
   const email   = String(formData.get('email') ?? '').trim().toLowerCase();
   const contact = String(formData.get('contact') ?? '').trim().slice(0, 40) || null;
@@ -81,6 +85,7 @@ export async function createAgencyManualAction(_prev: { error?: string } | null,
 /** New owner invite for an agency that has nobody signed up yet (lost or expired link, or a corrected email). */
 export async function sendOwnerInviteAction(agencyId: string, formData: FormData): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return fail('Enter a valid email address.');
   const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { id: true, name: true, _count: { select: { users: true } } } });
@@ -97,6 +102,7 @@ export async function sendOwnerInviteAction(agencyId: string, formData: FormData
 
 export async function updateAgencyMarkupAction(agencyId: string, formData: FormData): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const markupPct = Number(String(formData.get('markupPct') ?? '').trim());
   if (!Number.isFinite(markupPct) || markupPct < 0 || markupPct > 100) return fail('Markup must be between 0 and 100%.');
   const before = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true } });
@@ -110,6 +116,7 @@ export async function updateAgencyMarkupAction(agencyId: string, formData: FormD
 /** Name, contact email and phone on the agency record (not anyone's sign-in email). */
 export async function updateAgencyDetailsAction(agencyId: string, formData: FormData): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const name = String(formData.get('name') ?? '').trim().slice(0, 120);
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const contact = String(formData.get('contact') ?? '').trim().slice(0, 40) || null;
@@ -127,6 +134,7 @@ export async function updateAgencyDetailsAction(agencyId: string, formData: Form
 
 export async function setAgencyCreditLimitAction(agencyId: string, formData: FormData): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const raw = String(formData.get('rupees') ?? '').replace(/[₹,\s]/g, '');
   if (!/^\d+$/.test(raw)) return fail('Enter the credit limit in whole rupees, for example 50000. Use 0 for prepaid only.');
   const rupees = Number(raw);
@@ -143,6 +151,7 @@ export async function setAgencyCreditLimitAction(agencyId: string, formData: For
 /** Credit, refund or correction debit on an agency wallet. Rules (and the Rs 5,00,000 second confirmation) in lib/admin/wallet-adjust.ts. */
 export async function adjustAgencyWalletAction(agencyId: string, formData: FormData): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const check = checkWalletAdjust({
     type: String(formData.get('type') ?? ''), amount: String(formData.get('amount') ?? ''),
     note: String(formData.get('note') ?? ''), confirmLarge: formData.get('confirmLarge') === 'yes',
@@ -170,6 +179,7 @@ const APPLIES_VALUES = new Set(APPLIES_TO.map((a) => a.value));
 
 export async function saveCommissionRuleAction(formData: FormData): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const id = String(formData.get('id') ?? '');
   const agencyId = String(formData.get('agencyId') ?? '') || null;
   const productType = String(formData.get('productType') ?? '');
@@ -216,6 +226,7 @@ export async function saveCommissionRuleAction(formData: FormData): Promise<Resu
 
 export async function deleteCommissionRuleAction(id: string): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const rule = await db.commissionRule.findUnique({ where: { id } });
   if (!rule) return { ok: true };
   await db.commissionRule.delete({ where: { id } });
@@ -227,6 +238,7 @@ export async function deleteCommissionRuleAction(id: string): Promise<Result> {
 
 export async function deleteTemplateAction(id: string): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const t = await db.itineraryTemplate.findUnique({ where: { id }, select: { code: true, title: true } });
   // Proposals built from it keep their content; their template link is cleared by the database.
   await db.itineraryTemplate.deleteMany({ where: { id } });
@@ -238,12 +250,13 @@ export async function deleteTemplateAction(id: string): Promise<Result> {
 
 /** Delete from the edit page, then go back to the list (the edit page no longer exists). */
 export async function deleteTemplateRedirectAction(id: string) {
-  await deleteTemplateAction(id);
+  if (!(await deleteTemplateAction(id)).ok) return;
   redirect('/admin/templates');
 }
 
 export async function toggleTemplatePublishedAction(id: string, formData: FormData): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   // The form says which state it wants, so a double click can't publish and then unpublish.
   const published = formData.get('published') === 'on';
   const r = await db.itineraryTemplate.updateMany({ where: { id }, data: { published } });
@@ -255,6 +268,7 @@ export async function toggleTemplatePublishedAction(id: string, formData: FormDa
 
 export async function saveTemplateRedirectAction(_prev: { error?: string } | null, formData: FormData): Promise<{ error?: string }> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return { error: STOP_VIEWING };
   let id = String(formData.get('id') ?? '');
   const isNew = !id;
   const title = String(formData.get('title') ?? '').trim();
@@ -310,6 +324,7 @@ const INBOX_STATUSES = ['NEW', 'FOLLOWUP', 'QUOTED', 'LOST'];
 /** Platform inbox: move a group quote request along (new, in progress, quoted, closed). */
 export async function setGroupRequestStatusAction(leadId: string, formData: FormData): Promise<Result> {
   const admin = await requireSuperAdmin();
+  if (admin.impersonating) return fail(STOP_VIEWING);
   const status = String(formData.get('status') ?? '');
   if (!INBOX_STATUSES.includes(status)) return fail('Choose a status.');
   const r = await db.lead.updateMany({ where: { id: leadId, source: { in: ['group_request', 'adhoc-group'] } }, data: { status } });

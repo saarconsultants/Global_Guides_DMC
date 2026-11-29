@@ -7,6 +7,7 @@ const STATUSES = ['OPEN', 'TRIAGED', 'IN_PROGRESS', 'FIXED', 'WONTFIX', 'DUPLICA
 
 export async function resolveBugReportAction(id: string, formData: FormData) {
   const actor = await requireSuperAdmin();
+  if (actor.impersonating) return;   // View as agency is look-only
   const status = String(formData.get('status') ?? '').toUpperCase();
   const resolution = String(formData.get('resolution') ?? '').trim() || null;
   if (!STATUSES.includes(status)) return;
@@ -26,6 +27,7 @@ export async function resolveBugReportAction(id: string, formData: FormData) {
 /** Same as resolveBugReportAction, applied to every report in a group of identical reports. */
 export async function resolveBugReportGroupAction(ids: string[], formData: FormData) {
   const actor = await requireSuperAdmin();
+  if (actor.impersonating) return;   // View as agency is look-only
   const status = String(formData.get('status') ?? '').toUpperCase();
   const resolution = String(formData.get('resolution') ?? '').trim() || null;
   if (!STATUSES.includes(status) || ids.length === 0) return;
