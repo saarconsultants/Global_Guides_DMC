@@ -6,12 +6,12 @@ import { Star, Check } from 'lucide-react';
 import { db } from '@/lib/db/client';
 import { displayMoneyFor } from '@/lib/money-server';
 import { formatDateRange } from '@/lib/utils';
-import { formatDateIST } from '@/lib/format';
+import { formatDateIST, todayIST } from '@/lib/format';
 import { DEFAULT_TAX_NOTE } from '@/lib/tax';
 import { agencyTaxSettings, quoteValidUntil } from '@/lib/db/proposals';
 import { emitNotification } from '@/lib/db/notifications';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
-import { isCustomerVisit, NotAvailable, textOn, brandHex } from '../../public-page';
+import { isCustomerVisit, NotAvailable, textOn, readableBrand } from '../../public-page';
 import type { SharedHotel } from '@/lib/hotels/share';
 
 export const dynamic = 'force-dynamic';
@@ -36,7 +36,7 @@ async function recordShareView(token: string, agencyId: string, createdById: str
   try {
     const r = await db.hotelShare.updateMany({ where: { token, viewedAt: null }, data: { viewedAt: new Date() } });
     if (r.count === 0) return;
-    await emitNotification({ agencyId, userId: createdById, kind: 'PROPOSAL_VIEWED', title: `Hotel options for ${cityName} opened`, body: 'Your customer opened the hotel options you shared.', href: '/hotels' });
+    await emitNotification({ agencyId, userId: createdById, kind: 'PROPOSAL_VIEWED', title: `Hotel options for ${cityName} opened`, body: 'Your customer opened the hotel options you shared.', href: '/proposals#shared-hotels' });
   } catch (e) { console.error('[hotel share view]', e); }
 }
 
@@ -50,12 +50,13 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
   const hotels = JSON.parse(share.hotels) as SharedHotel[];
   const { fmt } = await displayMoneyFor(share.agency.currency);
   const nights = Math.max(1, Math.round((Date.parse(share.checkOut) - Date.parse(share.checkIn)) / 86_400_000));
-  const primary = brandHex(share.agency.primaryColor, '#0369A1');
+  const primary = readableBrand(share.agency.primaryColor, '#0369A1');
   const onPrimary = textOn(primary);
   const phone = (share.agency.supportPhone ?? '').replace(/\D/g, '');
   const mail = share.agency.supportEmail ?? share.agency.email;
   const validUntil = quoteValidUntil(share.agency.quoteValidityDays, share.createdAt);
-  const expired = validUntil < new Date();
+  // Past its validity, or the check-in day has come: the prices can no longer be had.
+  const expired = validUntil < new Date() || share.checkIn <= todayIST();
   const taxOn = !!agencyTaxSettings(share.agency);
   // Opens WhatsApp (or email) to the agency with the message filled in.
   const contact = (text: string, subject: string) => {
@@ -86,7 +87,7 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
           <p className="mt-3 text-[15px] text-white/80">
             <span className="font-mono font-bold tnum">{formatDateRange(share.checkIn, share.checkOut)}</span> · {nights} night{nights !== 1 ? 's' : ''} · {share.guests}
           </p>
-          <p className="mt-2 text-[14px] text-white/70">{expired ? 'These prices have expired.' : 'Compare them below and tell us which one you prefer.'}</p>
+          <p className="mt-2 text-[14px] text-white/70">{expired ? 'These prices have expired.' : phone || mail ? 'Compare them below and tell us which one you prefer.' : `Compare them below and tell ${share.agency.name} which one you prefer.`}</p>
         </div>
       </header>
 

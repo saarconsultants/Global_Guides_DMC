@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { db } from '@/lib/db/client';
 import { WidgetForm } from './widget-form';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
-import { NotAvailable, brandHex, textOn } from '@/app/p/public-page';
+import { NotAvailable, readableBrand, textOn } from '@/app/p/public-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +25,7 @@ export default async function WidgetPage({ params }: { params: Promise<{ slug: s
   const agency = await getAgency(slug);
   // Unknown or suspended: the same neutral page (a link on an agency's site must not show the platform's 404).
   if (!agency || agency.status !== 'ACTIVE') return <NotAvailable />;
-  const primary = brandHex(agency.primaryColor, '#0369A1');
+  const primary = readableBrand(agency.primaryColor, '#0369A1');
 
   const initials = (agency.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
   const initialsPlate = <span className="h-11 w-11 rounded-md bg-ink text-white flex items-center justify-center text-sm font-extrabold">{initials}</span>;

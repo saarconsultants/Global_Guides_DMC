@@ -21,6 +21,13 @@ export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#0814
   const [changesSent, setChangesSent] = useState(false);
   const honeypot = useRef<HTMLInputElement>(null);
   const triggers = useRef<HTMLDivElement>(null);
+  const acceptPanel = useRef<HTMLDivElement>(null);
+
+  // Opening the confirmation (from here, the top stub or the phone bar) moves focus to it, so keyboard and
+  // screen-reader users land on it. The panel, not the Confirm button: a held Enter must not confirm.
+  useEffect(() => {
+    if (mode === 'accept') acceptPanel.current?.focus({ preventScroll: true });
+  }, [mode]);
 
   // The top stub and the phone bar jump here and open the confirmation.
   useEffect(() => {
@@ -67,7 +74,7 @@ export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#0814
   }
 
   const errorBox = error && (
-    <p role="alert" className="rounded-md bg-white/15 border border-white/30 px-3 py-2 text-sm text-white">{error}</p>
+    <p role="alert" className="rounded-md bg-[rgb(var(--on,255_255_255)/0.15)] border border-[rgb(var(--on,255_255_255)/0.3)] px-3 py-2 text-sm">{error}</p>
   );
   const hidden = (
     <div aria-hidden className="absolute -left-[9999px] w-px h-px overflow-hidden">
@@ -75,17 +82,17 @@ export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#0814
     </div>
   );
   const cancel = (
-    <button type="button" disabled={submitting} onClick={close} className="min-h-11 px-4 rounded-md text-sm font-semibold text-white/85 hover:text-white hover:bg-white/10 disabled:opacity-50">Cancel</button>
+    <button type="button" disabled={submitting} onClick={close} className="min-h-11 px-4 rounded-md text-sm font-semibold hover:bg-[rgb(var(--on,255_255_255)/0.1)] disabled:opacity-50">Cancel</button>
   );
 
   if (mode === 'accept') {
     return (
-      <div role="group" aria-label="Accept this proposal" className="mt-6 rounded-md bg-white/10 backdrop-blur-md border border-white/20 p-4 text-sm space-y-3">
+      <div ref={acceptPanel} tabIndex={-1} role="group" aria-label="Accept this proposal" className="mt-6 rounded-md bg-[rgb(var(--on,255_255_255)/0.1)] border border-[rgb(var(--on,255_255_255)/0.2)] p-4 text-sm space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--on,255_255_255)/0.7)]">
         <p>By accepting, you confirm you're happy with the plan and price. Your travel agent will reach out to collect payment details and confirm bookings.</p>
         {errorBox}
         <div className="flex flex-wrap gap-2 justify-end">
           {cancel}
-          <button type="button" autoFocus disabled={submitting} onClick={() => send({ action: 'ACCEPT' })} className="min-h-11 px-5 rounded-md text-sm font-semibold bg-success-600 hover:bg-success-600/90 text-white inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
+          <button type="button" disabled={submitting} onClick={() => send({ action: 'ACCEPT' })} className="min-h-11 px-5 rounded-md text-sm font-semibold bg-success-600 hover:bg-success-600/90 text-white inline-flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed">
             {submitting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Check className="w-4 h-4" aria-hidden />} {submitting ? 'Confirming…' : 'Confirm acceptance'}
           </button>
         </div>
@@ -97,7 +104,7 @@ export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#0814
     const changes = mode === 'changes';
     const empty = message.trim().length === 0;
     return (
-      <div className="relative mt-6 rounded-md bg-white/10 backdrop-blur-md border border-white/20 p-4 text-sm space-y-3">
+      <div role="group" aria-label={changes ? 'Ask for changes' : 'Decline this proposal'} className="relative mt-6 rounded-md bg-[rgb(var(--on,255_255_255)/0.1)] border border-[rgb(var(--on,255_255_255)/0.2)] p-4 text-sm space-y-3">
         {hidden}
         <label htmlFor="customer-message" className="block">
           {changes ? "Tell us what you'd like to change and we'll send you an updated proposal." : 'Sorry this one is not right for you. Tell us why if you like (optional), so we can do better.'}
@@ -105,7 +112,7 @@ export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#0814
         <textarea
           id="customer-message" autoFocus value={message} maxLength={changes ? 2000 : 1000} onChange={(e) => setMessage(e.target.value)}
           placeholder={changes ? 'For example: a different hotel in Paris, fewer activities, July dates instead of June' : 'For example: the dates no longer work for us'}
-          className="w-full h-24 rounded-md p-3 text-sm bg-white/10 border border-white/30 text-white placeholder:text-white/60 focus:outline-none focus:ring-2 focus:ring-white/70"
+          className="w-full h-24 rounded-md p-3 text-sm bg-[rgb(var(--on,255_255_255)/0.1)] border border-[rgb(var(--on,255_255_255)/0.3)] text-current placeholder:text-[rgb(var(--on,255_255_255)/0.7)] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--on,255_255_255)/0.7)]"
         />
         {errorBox}
         <div className="flex flex-wrap gap-2 justify-end">
@@ -127,7 +134,7 @@ export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#0814
   return (
     <div className="mt-6 space-y-3">
       {changesSent && (
-        <p role="status" className="rounded-md bg-white/15 border border-white/30 px-4 py-3 text-sm inline-flex items-center gap-2">
+        <p role="status" className="rounded-md bg-[rgb(var(--on,255_255_255)/0.15)] border border-[rgb(var(--on,255_255_255)/0.3)] px-4 py-3 text-sm inline-flex items-center gap-2">
           <Check className="w-4 h-4" aria-hidden /> Thanks, your message has been sent. Your travel agent will get back to you with an updated proposal.
         </p>
       )}
@@ -137,10 +144,10 @@ export function ResponseButtons({ token, accent = '#C9A24A', accentText = '#0814
             <Check className="w-4 h-4" aria-hidden /> Accept this proposal
           </button>
         )}
-        <button type="button" onClick={() => { setMode('changes'); setError(null); }} className="min-h-11 px-6 rounded-md text-sm font-semibold border border-white/50 hover:bg-white/10 inline-flex items-center gap-2 cursor-pointer">
+        <button type="button" onClick={() => { setMode('changes'); setError(null); }} className="min-h-11 px-6 rounded-md text-sm font-semibold border border-[rgb(var(--on,255_255_255)/0.6)] hover:bg-[rgb(var(--on,255_255_255)/0.1)] inline-flex items-center gap-2 cursor-pointer">
           <MessageSquare className="w-4 h-4" aria-hidden /> {changesSent ? 'Ask for more changes' : canAccept ? 'Ask for changes' : 'Ask for a fresh quote'}
         </button>
-        <button type="button" onClick={() => { setMode('decline'); setError(null); }} className="min-h-11 px-4 rounded-md text-sm font-semibold text-white/85 hover:text-white hover:bg-white/10 underline underline-offset-2 cursor-pointer">
+        <button type="button" onClick={() => { setMode('decline'); setError(null); }} className="min-h-11 px-4 rounded-md text-sm font-semibold hover:bg-[rgb(var(--on,255_255_255)/0.1)] underline underline-offset-2 cursor-pointer">
           Decline
         </button>
       </div>

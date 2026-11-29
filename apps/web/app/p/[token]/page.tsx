@@ -8,12 +8,13 @@ import { itineraryPriceBreakdown } from '@/lib/itinerary/price';
 import { DEFAULT_TAX_NOTE } from '@/lib/tax';
 import { formatDateIST, formatTripDate } from '@/lib/format';
 import { formatWeekdayDate, formatDayMonth } from '@/lib/utils';
+import { statusLabel } from '@/lib/labels';
 import { Check, Bed, FileText, Plane, Star, Clock } from 'lucide-react';
 import { ResponseButtons } from './response-buttons';
 import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { AcceptButton, StickyAcceptBar } from './accept-cta';
 import { allocate, visaDetail, visaTitle, vehicleLabel, stayFreeUntil, customerDayText } from '@/lib/itinerary/display';
-import { isCustomerVisit, NotAvailable, textOn, brandHex } from '../public-page';
+import { isCustomerVisit, NotAvailable, textOn, readableBrand } from '../public-page';
 import type { Day, Transfer } from '@/lib/itinerary/types';
 
 export const dynamic = 'force-dynamic';
@@ -70,8 +71,8 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
     ].filter((u): u is string => !!u && /^https?:\/\//i.test(u)),
   )).slice(0, 3);
   // White-label brand, with text colours that stay readable on light brand colours.
-  const primary = brandHex(p.agency.primaryColor, '#0369A1');
-  const accent  = brandHex(p.agency.accentColor, '#C9A24A');
+  const primary = readableBrand(p.agency.primaryColor, '#0369A1');
+  const accent  = readableBrand(p.agency.accentColor, '#C9A24A');
   const onPrimary = textOn(primary);
   const open = state === 'open';
 
@@ -155,9 +156,9 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
           </div>
           <div className="sm:w-0 border-t-2 sm:border-t-0 sm:border-l-2 border-dashed border-border" />
           <div className="sm:w-[220px] px-5 py-4 flex flex-col justify-center" style={{ background: primary, color: onPrimary }}>
-            <div className="label !text-current opacity-85">Trip total</div>
+            <div className="label !text-current">Trip total</div>
             <div className="money text-[24px] leading-none mt-1">{fmt(it.pricePaise)}</div>
-            <div className="text-[12px] opacity-80 mt-1">per adult <span className="money">{fmt(it.pricePerAdultPaise)}</span></div>
+            <div className="text-[12px] mt-1">per adult <span className="money">{fmt(it.pricePerAdultPaise)}</span></div>
             {open && <AcceptButton className="mt-3 w-full" style={{ background: onPrimary, color: primary }} />}
             {accepted && <p className="mt-3 text-[12.5px] font-bold inline-flex items-center gap-1.5"><Check className="w-4 h-4" aria-hidden />{booked ? 'Booked' : 'Accepted'}</p>}
             {expired && <p className="mt-3 text-[12.5px] font-bold inline-flex items-center gap-1.5"><Clock className="w-4 h-4" aria-hidden />Quote expired</p>}
@@ -178,16 +179,16 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
         <section>
           <h2 className="text-[22px] font-extrabold tracking-[-0.01em] text-ink mb-4">At a glance</h2>
           <div className="grid gap-3 sm:grid-cols-3">
-            {it.destinations.map((d) => d.stay && (
+            {it.destinations.map((d) => (
               <div key={d.cityCode} className="rounded-lg bg-surface border border-border-subtle p-4 overflow-hidden">
-                {d.stay.hotel.thumb && /^https?:\/\//i.test(d.stay.hotel.thumb) && (
+                {d.stay?.hotel.thumb && /^https?:\/\//i.test(d.stay.hotel.thumb) && (
                   <div className="h-20 -mx-4 -mt-4 mb-3 overflow-hidden">
                     <ImageWithFallback src={d.stay.hotel.thumb} alt={d.stay.hotel.name} className="w-full h-full object-cover" />
                   </div>
                 )}
                 <p className="label">{d.nights} night{d.nights !== 1 ? 's' : ''} in</p>
                 <p className="text-lg font-bold text-ink">{d.cityName}</p>
-                <p className="text-sm text-[rgb(var(--text-secondary))] mt-1 inline-flex items-center gap-1.5"><span className="inline-flex items-center gap-0.5 text-amber-500" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3 h-3 fill-amber-500" />)}</span>{d.stay.hotel.name}</p>
+                {d.stay && <p className="text-sm text-[rgb(var(--text-secondary))] mt-1 inline-flex items-center gap-1.5"><span className="inline-flex items-center gap-0.5 text-amber-500" role="img" aria-label={`${d.stay.hotel.stars} star`}>{Array.from({ length: d.stay.hotel.stars }).map((_, i) => <Star key={i} className="w-3 h-3 fill-amber-500" />)}</span>{d.stay.hotel.name}</p>}
               </div>
             ))}
           </div>
@@ -203,7 +204,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                 const hotel = it.destinations.find((x) => x.cityCode === first.cityCode)?.stay?.hotel;
                 return (
                   <li key={first.dayNo} className="relative">
-                    <span className="absolute -left-[33px] top-1 w-6 h-6 rounded-full text-white text-[10px] font-bold inline-flex items-center justify-center shadow-sm tnum" style={{ background: primary }}>{first.dayNo}</span>
+                    <span className="absolute -left-[33px] top-1 w-6 h-6 rounded-full text-[10px] font-bold inline-flex items-center justify-center shadow-sm tnum" style={{ background: primary, color: onPrimary }}>{first.dayNo}</span>
                     <p className="font-mono text-[11.5px] font-bold tracking-[0.06em] text-[rgb(var(--text-secondary))] tnum">{formatDayMonth(first.date)} → {formatDayMonth(last.date)}</p>
                     <p className="text-lg font-bold text-ink mt-0.5">Days {first.dayNo}–{last.dayNo} · Free days at leisure in {first.cityName}</p>
                     <p className="text-[16px] text-[rgb(var(--text-primary))] mt-1.5 leading-relaxed max-w-[65ch]">{g.length} days to explore {first.cityName} at your own pace. Ask us to add tours or experiences on any of these days.</p>
@@ -219,7 +220,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
               const hotel = it.destinations.find((x) => x.cityCode === day.cityCode)?.stay?.hotel;
               return (
                 <li key={day.dayNo} className="relative">
-                  <span className="absolute -left-[33px] top-1 w-6 h-6 rounded-full text-white text-xs font-bold inline-flex items-center justify-center shadow-sm tnum" style={{ background: primary }}>{day.dayNo}</span>
+                  <span className="absolute -left-[33px] top-1 w-6 h-6 rounded-full text-xs font-bold inline-flex items-center justify-center shadow-sm tnum" style={{ background: primary, color: onPrimary }}>{day.dayNo}</span>
                   <p className="font-mono text-[11.5px] font-bold tracking-[0.06em] text-[rgb(var(--text-secondary))] tnum">{formatWeekdayDate(day.date)}</p>
                   <p className="text-lg font-bold text-ink mt-0.5">{heading(day)}</p>
                   <p className="text-[16px] text-[rgb(var(--text-primary))] mt-1.5 leading-relaxed max-w-[65ch]">{customerDayText(day, hotel)}</p>
@@ -262,7 +263,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
             <FlightLegCard label="Outbound" leg={it.flights} sellPaise={outboundSell} cabin={it.flights.cabin} fmt={fmt} />
             {it.flights.return && (
               <div className="mt-3">
-                <FlightLegCard label="Return" leg={it.flights.return} sellPaise={returnSell} cabin={it.flights.cabin} fmt={fmt} />
+                <FlightLegCard label="Return" leg={it.flights.return} sellPaise={returnSell} cabin={it.flights.return.cabin ?? it.flights.cabin} fmt={fmt} />
               </div>
             )}
           </section>
@@ -347,14 +348,15 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
           ))}
 
         {/* Price + actions */}
-        <section id="respond" className="rounded-lg p-6 lg:p-8 scroll-mt-24" style={{ background: primary, color: onPrimary }}>
+        {/* --on: the panel's text colour as r g b, for the response controls' tints. */}
+        <section id="respond" className="rounded-lg p-6 lg:p-8 scroll-mt-24" style={{ background: primary, color: onPrimary, ['--on' as string]: onPrimary === '#ffffff' ? '255 255 255' : '8 20 40' }}>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="label !text-current opacity-85">Your trip total</p>
+              <p className="label !text-current">Your trip total</p>
               <p className="mt-1 money text-[40px] leading-none">{fmt(it.pricePaise)}</p>
-              <p className="text-sm opacity-80 mt-0.5">Per adult: <span className="money">{fmt(it.pricePerAdultPaise)}</span></p>
+              <p className="text-sm mt-0.5">Per adult: <span className="money">{fmt(it.pricePerAdultPaise)}</span></p>
             </div>
-            <div className="text-right text-xs opacity-80">
+            <div className="text-right text-xs">
               <p>Prepared by</p>
               <p className="font-semibold">{p.agency.name}</p>
             </div>
@@ -445,7 +447,8 @@ function FlightLegCard({ label, leg, sellPaise, cabin, fmt }: { label: string; l
       <div className="flex items-start justify-between gap-4 mb-3">
         <div>
           <p className="font-bold text-ink">{leg.segments[0]!.airlineName}</p>
-          <p className="text-xs text-[rgb(var(--text-secondary))] font-mono">{leg.segments.map((s) => `${s.airlineCode} ${s.flightNumber}`).join(' · ')} · {cabin}</p>
+          <p className="text-xs text-[rgb(var(--text-secondary))] font-mono">{leg.segments.map((s) => `${s.airlineCode} ${s.flightNumber}`).join(' · ')}</p>
+          {cabin && <p className="text-xs text-[rgb(var(--text-secondary))]">{statusLabel(cabin)}</p>}
         </div>
         <div className="text-right">
           <p className="text-xs text-[rgb(var(--text-secondary))]">Total</p>
@@ -466,7 +469,7 @@ function FlightLegCard({ label, leg, sellPaise, cabin, fmt }: { label: string; l
               <div className="text-right">
                 <p className="font-bold text-ink font-mono tnum">{s.arrivalAt.slice(11, 16)}</p>
                 <p className="text-xs font-semibold">{s.toIATA}</p>
-                <p className="text-[10px] text-[rgb(var(--text-secondary))]">arrival</p>
+                <p className="text-[10px] font-mono text-[rgb(var(--text-secondary))]">{formatDayMonth(s.arrivalAt)}</p>
               </div>
             </li>
           );
