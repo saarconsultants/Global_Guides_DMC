@@ -28,6 +28,7 @@ export async function POST(req: Request) {
   const entry = items.find((h) => h.supplier === 'LEAMIGO' && h.reference === body?.reference);
   if (!entry || entry.supplier !== 'LEAMIGO' || !entry.reference) return NextResponse.json({ ok: false, error: 'No transfer or activity booking with that reference.' }, { status: 404 });
   const product = productOf(entry);
+  if (body?.action !== 'details' && entry.status !== 'CONFIRMED') return NextResponse.json({ ok: false, error: 'Only confirmed items can be changed.' }, { status: 409 });
 
   try {
     if (body?.action === 'details') {
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
       }
       if (product === 'transfer') await amendTransferBooking(entry.reference, change);
       else await amendRentalBooking(entry.reference, change);
+      await syncFromSupplier(booking.id, product, entry.reference);
       return NextResponse.json({ ok: true });
     }
     if (body?.action === 'reschedule') {
@@ -58,6 +60,7 @@ export async function POST(req: Request) {
       if (!start || !end) return NextResponse.json({ ok: false, error: 'Enter the new start and end.' }, { status: 400 });
       if (Number.isNaN(Date.parse(start)) || !(Date.parse(end) > Date.parse(start))) return NextResponse.json({ ok: false, error: 'The new end must be after the new start.' }, { status: 400 });
       await rescheduleActivityBooking(entry.reference, { startDateTime: start, endDateTime: end, comment: typeof body.comment === 'string' ? body.comment.slice(0, 300) : undefined });
+      await syncFromSupplier(booking.id, product, entry.reference);
       return NextResponse.json({ ok: true });
     }
     return NextResponse.json({ ok: false, error: 'Unknown action.' }, { status: 400 });
@@ -66,4 +69,17 @@ export async function POST(req: Request) {
     // Adapter errors are already plain sentences; anything else gets a fixed one.
     return NextResponse.json({ ok: false, error: e?.name === 'LeamigoError' ? e.message : 'The supplier could not make that change. Try again, or contact support.' }, { status: 502 });
   }
+}
+
+/** After a change, copy the supplier's date and time back onto the booking so the voucher and list match. Best effort. */
+async function syncFromSupplier(bookingId: string, product: ReturnType<typeof productOf>, reference: string) {
+  try {
+    const live = await leamigoBookingLive(product, reference);
+    if (!live.travelDate && !live.travelTime) return;
+    const fresh = await db.booking.findUnique({ where: { id: bookingId }, select: { supplierJson: true } });
+    const items = JSON.parse(fresh?.supplierJson ?? '[]') as SupplierItem[];
+    const next = items.map((x) => (x.supplier === 'LEAMIGO' && x.reference === reference
+      ? { ...x, pickupDate: live.travelDate?.slice(0, 10) || x.pickupDate, pickupTime: live.travelTime || x.pickupTime } : x));
+    await db.booking.update({ where: { id: bookingId }, data: { supplierJson: JSON.stringify(next) } });
+  } catch { /* the change itself succeeded; the voucher also reads live details */ }
 }

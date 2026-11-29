@@ -388,6 +388,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
         </section>
 
         <footer className="text-center text-xs text-[rgb(var(--text-secondary))] pt-6">
+          <p className="mb-2"><a className="underline hover:no-underline font-semibold text-ink" href={`/p/${token}/pdf`}>Download this proposal as a PDF</a></p>
           {(supportEmail || supportPhone || p.agency.website) && (
             <p>Questions? Contact <span className="font-semibold">{p.agency.name}</span>{supportEmail && <> · <a className="underline hover:no-underline text-ink" href={`mailto:${supportEmail}`}>{supportEmail}</a></>}{supportPhone && <> · <a className="underline hover:no-underline text-ink" href={`tel:${supportPhone}`}>{supportPhone}</a></>}{!supportEmail && !supportPhone && p.agency.website && <> · <a className="underline hover:no-underline text-ink" href={/^https?:\/\//i.test(p.agency.website) ? p.agency.website : `https://${p.agency.website}`} target="_blank" rel="noreferrer">{p.agency.website}</a></>}.</p>
           )}

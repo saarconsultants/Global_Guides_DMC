@@ -13,10 +13,12 @@ import { formatDateIST, formatTripDate } from '@/lib/format';
 import { formatINR } from '@/lib/utils';
 import { refreshPendingUnify } from '@/lib/bookings/status-check';
 import { StatCard } from '@/components/ui/stat-card';
-import { Briefcase, FileCheck } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
 import Link from 'next/link';
 import { SupplierItems } from '@/components/bookings/supplier-items';
 import { supplierRows, refsText } from '@/lib/bookings/rows';
+import { VoucherLinks } from '@/components/bookings/voucher-links';
+import { invoiceAvailable } from '@/lib/pdf/invoice-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,9 +52,12 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const rows = await db.booking.findMany({
     where, orderBy: { bookedAt: 'desc' },
     // Only the proposal columns the table shows — not its itinerary JSON.
-    include: { proposal: { select: { id: true, code: true, name: true, travelDate: true, lead: { select: { customerName: true } } } } },
+    include: { proposal: { select: { id: true, code: true, name: true, travelDate: true, lead: { select: { customerName: true, customerEmail: true } } } } },
     take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE,
   });
+
+  const tax = await db.agency.findUnique({ where: { id: actor.agencyId }, select: { gstin: true, gstPct: true } });
+  const invoiceOn = !!tax && invoiceAvailable(tax);
 
   const count = (s?: string) => groups.filter((g) => !s || g.status === s).reduce((n, g) => n + g._count._all, 0);
   const confirmed = groups.find((g) => g.status === 'CONFIRMED');
@@ -132,7 +137,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                   {b.pnrs && <div className="font-mono text-xs text-[rgb(var(--text-secondary))] break-all">Ref {refsText(b.pnrs)}</div>}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
                     {manage(b)}
-                    <a href={`/api/booking-voucher/${b.proposal.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs font-semibold text-crimson-700 hover:underline" title="Download voucher PDF"><FileCheck className="w-3.5 h-3.5" />Voucher</a>
+                    <VoucherLinks proposalId={b.proposal.id} code={b.proposal.code} status={b.status} isTest={b.isTest} customerEmail={b.proposal.lead?.customerEmail} invoiceOn={invoiceOn} />
                   </div>
                 </li>
               ))}
@@ -165,7 +170,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                       <td className="py-3 pr-4 font-mono text-xs text-[rgb(var(--text-secondary))]">{refsText(b.pnrs) ?? '—'}</td>
                       <td className="py-3 pl-4 text-right whitespace-nowrap space-x-3">
                         {manage(b)}
-                        <a href={`/api/booking-voucher/${b.proposal.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-xs font-semibold text-crimson-700 hover:underline" title="Download voucher PDF"><FileCheck className="w-3.5 h-3.5" />Voucher</a>
+                        <VoucherLinks proposalId={b.proposal.id} code={b.proposal.code} status={b.status} isTest={b.isTest} customerEmail={b.proposal.lead?.customerEmail} invoiceOn={invoiceOn} />
                       </td>
                     </tr>
                   ))}

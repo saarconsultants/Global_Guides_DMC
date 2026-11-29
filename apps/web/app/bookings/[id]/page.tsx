@@ -17,7 +17,9 @@ import { Pill } from '@/components/ui/pill';
 import { PageHeader } from '@/components/ui/page-header';
 import { ButtonLink } from '@/components/ui/button';
 import { SupplierItems } from '@/components/bookings/supplier-items';
-import { ArrowLeft, FileCheck } from 'lucide-react';
+import { VoucherLinks } from '@/components/bookings/voucher-links';
+import { invoiceAvailable } from '@/lib/pdf/invoice-data';
+import { ArrowLeft } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Booking' };
@@ -34,7 +36,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const actor = await requireAgency();
   const b = await db.booking.findFirst({
     where: { id, agencyId: actor.agencyId },
-    include: { proposal: { select: { id: true, code: true, name: true, travelDate: true, lead: { select: { customerName: true } } } } },
+    include: { proposal: { select: { id: true, code: true, name: true, travelDate: true, lead: { select: { customerName: true, customerEmail: true } } } } },
   });
   if (!b) notFound();
 
@@ -42,13 +44,14 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const seeWallet = can(actor.role, 'wallet.view');
   // Wallet charges and refunds are kept in rupees, whatever the selling currency.
   const fmt = formatINR;
-  const [bookedBy, txns] = await Promise.all([
+  const [bookedBy, txns, tax] = await Promise.all([
     b.bookedById ? db.user.findFirst({ where: { id: b.bookedById, agencyId: actor.agencyId }, select: { name: true, email: true } }) : null,
     // Rows linked to this booking, plus older refunds that carried only the proposal code.
     seeWallet ? db.walletTxn.findMany({
       where: { agencyId: actor.agencyId, OR: [{ bookingId: b.id }, { bookingId: null, ref: b.proposal.code, createdAt: { gte: b.bookedAt } }] },
       orderBy: { createdAt: 'asc' }, take: 100,
     }) : [],
+    db.agency.findUnique({ where: { id: actor.agencyId }, select: { gstin: true, gstPct: true } }),
   ]);
   const rooms = parse<{ rooms: Array<{ adults: Person[]; children: Person[] }> }>(b.guestsJson)?.rooms ?? [];
   const contact = parse<Contact>(b.contactJson);
@@ -63,7 +66,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
         actions={
           <>
             <ButtonLink href={`/itinerary/${b.proposal.id}/customize`} variant="secondary">Open trip</ButtonLink>
-            <a href={`/api/booking-voucher/${b.proposal.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-6 hit-area text-sm font-semibold text-crimson-700 hover:underline"><FileCheck className="w-4 h-4" />Voucher</a>
+            <VoucherLinks proposalId={b.proposal.id} code={b.proposal.code} status={b.status} isTest={b.isTest} customerEmail={b.proposal.lead?.customerEmail} invoiceOn={!!tax && invoiceAvailable(tax)} />
           </>
         }
       />

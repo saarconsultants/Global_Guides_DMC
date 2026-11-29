@@ -11,6 +11,8 @@ import Link from 'next/link';
 import { headers } from 'next/headers';
 import { requireAgency } from '@/lib/auth/ctx';
 import { WidgetSnippet } from '@/components/marketing/widget-snippet';
+import { regionLabel } from '@/lib/labels';
+import { flyerPricePaise } from '@/lib/pdf/common';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +26,10 @@ export default async function MarketingPage() {
   const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000';
   const proto = h.get('x-forwarded-proto') ?? 'http';
   const origin = `${proto}://${host}`;
-  const templates = await db.itineraryTemplate.findMany({ where: { published: true }, orderBy: { createdAt: 'desc' }, select: TEMPLATE_CARD_SELECT });
+  const [templates, markup] = await Promise.all([
+    db.itineraryTemplate.findMany({ where: { published: true }, orderBy: { createdAt: 'desc' }, select: { ...TEMPLATE_CARD_SELECT, priceNote: true } }),
+    db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupRulesJson: true } }),
+  ]);
 
   return (
     <div>
@@ -32,7 +37,7 @@ export default async function MarketingPage() {
         <PageHeader
           eyebrow="Marketing"
           title="Marketing flyers"
-          description="Every Suggested itinerary is also a one-page PDF flyer in your brand colours, with your logo. Download and share via WhatsApp, email, or print for shop windows."
+          description="Every Suggested itinerary is also a one-page PDF flyer in your brand colours, with your logo and your markup on the price. Download and share via WhatsApp, email, or print for shop windows."
           actions={
             <ButtonLink href="/suggested" variant="ghost" className="gap-1.5 px-0 sm:px-4 hover:bg-transparent sm:hover:bg-navy-50"><Eye className="w-4 h-4" />Customer-facing templates</ButtonLink>
           }
@@ -49,19 +54,22 @@ export default async function MarketingPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {templates.map((t) => {
-              const cities = (() => { try { return (JSON.parse(t.destinations) as any[]).map((d) => d.cityName); } catch { return []; } })();
+              const dests = (() => { try { return JSON.parse(t.destinations) as Array<{ cityName: string; cityCode: string }>; } catch { return []; } })();
+              const cities = dests.map((d) => d.cityName);
+              // Same "From" price as the flyer: starting price plus this agency's markup.
+              const from = flyerPricePaise(t.startingPricePaise, markup ?? {}, dests.map((d) => d.cityCode));
               return (
                 <Card key={t.id} className="lift overflow-hidden">
                   <CardContent className="pt-5">
                     <div className="flex items-center gap-1.5 mb-2">
-                      <Pill variant="neutral">{t.region.replace('_', ' ')}</Pill>
-                      <Pill variant="neutral">{t.category}</Pill>
+                      <Pill variant="neutral">{regionLabel(t.region)}</Pill>
+                      <Pill variant="neutral">{t.category.charAt(0) + t.category.slice(1).toLowerCase()}</Pill>
                     </div>
                     <h2 className="text-[16px] font-bold text-ink tracking-[-0.01em]">{t.title}</h2>
                     <p className="text-xs text-[rgb(var(--text-secondary))] mt-1 line-clamp-2">{t.blurb}</p>
                     <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">{cities.join(' → ') || '—'}</p>
                     <p className="text-xs text-[rgb(var(--text-secondary))] mt-2">
-                      <span className="font-mono">{t.totalNights}N</span> · from <span className="money text-ink">{fmt(t.startingPricePaise)}</span>
+                      <span className="font-mono">{t.totalNights}N</span>{from > 0 && <> · from <span className="money text-ink">{fmt(from)}</span> {t.priceNote}</>}
                     </p>
 
                     <div className="mt-4 pt-3 border-t border-border-subtle grid grid-cols-2 gap-2">
@@ -74,7 +82,7 @@ export default async function MarketingPage() {
                         <Download className="w-4 h-4" />Download PDF
                       </a>
                       <a
-                        href={`https://wa.me/?text=${encodeURIComponent(`Have a look at this ${t.totalNights}-night ${t.title} trip we put together. Starting from ${fmt(t.startingPricePaise)}. Ask us for the PDF brochure!`)}`}
+                        href={`https://wa.me/?text=${encodeURIComponent(`Have a look at this ${t.totalNights}-night ${t.title} trip we put together. ${from > 0 ? `Starting from ${fmt(from)} ${t.priceNote}. ` : ''}Ask us for the PDF brochure!`)}`}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center justify-center gap-1.5 h-11 sm:h-10 px-3 rounded-md bg-surface text-ink border border-border text-sm font-bold hover:border-border-strong hover:bg-surface-2 transition-colors"
