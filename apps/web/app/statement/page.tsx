@@ -3,8 +3,8 @@ import { Pill } from '@/components/ui/pill';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button, ButtonLink } from '@/components/ui/button';
-import { getWalletBalance, getCreditLimit, listWalletTxns } from '@/lib/db/wallet';
-import { formatDateShort } from '@/lib/utils';
+import { getWalletBalance, getCreditLimit, walletStatement, walletTxnsThisMonth, istDay, STATEMENT_PAGE_ROWS } from '@/lib/db/wallet';
+import { formatDateTimeIST, todayIST } from '@/lib/format';
 import { statusLabel } from '@/lib/labels';
 import { getDisplayMoney } from '@/lib/money-server';
 import { Wallet, Download, Plus, Receipt } from 'lucide-react';
@@ -15,7 +15,7 @@ import { razorpayEnabled, walletBankDetails } from '@/lib/flags';
 
 export const dynamic = 'force-dynamic';
 
-export default async function StatementPage() {
+export default async function StatementPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   const actor = await requireAgency();
   if (!can(actor.role, 'wallet.view')) {
     return (
@@ -25,7 +25,11 @@ export default async function StatementPage() {
     );
   }
   const { fmt } = await getDisplayMoney();
-  const [balance, creditLimit, txns] = await Promise.all([getWalletBalance(), getCreditLimit(), listWalletTxns()]);
+  const sp = await searchParams;
+  const from = istDay(sp.from) ? sp.from : undefined, to = istDay(sp.to) ? sp.to : undefined;
+  const [balance, creditLimit, st, thisMonth] = await Promise.all([getWalletBalance(), getCreditLimit(), walletStatement({ from: istDay(from), to: istDay(to, true) }), walletTxnsThisMonth()]);
+  const txns = st.rows;
+  const range = new URLSearchParams({ ...(from && { from }), ...(to && { to }) }).toString();
   const bank = walletBankDetails();
   const canTopUp = denyReason(actor, 'wallet.topup') === null;
   const online = canTopUp && razorpayEnabled();
@@ -37,7 +41,7 @@ export default async function StatementPage() {
         description="Wallet ledger and booking-level debits. Top up to enable instant bookings."
         actions={
           <>
-            <ButtonLink href="/api/export/statement" external variant="secondary" className="gap-1.5"><Download className="w-4 h-4" />Export CSV</ButtonLink>
+            <ButtonLink href={`/api/export/statement${range ? `?${range}` : ''}`} external variant="secondary" className="gap-1.5"><Download className="w-4 h-4" />Export CSV</ButtonLink>
             {canTopUp && <RechargeButton info={{ bank, online, canTopUp }} />}
           </>
         }
@@ -73,19 +77,31 @@ export default async function StatementPage() {
         <Card>
           <CardContent className="pt-6">
             <p className="label">This month</p>
-            <p className="mt-2 text-[30px] font-extrabold text-ink tnum leading-none">{txns.length}</p>
+            <p className="mt-2 text-[30px] font-extrabold text-ink tnum leading-none">{thisMonth}</p>
             <p className="text-sm text-[rgb(var(--text-secondary))] mt-0.5">transactions</p>
           </CardContent>
         </Card>
       </div>
 
       <Card>
-        <CardContent className="pt-2">
+        <CardContent className="pt-5 space-y-4">
+          <form method="get" action="/statement" className="flex flex-wrap items-end gap-3 text-sm">
+            <label className="block"><span className="label block mb-1">From</span><input type="date" name="from" defaultValue={from} max={todayIST()} className="control" /></label>
+            <label className="block"><span className="label block mb-1">To</span><input type="date" name="to" defaultValue={to} max={todayIST()} className="control" /></label>
+            <Button type="submit" variant="secondary">Show</Button>
+            {range && <ButtonLink href="/statement" variant="ghost">All dates</ButtonLink>}
+          </form>
+          {range && (
+            <p className="text-sm text-[rgb(var(--text-secondary))] tnum">
+              {st.openingPaise !== null && <>Opening balance <span className="money text-ink">{fmt(st.openingPaise)}</span> · </>}Closing balance <span className="money text-ink">{fmt(st.closingPaise)}</span>
+            </p>
+          )}
+          {!st.complete && <p role="note" className="text-sm text-[rgb(var(--text-secondary))]">Showing the latest {STATEMENT_PAGE_ROWS} movements for these dates. Narrow the dates, or export the CSV for the full list.</p>}
           {txns.length === 0 ? (
             <EmptyState
               icon={<Receipt className="w-7 h-7" />}
-              title="No transactions yet"
-              body="Confirm a booking to see a debit, or top up to see a credit. Every wallet movement is logged here forever."
+              title={range ? 'No movements in these dates' : 'No transactions yet'}
+              body={range ? 'Choose other dates, or show all dates.' : 'Confirm a booking to see a debit, or top up to see a credit. Every wallet movement is listed here.'}
             />
           ) : (
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Transactions">
@@ -97,18 +113,20 @@ export default async function StatementPage() {
                     <th className="py-3 pr-4 font-semibold">Reference</th>
                     <th className="py-3 pr-4 font-semibold">Note</th>
                     <th className="py-3 pr-4 font-semibold text-right">Amount</th>
+                    <th className="py-3 pr-4 font-semibold text-right">Balance</th>
                   </tr>
                 </thead>
                 <tbody>
                   {txns.map((t) => (
                     <tr key={t.id} className="border-b border-border-subtle hover:bg-surface-2 transition-colors">
-                      <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap">{formatDateShort(t.createdAt)}</td>
+                      <td className="py-3 pr-4 font-mono text-[12.5px] whitespace-nowrap">{formatDateTimeIST(t.createdAt)}</td>
                       <td className="py-3 pr-4"><Pill variant={t.type === 'DEBIT' ? 'danger' : t.type === 'REFUND' ? 'warning' : 'success'}>{statusLabel(t.type)}</Pill></td>
                       <td className="py-3 pr-4 font-mono text-xs">{t.ref ?? '—'}</td>
                       <td className="py-3 pr-4 text-[rgb(var(--text-secondary))]">{t.note ?? '—'}</td>
                       <td className={`py-3 pr-4 money text-right whitespace-nowrap ${t.type === 'DEBIT' ? 'text-danger-500' : 'text-success-500'}`}>
                         {t.type === 'DEBIT' ? '−' : '+'}{fmt(t.amountPaise)}
                       </td>
+                      <td className="py-3 pr-4 money text-right whitespace-nowrap">{fmt(t.balanceAfterPaise)}</td>
                     </tr>
                   ))}
                 </tbody>

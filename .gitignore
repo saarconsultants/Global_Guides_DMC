@@ -46,3 +46,6 @@ vendor/tripjack/**/*.zip
 # Misc
 coverage/
 .cache/
+
+# Design review screenshots (local only)
+apps/web/.impeccable/review/
