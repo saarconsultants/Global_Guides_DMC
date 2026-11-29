@@ -22,7 +22,7 @@ const NAV: NavItem[] = [
     label: 'Packages',
     items: [
       { href: '/suggested', label: 'Suggested itineraries', desc: 'Ready-made trips to clone and sell', icon: Sparkles },
-      { href: '/holidays', label: 'Holidays', desc: 'FIT, group departures and ad-hoc quotes', icon: Users },
+      { href: '/holidays', label: 'Holidays', desc: 'FIT packages and ad-hoc group quotes', icon: Users },
       { href: '/marketing', label: 'Marketing flyers', desc: 'Branded PDFs and your lead widget', icon: Megaphone },
     ],
   },

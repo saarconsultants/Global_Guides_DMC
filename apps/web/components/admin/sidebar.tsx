@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Building2, Sparkles, Percent, Coins, LogOut, ArrowLeftRight, Menu, X, Bug, Plug, BarChart3, KeyRound } from 'lucide-react';
+import { LayoutDashboard, Building2, Sparkles, Percent, Coins, LogOut, ArrowLeftRight, Menu, X, Bug, Plug, BarChart3, KeyRound, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const items = [
@@ -14,6 +14,7 @@ const items = [
   { href: '/admin/performance', label: 'Performance',      icon: BarChart3 },
   { href: '/admin/inventory',   label: 'Inventory APIs',   icon: Plug },
   { href: '/admin/leamigo',     label: 'Leamigo bookings', icon: Plug },
+  { href: '/admin/group-requests', label: 'Group requests', icon: Users },
   { href: '/admin/bug-reports', label: 'Bug reports',      icon: Bug },
 ] as const;
 
