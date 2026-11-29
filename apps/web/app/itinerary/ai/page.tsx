@@ -269,7 +269,7 @@ function AiPlanner() {
                     [Plane, 'Flights', `Return fares from ${brief.from || 'your city'}`],
                     [BedDouble, 'Hotels', brief.budget === 'luxury' ? '5★ stays' : brief.budget === 'premium' ? '4★ stays' : 'Best-value 3★+ stays'],
                     [Ticket, 'Activities', 'Matched to morning, afternoon or evening'],
-                    [Car, 'Transfers', 'Airport and between cities'],
+                    [Car, 'Transfers', 'Airport pickups and drop-offs, plus short drives between cities'],
                   ].map(([I, t, s]: any) => (
                     <li key={t} className="flex gap-3"><I className="w-4 h-4 mt-0.5 text-crimson-700 shrink-0" /><span><span className="font-bold text-ink block">{t}</span><span className="text-[rgb(var(--text-secondary))]">{s}</span></span></li>
                   ))}
@@ -390,6 +390,12 @@ function Review({ trip, money, onOpen, onRebuild, onEdit }: {
                     </p>
                   </div>
                 </div>
+              )}
+              {!d.stay && (
+                <p className="px-5 py-3 flex items-start gap-3 bg-surface-2/60 text-sm text-[rgb(var(--text-secondary))]">
+                  <BedDouble className="w-4 h-4 mt-0.5 text-crimson-700 shrink-0" aria-hidden />
+                  No hotel yet. Add one in the builder.
+                </p>
               )}
               <ul className="divide-y divide-border-subtle">
                 {days.map((day) => {

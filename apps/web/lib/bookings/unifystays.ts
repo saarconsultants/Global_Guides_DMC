@@ -42,7 +42,7 @@ export async function prepareUnifyStays(it: Itinerary): Promise<{ hotels: HotelQ
     const checkIn = ymd(d.stay!.checkIn), checkOut = ymd(d.stay!.checkOut);
     const problem = (reason: string) => out.problems.push({ cityName: d.cityName, hotelName: h.name, reason });
     try {
-      const { offers } = await getRoomOffers(hotelId, { checkIn, checkOut, rooms: unifyRooms(it.intake.rooms) });
+      const { offers } = await getRoomOffers(hotelId, { checkIn, checkOut, rooms: unifyRooms(it.intake.rooms), nationality: it.intake.nationality });
       const chosen = pick(offers, { roomName: h.room.name, board: h.mealPlan });
       if (!chosen) return problem(offers.length ? 'Every room needs guest details the booking form can’t supply. Choose another hotel.' : 'No rooms left for these dates. Choose the hotel again with Change hotel.');
       const pb = await prebook(hotelId, chosen.offer.bookingToken);

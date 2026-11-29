@@ -233,6 +233,8 @@ export interface Itinerary {
   pricePerAdultPaise: number;
   currency: Currency;
   status: 'draft' | 'saved' | 'sent' | 'accepted' | 'booked';
+  /** Notes for the agent from building the trip (e.g. live prices were slow). Not saved. */
+  warnings?: string[];
   /** Set when this trip is a saved proposal, so saving again updates it instead of creating another. */
   proposal?: { id: string; code: string; status: string; customerName?: string; customerEmail?: string; customerPhone?: string; markupPct: number };
 }

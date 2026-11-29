@@ -19,25 +19,27 @@ interface Props {
   checkIn?: string;
   checkOut?: string;
   rooms?: Room[];
+  nationality?: string;
 }
 
-export function ChangeRoomModal({ open, onClose, hotel, nights, onPick, onChangeHotel, checkIn, checkOut, rooms }: Props) {
+export function ChangeRoomModal({ open, onClose, hotel, nights, onPick, onChangeHotel, checkIn, checkOut, rooms, nationality }: Props) {
   const money = useMoney();
   // Unifystays rooms come from their own search, so load them when the modal opens.
   const fetchRooms = hotel.id.startsWith('US-');
   const [fetched, setFetched] = useState<{ options: NonNullable<Hotel['roomOptions']>; partial: boolean } | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!open || !fetchRooms || !checkIn || !checkOut || !rooms?.length) return;
     let live = true;
     setState('loading');
-    fetch('/api/hotel-rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotelId: hotel.id, checkIn: checkIn.slice(0, 10), checkOut: checkOut.slice(0, 10), rooms }) })
+    fetch('/api/hotel-rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hotelId: hotel.id, checkIn: checkIn.slice(0, 10), checkOut: checkOut.slice(0, 10), rooms, nationality }) })
       .then((r) => r.json())
       .then((r) => { if (!live) return; if (r.ok) { setFetched({ options: r.options, partial: r.partial }); setState('idle'); } else setState('error'); })
       .catch(() => { if (live) setState('error'); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, hotel.id, checkIn, checkOut]);
+  }, [open, hotel.id, checkIn, checkOut, attempt]);
   const shown = fetchRooms && fetched ? { ...hotel, roomOptions: fetched.options } : hotel;
   const choices = roomChoices(shown);
   const byRoom = new Map<string, RoomChoice[]>();
@@ -45,7 +47,9 @@ export function ChangeRoomModal({ open, onClose, hotel, nights, onPick, onChange
   // Unifystays offer ids change on every room search, so match those by room and board.
   const isCurrent = (c: RoomChoice) => (hotel.rateKey && c.rateKey && !fetchRooms ? c.rateKey === hotel.rateKey : c.roomName === hotel.room.name && c.board === hotel.mealPlan);
   const select = (c: RoomChoice) => {
-    onPick({ ...shown, room: { ...hotel.room, name: c.roomName }, mealPlan: c.board, refundable: c.refundable, pricePerNightPaise: c.pricePerNightPaise, rateKey: c.rateKey });
+    // Unifystays booking looks the rooms up again, so the fetched list stays out of the trip.
+    const { roomOptions: _unused, ...base } = shown;
+    onPick({ ...(fetchRooms ? base : shown), room: { ...hotel.room, name: c.roomName }, mealPlan: c.board, refundable: c.refundable, pricePerNightPaise: c.pricePerNightPaise, rateKey: c.rateKey });
     onClose();
   };
 
@@ -58,7 +62,10 @@ export function ChangeRoomModal({ open, onClose, hotel, nights, onPick, onChange
       {fetchRooms && state === 'loading' ? (
         <p role="status" className="py-10 text-center text-sm text-[rgb(var(--text-secondary))]"><Spinner size="sm" className="inline mr-2" />Getting live rooms from every supplier… this can take up to 30 seconds.</p>
       ) : fetchRooms && state === 'error' ? (
-        <p role="alert" className="py-10 text-center text-sm text-[rgb(var(--text-secondary))]">Live rooms couldn&apos;t load. Close and open Change room to try again.</p>
+        <div className="py-10 text-center space-y-3">
+          <p role="alert" className="text-sm text-[rgb(var(--text-secondary))]">Live rooms couldn&apos;t load.</p>
+          <Button size="sm" variant="secondary" onClick={() => setAttempt((a) => a + 1)}>Try again</Button>
+        </div>
       ) : choices.length === 0 ? (
         <div className="text-center py-8 space-y-3">
           <p className="text-sm text-[rgb(var(--text-secondary))]">The supplier sent no other rooms for this hotel.</p>

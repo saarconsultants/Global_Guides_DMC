@@ -9,6 +9,7 @@ import { useMoney } from '@/components/providers/currency-provider';
 import { TransferSupplierDetails, TransferSupplierPhoto } from './transfer-supplier-info';
 import type { Transfer } from '@/lib/itinerary/types';
 import { Car } from 'lucide-react';
+import { formatTripDate } from '@/lib/format';
 
 interface Props {
   open: boolean;
@@ -50,7 +51,7 @@ export function AddRentalModal({ open, onClose, cityName, hotelName, hotel, city
 
   return (
     <Dialog open={open} onClose={onClose} title={`Car with driver — ${cityName}`} size="lg">
-      <p className="text-xs text-[rgb(var(--text-secondary))] mb-3">Pickup at {hotelName} on {date} · {passengers} passenger{passengers !== 1 ? 's' : ''}</p>
+      <p className="text-xs text-[rgb(var(--text-secondary))] mb-3">Pickup at {hotelName} on {formatTripDate(date)} · {passengers} passenger{passengers !== 1 ? 's' : ''}</p>
       <div className="flex flex-wrap items-end gap-3 mb-4">
         <label className="text-xs"><span className="label block mb-1">Start</span>
           <input type="time" className="control" value={time} onChange={(e) => setTime(e.target.value)} />
@@ -73,15 +74,15 @@ export function AddRentalModal({ open, onClose, cityName, hotelName, hotel, city
       ) : (
         <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-2">
           {rentals.map((t) => (
-            <div key={t.id} className="p-4 rounded-md border border-border-subtle bg-surface flex items-start justify-between gap-4">
+            <div key={t.id} className="p-4 rounded-md border border-border-subtle bg-surface flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
               <TransferSupplierPhoto info={t.supplierInfo} />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-ink inline-flex items-center gap-2"><Car className="w-4 h-4 text-crimson-700" />{t.leamigoRental?.vehicleName}<Pill variant="success">Live price</Pill></p>
                 {t.supplierInfo ? <TransferSupplierDetails info={t.supplierInfo} /> : t.description && <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">{t.description}</p>}
               </div>
-              <div className="text-right flex-shrink-0">
+              <div className="flex items-center justify-between gap-3 sm:block sm:text-right sm:flex-shrink-0">
                 <p className="font-mono font-semibold text-ink">{money(t.pricePaise)}</p>
-                <Button size="sm" className="mt-2" onClick={() => { onPick(t); onClose(); }}>Select</Button>
+                <Button size="sm" className="sm:mt-2" onClick={() => { onPick(t); onClose(); }}>Select</Button>
               </div>
             </div>
           ))}

@@ -16,7 +16,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ template
   const { templateId } = await params;
 
   const [t, agency] = await Promise.all([
-    db.itineraryTemplate.findUnique({ where: { id: templateId } }),
+    db.itineraryTemplate.findFirst({ where: { id: templateId, published: true } }),   // withdrawn packages: no flyer
     db.agency.findUnique({ where: { id: actor.agencyId } }),
   ]);
   if (!t || !agency) return NextResponse.json({ error: 'not_found' }, { status: 404 });

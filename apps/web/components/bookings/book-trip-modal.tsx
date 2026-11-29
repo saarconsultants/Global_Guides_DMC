@@ -38,7 +38,7 @@ interface Hotel { supplier?: 'UNIFYSTAYS'; unify?: { requirements: Array<{ code:
 interface Issue { cityName: string; hotelName: string; reason: string }
 interface TQ { product?: 'transfer' | 'rental' | 'activity'; key: string; fromName: string; toName: string; pickupDate: string; pickupTime: string; vehicleName: string; provider: string; netPaise: number; quotedPaise: number; priceChangePct: number; sameVehicle: boolean; cancellationText: string; kind: string }
 interface Contact { salutation: 'Mr' | 'Mrs' | 'Ms' | 'Miss' | 'Dr'; firstName: string; lastName: string; email: string; phone: string; flightNumber: string }
-interface Prep { hotels: Hotel[]; transfers: TQ[]; problems: Issue[]; token?: string; expiresAt?: string; tolerancePct: number; rooms: Array<{ adults: number; children?: number }>; leadName: string | null; debitPaise: number; balancePaise: number; creditLimitPaise: number; notCharged: string[]; test: string | null }
+interface Prep { hotels: Hotel[]; transfers: TQ[]; problems: Issue[]; token?: string; expiresAt?: string; tolerancePct: number; rooms: Array<{ adults: number; children?: number }>; leadName: string | null; debitPaise: number; balancePaise: number; creditLimitPaise: number; notCharged: string[]; test: string | null; arrivalFlightNumber?: string | null }
 interface Guest { name: string; surname: string; title: string; dob?: string; passportNo?: string; passportExpiry?: string; passportCountry?: string }
 const blank = (over: Partial<Guest> = {}): Guest => ({ name: '', surname: '', title: '', ...over });
 // Extra details some hotel suppliers ask for. NATIONALITY shares the passport-country field.
@@ -89,7 +89,7 @@ export function BookTripModal({ proposalId, code, tripName, customerName, netCos
       if (!j.ok) { setError(j.error ?? 'Could not check prices.'); return; }
       setPrep({ ...j, transfers: j.transfers ?? [], notCharged: j.notCharged ?? [] });
       const lead = (j.leadName ?? customerName ?? '').trim().split(/\s+/);
-      setContact((c) => ({ ...c, firstName: c.firstName || lead[0] || '', lastName: c.lastName || lead.slice(1).join(' ') }));
+      setContact((c) => ({ ...c, firstName: c.firstName || lead[0] || '', lastName: c.lastName || lead.slice(1).join(' '), flightNumber: c.flightNumber || j.arrivalFlightNumber || '' }));
       setGuests((prev) => (j.rooms as Prep['rooms']).map((room, i) => ({
         adults: Array.from({ length: room.adults }, (_, k) => prev[i]?.adults[k] ?? (i === 0 && k === 0 && lead[0] ? blank({ name: lead[0], surname: lead.slice(1).join(' ') }) : blank())),
         children: Array.from({ length: room.children ?? 0 }, (_, k) => prev[i]?.children[k] ?? blank()),

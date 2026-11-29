@@ -26,6 +26,7 @@ import { searchFlights, type FlightOffer } from '@gg/tripjack';
 import { hotelsForCity, activitiesForCity, cityInfo } from '@/lib/itinerary/mock-inventory';
 import type { Activity, CabinClass, FlightLeg, Hotel, IntakeForm, Itinerary, StarRating } from '@/lib/itinerary/types';
 import { itineraryNetPaise } from '@/lib/itinerary/price';
+import { flightsEnabled } from '@/lib/flags';
 
 export interface ArchitectInput {
   destinationsText: string;
@@ -144,7 +145,7 @@ export async function architectTrip(input: ArchitectInput, onProgress?: (p: Arch
   const lastCity = intake.destinations[intake.destinations.length - 1]!;
   const firstAirport = cityInfo(firstCity.cityCode)?.airportCode;
   const lastAirport = cityInfo(lastCity.cityCode)?.airportCode;
-  const wantFlights = !!input.originIATA && !!firstAirport && !!lastAirport;
+  const wantFlights = flightsEnabled() && !!input.originIATA && !!firstAirport && !!lastAirport;
   const cabin: CabinClass = input.cabin ?? 'ECONOMY';
 
   // Per-city hotel/activity date windows follow the running night offset.
@@ -243,6 +244,26 @@ Omit m/a/e keys for empty slots. Omit out/ret if no flight menus. Indices must e
   progress('compose');
   // ── 4. ASSEMBLE + VALIDATE (off-menu picks are silently dropped) ─────────
   const itinerary: Itinerary = JSON.parse(JSON.stringify(base)); // deep clone; plain JSON data
+
+  // A city the base build found no hotel for takes the first one from its menu; otherwise the agent
+  // is told, and adds one in the builder. No hotel anywhere means there is no trip to show.
+  itinerary.destinations.forEach((dest, i) => {
+    if (dest.stay) return;
+    const hotel = hotelMenus[i]?.[0];
+    const w = windows[i];
+    if (!hotel || !w) { warnings.push(`No hotel could be priced in ${dest.cityName} for these dates. Add one in the builder.`); return; }
+    dest.stay = { hotel, checkIn: new Date(`${w.checkIn}T14:00:00Z`).toISOString(), checkOut: new Date(`${w.checkOut}T12:00:00Z`).toISOString() };
+    for (const day of itinerary.days) if (day.cityCode === dest.cityCode && day.type !== 'departure') day.overnightAtHotelId = hotel.id;
+  });
+  if (!itinerary.destinations.some((d) => d.stay)) {
+    throw new Error(`We couldn't find a hotel for these dates in ${itinerary.destinations.map((d) => d.cityName).join(', ')}. Try other dates or build the trip manually.`);
+  }
+  // Long hops between cities get no made-up car transfer (lib/itinerary/compose.ts drivableBetween).
+  for (const d of itinerary.days) {
+    if (d.type === 'transit' && !d.inclusions.some((inc) => inc.kind === 'transfer')) {
+      warnings.push(`Travel from ${d.fromCityName} to ${d.cityName} isn't included. Add a flight or train before you send the proposal.`);
+    }
+  }
 
   if (sel && typeof sel === 'object') {
     // Hotel swaps

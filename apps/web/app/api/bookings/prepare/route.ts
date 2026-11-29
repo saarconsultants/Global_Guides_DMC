@@ -68,5 +68,7 @@ export async function POST(req: Request) {
     creditLimitPaise: Number(p.agency.creditLimitPaise),
     notCharged: notChargedLines(it),
     test: isTest ? TEST_BOOKING_LABEL : null,
+    // The arrival flight the agent noted in the builder, else the outbound flight's last leg.
+    arrivalFlightNumber: it.days.find((d) => d.type === 'arrival')?.arrivalDetails?.flightNumber || it.flights?.segments.at(-1)?.flightNumber || null,
   });
 }

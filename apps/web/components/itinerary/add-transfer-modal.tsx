@@ -9,6 +9,7 @@ import { sampleTransferOptions } from '@/lib/itinerary/mock-inventory';
 import type { Transfer, TransferVehicle } from '@/lib/itinerary/types';
 import { Car } from 'lucide-react';
 import { TransferSupplierDetails, TransferSupplierPhoto } from './transfer-supplier-info';
+import { formatTripDate } from '@/lib/format';
 
 interface Props {
   open: boolean;
@@ -156,7 +157,7 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
           ) : (
             <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-2">
               {shown.map((t) => (
-                <div key={t.id} className={`p-4 rounded-md border flex items-start justify-between gap-4 ${isCurrent(t) ? 'border-crimson-500 bg-crimson-50/40' : 'border-border-subtle bg-surface'}`}>
+                <div key={t.id} className={`p-4 rounded-md border flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 ${isCurrent(t) ? 'border-crimson-500 bg-crimson-50/40' : 'border-border-subtle bg-surface'}`}>
                   <TransferSupplierPhoto info={t.supplierInfo} />
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-ink inline-flex items-center gap-2 flex-wrap">
@@ -165,12 +166,12 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
                       {t.id.startsWith('tx_') ? <Pill variant="warning">Sample</Pill> : <Pill variant="success">Live price</Pill>}
                     </p>
                     {t.supplierInfo ? <TransferSupplierDetails info={t.supplierInfo} chosen={extrasByRide[t.id]} onToggleExtra={t.leamigo ? (name) => toggleExtra(t.id, name) : undefined} /> : t.description && <p className="text-xs text-ink mt-1">{t.description}</p>}
-                    <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">{t.supplierInfo ? '' : `Up to ${t.bagsAllowed} bag${t.bagsAllowed === 1 ? '' : 's'} · `}Pickup on {pickupDate}{pickupTime ? ` at ${pickupTime}` : ''}</p>
+                    <p className="text-xs text-[rgb(var(--text-secondary))] mt-1">{t.supplierInfo ? '' : `Up to ${t.bagsAllowed} bag${t.bagsAllowed === 1 ? '' : 's'} · `}Pickup on {formatTripDate(pickupDate)}{pickupTime ? ` at ${pickupTime}` : ''}</p>
                   </div>
-                  <div className="text-right flex-shrink-0">
+                  <div className="flex items-center justify-between gap-3 sm:block sm:text-right sm:flex-shrink-0">
                     <p className="font-mono font-semibold text-ink">{money(withExtras(t).pricePaise)}</p>
                     {chosenExtras(t).length > 0 && <p className="text-[11px] text-[rgb(var(--text-secondary))]">with extras</p>}
-                    <Button size="sm" className="mt-2" disabled={isCurrent(t)} onClick={() => { onPick(withExtras(t)); onClose(); }}>{isCurrent(t) ? 'Selected' : 'Select'}</Button>
+                    <Button size="sm" className="sm:mt-2" disabled={isCurrent(t)} onClick={() => { onPick(withExtras(t)); onClose(); }}>{isCurrent(t) ? 'Selected' : 'Select'}</Button>
                   </div>
                 </div>
               ))}

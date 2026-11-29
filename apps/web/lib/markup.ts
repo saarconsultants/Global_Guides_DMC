@@ -4,7 +4,7 @@
 // define override rules that apply when a trip's destination and/or travel date
 // match — e.g. "Maldives in Dec–Jan → 22%", "all Europe → 18%".
 //
-// Precedence (most specific wins):
+// Rule precedence (most specific wins; the whole-trip order is at resolveTripMarkup below):
 //   1. A rule constraining BOTH destination and date that matches  (score 3)
 //   2. A rule constraining destination only that matches           (score 2)
 //   3. A rule constraining date only that matches                  (score 1)
@@ -108,52 +108,74 @@ export function resolveTripMarkupPct(defaultPct: number, input: MatchInput): Res
   return { pct: defaultPct, reason: 'agency default' };
 }
 
-// ── Per-product markup (Settings › Sales "Per-product overrides", Agency.markupConfigJson) ──
+// ── Whole-trip markup (what saveProposal adds on top of the supplier net) ──────────────────────
 //
-// Precedence (DECISIONS.md): a matching destination/season rule sets one % for the whole trip;
-// otherwise each product uses its own override, else the agency default. A % typed in the Save
-// dialog ("whole invoice") replaces both, and is handled by the caller.
+// Precedence (DECISIONS.md "Markup precedence"):
+//   1. A markup % the agent typed for this proposal       -> whole invoice
+//   2. A matching destination/season rule (above)          -> whole invoice (replaces per-product)
+//   3. Per-product overrides (Settings -> Sales)           -> each line at its product's %
+//   4. Agency default markupPct                            -> lines with no product override
+// Pure, integer basis-point math on paise (bigint), so browser preview and server agree exactly.
 
-/** Product keys stored in markupConfigJson. Insurance is no longer sold; an old INSURANCE key is ignored. */
+/** Product keys stored in markupConfigJson (Settings -> Sales). Insurance is no longer sold; an old INSURANCE key is ignored. */
 export const PRODUCT_KEYS = ['FLIGHT', 'HOTEL', 'TRANSFER', 'ACTIVITY', 'VISA'] as const;
-export type ProductKey = (typeof PRODUCT_KEYS)[number];
-export type ProductOverrides = Partial<Record<ProductKey, number>>;
+export type MarkupProduct = (typeof PRODUCT_KEYS)[number];
+const PRODUCTS = PRODUCT_KEYS;
 
-export function parseProductOverrides(json: string | null | undefined): ProductOverrides {
+/** Agency.markupConfigJson -> per-product %. Unknown keys (e.g. the old INSURANCE) and bad values are dropped. */
+export function parseProductMarkup(json: string | null | undefined): Partial<Record<MarkupProduct, number>> {
   if (!json) return {};
   try {
-    const o = JSON.parse(json);
-    const out: ProductOverrides = {};
-    for (const k of PRODUCT_KEYS) if (typeof o?.[k] === 'number' && o[k] >= 0 && o[k] <= 100) out[k] = o[k];
+    const raw = JSON.parse(json);
+    const out: Partial<Record<MarkupProduct, number>> = {};
+    for (const k of PRODUCTS) {
+      const v = raw?.[k];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100) out[k] = v;
+    }
     return out;
-  } catch { return {}; }
+  } catch {
+    return {};
+  }
 }
 
-/** Supplier-net paise by product (same buckets as lib/itinerary/price.ts itineraryPriceBreakdown). */
-export interface NetByProduct { stays: number; transfers: number; activities: number; flights: number; visa: number }
+/** Same as parseProductMarkup (Settings -> Sales reads it under this name). */
+export const parseProductOverrides = parseProductMarkup;
 
-const BUCKET: Record<ProductKey, keyof NetByProduct> = { HOTEL: 'stays', TRANSFER: 'transfers', ACTIVITY: 'activities', FLIGHT: 'flights', VISA: 'visa' };
+/** Supplier-net paise per product line (lib/itinerary/price itineraryPriceBreakdown has these fields). */
+export interface MarkupLines { stays: number; transfers: number; activities: number; flights: number; visa: number }
 
-/** Basis points of a percentage (12.5% -> 1250): integer money maths, no float round-trip. */
-const bp = (pct: number) => BigInt(Math.round(pct * 100));
-
-/**
- * The agency's markup on a trip in paise, from its settings:
- * `tripPct` (a matching destination/season rule) applies to the whole net; with no rule, each product
- * uses its override or `defaultPct`. Each product's share is floored, like the single-% formula.
- */
-export function tripMarkupPaise(net: NetByProduct, opts: { defaultPct: number; overrides: ProductOverrides; tripPct?: number }): bigint {
-  const total = BigInt(net.stays + net.transfers + net.activities + net.flights + net.visa);
-  if (opts.tripPct !== undefined) return (total * bp(opts.tripPct)) / 10000n;
-  let markup = 0n;
-  for (const k of PRODUCT_KEYS) markup += (BigInt(net[BUCKET[k]]) * bp(opts.overrides[k] ?? opts.defaultPct)) / 10000n;
-  return markup;
+export interface MarkupConfig {
+  defaultPct: number;
+  productPct: Partial<Record<MarkupProduct, number>>;
+  rules: MarkupRule[];
 }
 
-/** The single % that gives the same markup as tripMarkupPaise (2 decimals), for the Save dialog's prefill. */
-export function effectiveMarkupPct(net: NetByProduct, opts: { defaultPct: number; overrides: ProductOverrides; tripPct?: number }): number {
-  if (opts.tripPct !== undefined) return opts.tripPct;
-  const total = net.stays + net.transfers + net.activities + net.flights + net.visa;
-  if (total <= 0) return opts.defaultPct;
-  return Math.round((Number(tripMarkupPaise(net, opts)) / total) * 10000) / 100;
+export interface TripMarkup {
+  markupPaise: bigint;
+  /** Effective % of the whole net, one decimal (what to prefill and store as "this proposal's markup"). */
+  pct: number;
+  basis: 'proposal' | 'rule' | 'product' | 'default';
+  reason: string;
+}
+
+const pctOf = (paise: number | bigint, pct: number) => (BigInt(paise) * BigInt(Math.round(pct * 100))) / 10000n;
+
+export function resolveTripMarkup(cfg: MarkupConfig, trip: { lines: MarkupLines; destinationCodes: string[]; travelDate?: string | Date; overridePct?: number }): TripMarkup {
+  const { lines } = trip;
+  const net = lines.stays + lines.transfers + lines.activities + lines.flights + lines.visa;
+  const whole = (pct: number, basis: TripMarkup['basis'], reason: string): TripMarkup => ({ markupPaise: pctOf(net, pct), pct, basis, reason });
+
+  const o = trip.overridePct;
+  if (typeof o === 'number' && Number.isFinite(o) && o >= 0 && o <= 100) return whole(o, 'proposal', 'set on this proposal');
+
+  const r = resolveTripMarkupPct(cfg.defaultPct, { rules: cfg.rules, destinationCodes: trip.destinationCodes, travelDate: trip.travelDate });
+  if (r.rule) return whole(r.pct, 'rule', r.reason);
+
+  const p = cfg.productPct;
+  if (!PRODUCTS.some((k) => p[k] !== undefined)) return whole(cfg.defaultPct, 'default', 'agency default');
+  const at = (k: MarkupProduct) => p[k] ?? cfg.defaultPct;
+  const markupPaise = pctOf(lines.stays, at('HOTEL')) + pctOf(lines.transfers, at('TRANSFER')) + pctOf(lines.activities, at('ACTIVITY'))
+    + pctOf(lines.flights, at('FLIGHT')) + pctOf(lines.visa, at('VISA'));
+  const pct = net > 0 ? Math.round((Number(markupPaise) / net) * 1000) / 10 : cfg.defaultPct;
+  return { markupPaise, pct, basis: 'product', reason: 'per-product markup' };
 }

@@ -78,6 +78,6 @@ export async function POST(req: Request) {
 /** Agent-facing message: validation-style errors pass through, everything else is generic. */
 function friendly(e: any): string {
   const m = String(e?.message ?? '');
-  if (/recognise those destinations|unsupported cities/i.test(m)) return m;
+  if (/recognise those destinations|unsupported cities|couldn.t find a hotel|^Pick between|^Each city needs|listed twice in a row/i.test(m)) return m;
   return "We couldn't build this trip just now. Please try again in a minute.";
 }

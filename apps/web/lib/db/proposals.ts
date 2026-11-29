@@ -1,19 +1,34 @@
 // CRUD helpers for proposals + leads. Multi-tenant aware via requireAgency().
 
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { db } from './client';
 import { requireAgency } from '@/lib/auth/ctx';
-import { requirePermission } from '@/lib/auth/permissions';
+import { can, proposalScope, requirePermission } from '@/lib/auth/permissions';
 import { itineraryPriceBreakdown, validateItineraryPrices } from '@/lib/itinerary/price';
 import { computeAndRecordCommissions } from './commissions';
-import { parseMarkupRules, parseProductOverrides, resolveTripMarkupPct, tripMarkupPaise } from '@/lib/markup';
+import { emitNotification } from './notifications';
+import { parseMarkupRules, parseProductMarkup, resolveTripMarkup } from '@/lib/markup';
+import { flightsEnabled } from '@/lib/flags';
+import { getDisplayRate } from '@/lib/fx-display';
+import { findCityCodeByName } from '@/lib/cities';
 import type { Itinerary } from '@/lib/itinerary/types';
 
 const PROPOSAL_PREFIX = 'GG';
 
-function genCode() {
-  const n = Math.floor(10000 + Math.random() * 89999);
-  return `${PROPOSAL_PREFIX}-${n}`;
+/** GG- plus 7 random digits (9 million codes shared by every agency; Proposal.code is unique). */
+export function genProposalCode() {
+  return `${PROPOSAL_PREFIX}-${randomInt(1_000_000, 10_000_000)}`;
+}
+
+/** Run a create with a fresh code, trying again (up to 5 times) if the code is already taken. */
+export async function withUniqueCode<T>(create: (code: string) => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await create(genProposalCode()); }
+    catch (e) {
+      const taken = (e as { code?: string; meta?: { target?: unknown } })?.code === 'P2002' && String((e as { meta?: { target?: unknown } }).meta?.target ?? 'code').includes('code');
+      if (!taken || i >= 4) throw e;
+    }
+  }
 }
 
 function genShareToken() {
@@ -30,31 +45,32 @@ export interface SaveProposalArgs {
 
 /**
  * Net (added up here from the trip's lines, never the browser's total), the agent's markup on top,
- * and the customer total. Throws ItineraryPriceError (friendly message) on a negative, fractional or
- * non-numeric line price.
+ * and the customer total. Markup precedence lives in lib/markup.ts resolveTripMarkup. Throws
+ * ItineraryPriceError (friendly message) on a negative, fractional or non-numeric line price.
  */
-async function priceProposal(agencyId: string, it: Itinerary, override?: number) {
+export async function priceProposal(agencyId: string, it: Itinerary, override?: number) {
   validateItineraryPrices(it);
-  const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupRulesJson: true, markupConfigJson: true, visaFeePaise: true } });
-  const parts = itineraryPriceBreakdown(it, { visaFeePaise: agency?.visaFeePaise ?? 0n });
-  const net = BigInt(parts.total);
-  if (Number(net) !== it.pricePaise) console.warn('[priceProposal] browser total differs from the server total', it.id, it.pricePaise, String(net));
-  let markup: bigint;
-  if (typeof override === 'number' && override >= 0 && override <= 100) {
-    // A % from the Save dialog covers the whole trip. Integer basis points: exact, no float round-trip.
-    markup = (net * BigInt(Math.round(override * 100))) / 10000n;
-  } else {
-    // No per-proposal override: a destination/season rule for the whole trip, else per-product % (lib/markup.ts).
-    const rule = resolveTripMarkupPct(agency?.markupPct ?? 15, {
-      rules: parseMarkupRules(agency?.markupRulesJson),
-      destinationCodes: it.destinations.map((d) => d.cityCode),
-      travelDate: it.intake.departureDate,
-    });
-    markup = tripMarkupPaise(parts, { defaultPct: agency?.markupPct ?? 15, overrides: parseProductOverrides(agency?.markupConfigJson), tripPct: rule.rule ? rule.pct : undefined });
-  }
-  const total = net + markup;
+  const agency = await db.agency.findUnique({ where: { id: agencyId }, select: { markupPct: true, markupConfigJson: true, markupRulesJson: true, visaFeePaise: true, currency: true } });
+  const lines = itineraryPriceBreakdown(it, { visaFeePaise: agency?.visaFeePaise ?? 0n });
+  const net = BigInt(lines.total);
+  if (lines.total !== it.pricePaise) console.warn('[priceProposal] browser total differs from the server total', it.id, it.pricePaise, String(net));
+  const m = resolveTripMarkup(
+    { defaultPct: agency?.markupPct ?? 15, productPct: parseProductMarkup(agency?.markupConfigJson), rules: parseMarkupRules(agency?.markupRulesJson) },
+    { lines, destinationCodes: it.destinations.map((d) => d.cityCode), travelDate: it.intake.departureDate, overridePct: override },
+  );
+  const total = net + m.markupPaise;
   const adults = it.intake.rooms.reduce((s, r) => s + r.adults, 0) || 1;
-  return { net, markup: total - net, total, perAdult: BigInt(Math.round(Number(total) / adults)) };
+  return { net, markup: m.markupPaise, total, perAdult: BigInt(Math.round(Number(total) / adults)), currency: agency?.currency || 'INR' };
+}
+
+/** The display currency and INR->currency rate a quote is locked to (DECISIONS.md). */
+async function lockedFx(currency: string): Promise<{ currency: string; fxRate: number | null }> {
+  return { currency, fxRate: currency === 'INR' ? null : await getDisplayRate(currency) };
+}
+
+// Travel insurance is never sold and flights can't be on a trip while Flights is off (DECISIONS.md).
+function tripForSave(it: Itinerary): Itinerary {
+  return { ...it, flights: flightsEnabled() ? it.flights : undefined, insurance: { description: it.insurance?.description ?? '', included: false, pricePaise: 0 } };
 }
 
 const contentOf = (it: Itinerary) => ({
@@ -75,18 +91,21 @@ const contentOf = (it: Itinerary) => ({
  */
 export async function updateProposal(args: SaveProposalArgs & { proposalId: string }): Promise<{ id: string; code: string; shareToken: string }> {
   const actor = await requirePermission('trip.build');
-  const it = args.itinerary;
-  const p = await db.proposal.findFirst({ where: { id: args.proposalId, agencyId: actor.agencyId } });
+  const it = tripForSave(args.itinerary);
+  const p = await db.proposal.findFirst({ where: { id: args.proposalId, agencyId: actor.agencyId, ...proposalScope(actor) } });
   if (!p) throw new Error('Proposal not found.');
   if (p.status === 'BOOKED') throw new Error('This trip is already booked, so it can\u2019t be changed here. Use Copy on the Proposals page to quote a new one.');
   if (p.status === 'SUPERSEDED' || p.status === 'DECLINED') throw new Error('This proposal is closed. Use Copy on the Proposals page to start a new one from it.');
-  const price = await priceProposal(actor.agencyId, it, args.markupPct);
+  // Counsellors can't see margin, so they can't set it: the agency's markup rules apply.
+  const price = await priceProposal(actor.agencyId, it, can(actor.role, 'cost.view') ? args.markupPct : undefined);
   const changedPrice = price.total !== p.pricePaise;
   await db.proposal.update({
     where: { id: p.id },
     data: {
       ...contentOf(it),
       netCostPaise: price.net, markupPaise: price.markup, pricePaise: price.total, pricePerAdultPaise: price.perAdult,
+      // Keep the currency and rate locked at first save; older rows get locked now.
+      ...(p.fxRate == null && p.currency === 'INR' ? await lockedFx(price.currency) : {}),
       ...(p.status === 'ACCEPTED' ? { status: 'SENT', acceptedAt: null } : {}),
     },
   });
@@ -104,6 +123,18 @@ export async function updateProposal(args: SaveProposalArgs & { proposalId: stri
       },
     });
     await db.leadNote.create({ data: { leadId: p.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Updated ${p.code}${changedPrice ? ' with a new price' : ''}${p.status === 'ACCEPTED' ? '. The customer needs to accept it again.' : ''}` } });
+  } else if (args.customerName?.trim() && args.customerName.trim() !== 'Unknown customer') {
+    // An older proposal made without a customer (e.g. from a package): the details typed now start its lead.
+    const lead = await db.lead.create({
+      data: {
+        agencyId: actor.agencyId, customerName: args.customerName.trim(),
+        customerEmail: args.customerEmail || null, customerPhone: args.customerPhone || null,
+        destinations: it.destinations.map((d) => d.cityCode).join(','), originCity: it.intake.leavingFromName || null,
+        travelDate: new Date(it.intake.departureDate), nights: it.destinations.reduce((s, d) => s + d.nights, 0),
+        source: 'builder', status: 'QUOTED', createdById: actor.userId,
+      },
+    });
+    await db.proposal.update({ where: { id: p.id }, data: { leadId: lead.id } });
   }
   await computeAndRecordCommissions(p.id);
   return { id: p.id, code: p.code, shareToken: p.shareToken };
@@ -117,10 +148,10 @@ function tripName(it: Itinerary): string {
 
 export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string; code: string; shareToken: string }> {
   const actor = await requirePermission('trip.build');
-  const it = args.itinerary;
+  const it = tripForSave(args.itinerary);
 
   // The builder's price is the supplier-net total; the agent's markup goes on top at save.
-  const price = await priceProposal(actor.agencyId, it, args.markupPct);
+  const price = await priceProposal(actor.agencyId, it, can(actor.role, 'cost.view') ? args.markupPct : undefined);
 
   const lead = await db.lead.create({
     data: {
@@ -138,9 +169,10 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
     },
   });
 
-  const proposal = await db.proposal.create({
+  const fx = await lockedFx(price.currency);
+  const proposal = await withUniqueCode((code) => db.proposal.create({
     data: {
-      code: genCode(),
+      code,
       agencyId: actor.agencyId,
       ownerUserId: actor.userId,
       leadId: lead.id,
@@ -149,11 +181,11 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
       markupPaise: price.markup,
       pricePaise: price.total,
       pricePerAdultPaise: price.perAdult,
-      currency: it.currency,
+      ...fx,
       shareToken: genShareToken(),
       status: 'DRAFT',
     },
-  });
+  }));
 
   // Record commission ledger entries (platform revenue)
   await computeAndRecordCommissions(proposal.id);
@@ -206,9 +238,9 @@ export async function duplicateProposal(sourceId: string): Promise<{ id: string;
   const src = await db.proposal.findFirst({ where: { id: sourceId, agencyId: actor.agencyId } });
   if (!src) return null;
 
-  const copy = await db.proposal.create({
+  const copy = await withUniqueCode((code) => db.proposal.create({
     data: {
-      code: genCode(),
+      code,
       agencyId: actor.agencyId,
       ownerUserId: actor.userId,
       leadId: src.leadId,
@@ -229,7 +261,7 @@ export async function duplicateProposal(sourceId: string): Promise<{ id: string;
       shareToken: genShareToken(),
       status: 'DRAFT',
     },
-  });
+  }));
   // Log a note on the source's lead if there is one
   if (src.leadId) {
     await db.leadNote.create({ data: { leadId: src.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Duplicated ${src.code} → ${copy.code}` } });
@@ -244,9 +276,9 @@ export async function reviseProposal(sourceId: string): Promise<{ id: string; co
   const src = await db.proposal.findFirst({ where: { id: sourceId, agencyId: actor.agencyId } });
   if (!src) return null;
 
-  const next = await db.proposal.create({
+  const next = await withUniqueCode((code) => db.proposal.create({
     data: {
-      code: genCode(),
+      code,
       agencyId: actor.agencyId,
       ownerUserId: actor.userId,
       leadId: src.leadId,
@@ -269,7 +301,7 @@ export async function reviseProposal(sourceId: string): Promise<{ id: string; co
       version: ((src as any).version ?? 1) + 1,
       revisedFromId: src.id,
     },
-  });
+  }));
   // Retire the old version so its share link no longer collects responses.
   await db.proposal.update({ where: { id: src.id }, data: { status: 'SUPERSEDED', supersededById: next.id } });
   if (src.leadId) {
@@ -305,13 +337,15 @@ export async function listLeads(filter: LeadListFilter = {}) {
 export function proposalToItinerary(p: Awaited<ReturnType<typeof getProposal>>): Itinerary | null {
   if (!p) return null;
   const travelers = JSON.parse(p.travelers);
+  // The home city is kept on the lead (saveProposal writes Lead.originCity).
+  const origin = (p as { lead?: { originCity?: string | null } | null }).lead?.originCity ?? '';
   return {
     id: p.id,
     createdAt: p.createdAt.toISOString(),
     intake: {
       destinations: (JSON.parse(p.destinations) as any[]).map((d) => ({ cityCode: d.cityCode, cityName: d.cityName, countryCode: d.countryCode ?? '', nights: d.nights })),
-      leavingFromCode: '',
-      leavingFromName: '',
+      leavingFromCode: findCityCodeByName(origin) ?? '',
+      leavingFromName: origin,
       nationality: p.nationality,
       departureDate: p.travelDate.toISOString().slice(0, 10),
       rooms: travelers.rooms,
@@ -320,7 +354,8 @@ export function proposalToItinerary(p: Awaited<ReturnType<typeof getProposal>>):
     destinations: JSON.parse(p.destinations),
     days: JSON.parse(p.days),
     visa: JSON.parse(p.visa),
-    insurance: JSON.parse(p.insurance),
+    // Insurance is not sold: an old trip's insurance line is ignored everywhere (never shown, never charged).
+    insurance: { ...JSON.parse(p.insurance || '{}'), included: false, pricePaise: 0 },
     flights: p.flights ? JSON.parse(p.flights) : undefined,
     pricePaise: Number(p.pricePaise),
     pricePerAdultPaise: Number(p.pricePerAdultPaise),

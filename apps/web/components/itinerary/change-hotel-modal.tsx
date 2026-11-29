@@ -7,7 +7,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useMoney } from '@/components/providers/currency-provider';
 import { hotelsForCity } from '@/lib/itinerary/mock-inventory';
 import type { Hotel, StarRating, Room } from '@/lib/itinerary/types';
-import { Star, Building2 } from 'lucide-react';
+import { Star, Building2, Search } from 'lucide-react';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 import { CheckPriceButton } from '@/components/hotels/check-price';
 
@@ -22,17 +22,21 @@ interface Props {
   checkIn?: string;
   checkOut?: string;
   rooms?: Room[];
+  /** The travellers' nationality (ISO-2): suppliers price by it, so every search sends it. */
+  nationality?: string;
 }
 
 type Source = 'live' | 'mock' | 'unsupported-city' | 'loading';
 
-export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHotelId, onPick, checkIn, checkOut, rooms }: Props) {
+export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHotelId, onPick, checkIn, checkOut, rooms, nationality }: Props) {
   const money = useMoney();
   const [starFilter, setStarFilter] = useState<StarRating | undefined>(undefined);
   const [liveHotels, setLiveHotels] = useState<Hotel[]>([]);
   const [source, setSource] = useState<Source>('mock');
   const [warning, setWarning] = useState<string | undefined>();
   const [checked, setChecked] = useState<Record<string, Hotel>>({});
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'price' | 'stars'>('price');
 
   const requestId = useRef(0);
 
@@ -52,7 +56,8 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
         cityCode,
         checkIn: checkIn.slice(0, 10),
         checkOut: checkOut.slice(0, 10),
-        rooms: rooms.map((r) => ({ adults: r.adults, children: r.children })),
+        rooms,
+        nationality,
         includeUnpriced: true,
       }),
     })
@@ -75,12 +80,17 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
         console.error("[supplier-search]", e); setWarning(String(e?.message ?? e));
         setLiveHotels([]);
       });
-  }, [open, cityCode, checkIn, checkOut, rooms]);
+  }, [open, cityCode, checkIn, checkOut, rooms, nationality]);
 
   const mock = hotelsForCity(cityCode);
   // Live or sample, never both.
   const merged = source === 'live' ? liveHotels.map((h) => checked[h.id] ?? h) : mock;
-  const filtered = starFilter ? merged.filter((h) => h.stars === starFilter) : merged;
+  const q = query.trim().toLowerCase();
+  const filtered = merged
+    .filter((h) => (!starFilter || h.stars === starFilter) && (!q || h.name.toLowerCase().includes(q)))
+    // Cheapest first (unpriced hotels last), or most stars first.
+    .sort((a, b) => sort === 'stars' ? b.stars - a.stars
+      : Number(!!a.needsPriceCheck) - Number(!!b.needsPriceCheck) || a.pricePerNightPaise - b.pricePerNightPaise);
 
   return (
     <Dialog open={open} onClose={onClose} title={`Change hotel in ${cityName}`} size="xl">
@@ -105,6 +115,18 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
         </div>
         <SourceBadge source={source} liveCount={liveHotels.filter((h) => !h.needsPriceCheck).length} />
       </div>
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[rgb(var(--text-tertiary))]" aria-hidden />
+          <input type="search" aria-label="Search hotel name" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by hotel name"
+            className="h-10 w-full rounded-sm border border-border bg-surface pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-crimson-500" autoComplete="off" />
+        </div>
+        <select aria-label="Sort hotels" value={sort} onChange={(e) => setSort(e.target.value as 'price' | 'stars')}
+          className="h-10 rounded-sm border border-border bg-surface px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-crimson-500">
+          <option value="price">Price: low to high</option>
+          <option value="stars">Stars: high to low</option>
+        </select>
+      </div>
 
       {warning && source !== 'live' && (
         <div className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs mb-3">
@@ -120,8 +142,8 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
         )}
         {source !== 'loading' && filtered.map((h) => (
           <div key={h.id} className={`p-4 rounded-md border ${h.id === currentHotelId ? 'border-crimson-500 bg-crimson-50/40' : 'border-border-subtle bg-surface'}`}>
-            <div className="flex items-start gap-4">
-              <div className="relative w-28 h-24 rounded-md bg-surface-2 flex items-center justify-center flex-shrink-0 overflow-hidden text-[rgb(var(--text-tertiary))]">
+            <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4">
+              <div className={`relative w-full h-32 sm:w-28 sm:h-24 rounded-md bg-surface-2 ${h.thumb ? 'flex' : 'hidden sm:flex'} items-center justify-center flex-shrink-0 overflow-hidden text-[rgb(var(--text-tertiary))]`}>
                 <Building2 className="w-7 h-7" />
                 {h.thumb && (
                   <img src={h.thumb} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
@@ -141,18 +163,18 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
                   <Pill variant="neutral">{h.mealPlan}</Pill>
                 </div>
               </div>
-              <div className="text-right flex-shrink-0">
+              <div className="flex items-center justify-between gap-3 sm:block sm:text-right sm:flex-shrink-0">
                 <p className="text-xs text-[rgb(var(--text-secondary))]">per night</p>
                 {h.needsPriceCheck && checkIn && checkOut && rooms ? (
                   <>
                     <p className="text-sm font-semibold text-ink">Price not loaded</p>
                     {/* Room offers stay out of the trip: Unifystays booking looks them up again. */}
-                    <CheckPriceButton hotel={h} stay={{ checkIn, checkOut, rooms }} className="mt-2" onPriced={({ roomOptions: _, ...p }) => setChecked((c) => ({ ...c, [h.id]: p }))} />
+                    <CheckPriceButton hotel={h} stay={{ checkIn, checkOut, rooms, nationality }} className="sm:mt-2" onPriced={({ roomOptions: _, ...p }) => setChecked((c) => ({ ...c, [h.id]: p }))} />
                   </>
                 ) : (
                   <>
                     <p className="money text-lg text-ink">{money(h.pricePerNightPaise)}</p>
-                    <Button size="sm" className="mt-2" onClick={() => { onPick(h); onClose(); }} disabled={h.id === currentHotelId || h.needsPriceCheck}>
+                    <Button size="sm" className="sm:mt-2" onClick={() => { onPick(h); onClose(); }} disabled={h.id === currentHotelId || h.needsPriceCheck}>
                       {h.id === currentHotelId ? 'Selected' : 'Select'}
                     </Button>
                   </>
@@ -161,7 +183,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
             </div>
           </div>
         ))}
-        {source !== 'loading' && filtered.length === 0 && <p className="text-sm text-[rgb(var(--text-secondary))] text-center py-12">No hotels in this band. Try a different star filter.</p>}
+        {source !== 'loading' && filtered.length === 0 && <p className="text-sm text-[rgb(var(--text-secondary))] text-center py-12">{merged.length === 0 ? `No hotels available in ${cityName} for these dates.` : 'No hotels match. Clear the search or the star filter.'}</p>}
       </div>
     </Dialog>
   );
@@ -170,6 +192,6 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
 function SourceBadge({ source, liveCount }: { source: Source; liveCount: number }) {
   if (source === 'loading') return null;
   if (source === 'live') return <Pill variant="success">{liveCount} with live prices</Pill>;
-  if (source === 'unsupported-city') return <Pill variant="warning">Sample prices — live rates aren&apos;t available for this city</Pill>;
-  return <Pill variant="warning">Sample prices — live rates unavailable right now</Pill>;
+  if (source === 'unsupported-city') return <Pill variant="warning" className="whitespace-normal">Sample prices — live rates aren&apos;t available for this city</Pill>;
+  return <Pill variant="warning" className="whitespace-normal">Sample prices — live rates unavailable right now</Pill>;
 }
