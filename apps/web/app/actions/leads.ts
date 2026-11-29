@@ -50,8 +50,10 @@ export async function createLeadAction(formData: FormData): Promise<{ ok: true; 
   const get = (k: string) => String(formData.get(k) ?? '');
   const parsed = parseLeadFields(get);
   if (!parsed.ok) return parsed;
-  // Default owner of a new lead is whoever adds it.
-  const assignee = await agencyUser(actor, get('assigneeId') || actor.userId);
+  // Default owner of a new lead is whoever adds it. Only owner and ops hand leads to someone else
+  // (same rule as assignLeadAction).
+  const picked = can(actor.role, 'lead.viewAll') ? get('assigneeId') : '';
+  const assignee = await agencyUser(actor, picked || actor.userId);
   if (assignee === undefined) return { ok: false, error: 'Pick someone from your team to look after this lead.' };
   const note = get('notes').trim().slice(0, 2000);
 

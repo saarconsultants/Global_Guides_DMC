@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { calendarDate, rupeesToPaise, destinationCodes, parseLeadFields, leadSource, followUpDueCutoff } from './form';
 import { waNumber } from '../utils';
 import { todayIST } from '../format';
+import { leadFilter } from './filter';
+import { csvEscape } from '../csv';
 
 const form = (o: Record<string, string>) => (k: string) => o[k] ?? '';
 
@@ -50,5 +52,19 @@ assert.equal(todayIST(new Date('2026-12-01T19:00:00Z')), '2026-12-02');
 assert.equal(waNumber('98765 43210'), '919876543210');
 assert.equal(waNumber('09876543210'), '919876543210');
 assert.equal(waNumber('+44 20 7946 0958'), '442079460958');
+
+// Created-date filter uses India days: 10 Dec runs from 18:30 UTC on 9 Dec.
+const lf = leadFilter({ from: '2026-12-10', to: '2026-12-10' }, 'u1');
+assert.equal(lf.from!.toISOString(), '2026-12-09T18:30:00.000Z');
+assert.equal(lf.to!.toISOString(), '2026-12-10T18:29:59.999Z');
+assert.equal(leadFilter({ from: 'nope' }, 'u1').from, undefined);
+assert.equal(leadFilter({ mine: '1' }, 'u1').assigneeId, 'u1');
+
+// CSV: text that a spreadsheet would run as a formula is neutralised; numbers and amounts are kept.
+assert.equal(csvEscape('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`);
+assert.equal(csvEscape('@SUM(A1)'), `'@SUM(A1)`);
+assert.equal(csvEscape('-1234.50'), '-1234.50');
+assert.equal(csvEscape(-5), '-5');
+assert.equal(csvEscape('Asha Rao'), 'Asha Rao');
 
 console.log('lead form checks passed');

@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { StatCard } from '@/components/ui/stat-card';
 import { listLeads } from '@/lib/db/proposals';
 import { requireAgency } from '@/lib/auth/ctx';
+import { can } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import { formatDateIST, formatTripDate, todayIST } from '@/lib/format';
 import { followUpDueCutoff } from '@/lib/leads/form';
@@ -70,7 +71,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <>
             <ButtonLink href="https://wa.me/918378073375?text=Hi%20Global%20Guides%20ops%2C%20I%20need%20help%20with%20a%20lead." target="_blank" rel="noreferrer" variant="ghost" className="gap-1.5"><HelpCircle className="w-4 h-4" aria-hidden />I need help</ButtonLink>
             <ButtonLink href="/itinerary/new" variant="secondary" className="gap-1.5"><Sparkles className="w-4 h-4" aria-hidden />New trip</ButtonLink>
-            <NewLeadDialog team={teamOptions} currentUserId={actor.userId} />
+            <NewLeadDialog team={can(actor.role, 'lead.viewAll') ? teamOptions : []} currentUserId={actor.userId} />
           </>
         }
       />

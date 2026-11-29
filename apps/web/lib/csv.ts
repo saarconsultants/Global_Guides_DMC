@@ -2,7 +2,10 @@
 
 export function csvEscape(v: unknown): string {
   if (v === null || v === undefined) return '';
-  const s = String(v);
+  let s = String(v);
+  // Text starting with = + @ (or - not followed by a number) runs as a formula in Excel/Sheets; customer
+  // names arrive from the public widget, so neutralise it. Numbers and "-123.45" amounts stay as they are.
+  if (typeof v === 'string' && /^([=+@\t\r]|-(?![\d.]))/.test(s)) s = `'${s}`;
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }

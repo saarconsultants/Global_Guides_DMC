@@ -30,7 +30,7 @@ export async function GET(req: Request) {
 
   const today = todayIST();
   const leads = await db.lead.findMany({
-    where: { followUpAt: { lte: followUpDueCutoff(today) }, status: { notIn: ['BOOKED', 'LOST'] }, agency: { status: 'ACTIVE' } },
+    where: { followUpAt: { lte: followUpDueCutoff(today) }, status: { notIn: ['BOOKED', 'LOST'] }, agency: { status: { not: 'SUSPENDED' } } },   // same rule as sign-in (getActor)
     select: { id: true, agencyId: true, customerName: true, followUpAt: true, assigneeId: true, createdById: true },
     orderBy: { followUpAt: 'asc' },
     take: 20_000,
