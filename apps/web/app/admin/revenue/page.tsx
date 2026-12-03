@@ -10,7 +10,6 @@ import { formatINR } from '@/lib/utils';
 import { Download, X } from 'lucide-react';
 import { AdminPage, FilterChip, FilterRow, GhostEmpty, PrintedDate } from '@/components/admin/admin-ui';
 import { productLabel, PRODUCT_TYPES } from '@/components/admin/commission-labels';
-import { statusLabel } from '@/lib/labels';
 import Link from 'next/link';
 import { ButtonLink } from '@/components/ui/button';
 
@@ -174,7 +173,7 @@ export default async function AdminRevenuePage({ searchParams }: Props) {
               {/* Desktop: table */}
               <div className="hidden lg:block overflow-x-auto" tabIndex={0} role="region" aria-label="Commission entries table">
                 <table className="w-full text-sm">
-                  <thead><tr className="text-left label border-b border-border"><th className="py-3 pr-4">Date</th><th className="py-3 pr-4">Agency</th><th className="py-3 pr-4">Proposal</th><th className="py-3 pr-4">Stage</th><th className="py-3 pr-4">Product</th><th className="py-3 pr-4 text-right">Basis</th><th className="py-3 pr-4 text-right">Amount</th><th className="py-3 w-full">Note</th></tr></thead>
+                  <thead><tr className="text-left label border-b border-border"><th className="py-3 pr-4">Date</th><th className="py-3 pr-4">Agency</th><th className="py-3 pr-4">Proposal</th><th className="py-3 pr-4">Product</th><th className="py-3 pr-4 text-right">Basis</th><th className="py-3 pr-4 text-right">Amount</th><th className="py-3 w-full">Note</th></tr></thead>
                   <tbody>
                     {rows.map((r) => {
                       const a = agencyById.get(r.agencyId);
@@ -183,7 +182,6 @@ export default async function AdminRevenuePage({ searchParams }: Props) {
                           <td className="py-3 pr-4 text-[rgb(var(--text-secondary))]"><PrintedDate d={r.createdAt} /></td>
                           <td className="py-3 pr-4 whitespace-nowrap">{a ? <Link href={`/admin/agencies/${a.id}` as any} className="hover:text-crimson-700">{a.name}</Link> : '—'}</td>
                           <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">{r.proposal.code}</td>
-                          <td className="py-3 pr-4 whitespace-nowrap text-[12.5px]">{statusLabel(r.proposal.status)}</td>
                           <td className="py-3 pr-4"><Pill variant="neutral">{productLabel(r.productType)}</Pill></td>
                           <td className="py-3 pr-4 money text-right whitespace-nowrap text-[rgb(var(--text-secondary))]">{formatINR(r.basisPaise)}</td>
                           <td className="py-3 pr-4 money text-right whitespace-nowrap text-ink">{formatINR(r.amountPaise)}</td>

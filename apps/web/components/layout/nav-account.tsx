@@ -1,4 +1,5 @@
 'use client';
+import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_PHONE_LABEL, SUPPORT_WHATSAPP } from '@/lib/contact';
 import * as React from 'react';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -116,9 +117,9 @@ export function NavAccount({ actor, walletLabel, perms, compact }: { actor: Acto
               <p className="text-sm font-bold mt-0.5">Global Guides DMC ops</p>
               <p className="text-[11px] text-[rgb(var(--text-tertiary))] mt-0.5">Mon–Sat · 9 AM – 7 PM IST</p>
             </div>
-            <a href="https://wa.me/918378073375" target="_blank" rel="noreferrer" className={item}><MessageCircle className="w-4 h-4 text-[#25D366]" /><span><span className="block font-semibold">WhatsApp</span><span className="block text-xs text-[rgb(var(--text-secondary))] font-mono">+91 83780 73375</span></span></a>
-            <a href="tel:+918378073375" className={item}><Phone className="w-4 h-4 text-action-500" /><span><span className="block font-semibold">Call</span><span className="block text-xs text-[rgb(var(--text-secondary))] font-mono">+91 83780 73375</span></span></a>
-            <a href="mailto:travel@globalguidesdmc.com" className={item}><Mail className="w-4 h-4 text-crimson-700" /><span><span className="block font-semibold">Email</span><span className="block text-xs text-[rgb(var(--text-secondary))] font-mono">travel@globalguidesdmc.com</span></span></a>
+            <a href={SUPPORT_WHATSAPP} target="_blank" rel="noreferrer" className={item}><MessageCircle className="w-4 h-4 text-[#25D366]" /><span><span className="block font-semibold">WhatsApp</span><span className="block text-xs text-[rgb(var(--text-secondary))] font-mono">{SUPPORT_PHONE_LABEL}</span></span></a>
+            <a href={`tel:${SUPPORT_PHONE}`} className={item}><Phone className="w-4 h-4 text-action-500" /><span><span className="block font-semibold">Call</span><span className="block text-xs text-[rgb(var(--text-secondary))] font-mono">{SUPPORT_PHONE_LABEL}</span></span></a>
+            <a href={`mailto:${SUPPORT_EMAIL}`} className={item}><Mail className="w-4 h-4 text-crimson-700" /><span><span className="block font-semibold">Email</span><span className="block text-xs text-[rgb(var(--text-secondary))] font-mono">{SUPPORT_EMAIL}</span></span></a>
             <button type="button" onClick={() => { setSupportOpen(false); openWriteToUs(); }} className={cn(item, 'w-full text-left border-t border-border-subtle')}><Pencil className="w-4 h-4 text-navy-500" /><span className="font-semibold">Write to us</span></button>
             <button type="button" onClick={() => { setSupportOpen(false); setEscalateOpen(true); }} className={cn(item, 'w-full text-left bg-amber-50 hover:bg-amber-100')}><AlertTriangle className="w-4 h-4 text-amber-700" /><span className="font-semibold">Escalate a live issue</span></button>
           </div>
@@ -176,8 +177,8 @@ export function NavAccount({ actor, walletLabel, perms, compact }: { actor: Acto
         <div className="space-y-4">
           <p className="text-sm text-ink">Use this when something blocks a booking <strong>right now</strong>: payment stuck, customer waiting on the phone, API error during a live demo. We treat these as urgent during business hours (Mon–Sat, 9 AM – 7 PM IST).</p>
           <div className="grid grid-cols-2 gap-2">
-            <a href="https://wa.me/918378073375?text=ESCALATE%3A%20" target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 h-11 rounded-md bg-[#107C41] text-white font-bold hover:bg-[#0B6334] transition-colors"><MessageCircle className="w-4 h-4" /> WhatsApp now</a>
-            <a href="tel:+918378073375" className="inline-flex items-center justify-center gap-2 h-11 rounded-md bg-crimson-700 text-white font-bold hover:bg-crimson-900 transition-colors"><Phone className="w-4 h-4" /> Call now</a>
+            <a href={`${SUPPORT_WHATSAPP}?text=ESCALATE%3A%20`} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 h-11 rounded-md bg-[#107C41] text-white font-bold hover:bg-[#0B6334] transition-colors"><MessageCircle className="w-4 h-4" /> WhatsApp now</a>
+            <a href={`tel:${SUPPORT_PHONE}`} className="inline-flex items-center justify-center gap-2 h-11 rounded-md bg-crimson-700 text-white font-bold hover:bg-crimson-900 transition-colors"><Phone className="w-4 h-4" /> Call now</a>
           </div>
           <p className="rounded-md bg-surface-2 border border-border-subtle px-3 py-2 text-xs text-[rgb(var(--text-secondary))]">For non-urgent feedback, use the <strong>Report</strong> button at the bottom right, or press <kbd className="px-1.5 py-0.5 rounded bg-surface border border-border text-[10px] font-mono">⌘⇧B</kbd>.</p>
           <div className="flex justify-end"><Button variant="ghost" onClick={() => setEscalateOpen(false)}>Close</Button></div>

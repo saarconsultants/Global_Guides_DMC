@@ -23,8 +23,8 @@ export const getDisplayMoney = cache(async (): Promise<DisplayMoney> => {
 });
 
 /** For contexts where the currency is known explicitly (e.g. the public customer page). */
-export async function displayMoneyFor(currency?: string | null): Promise<DisplayMoney> {
+export async function displayMoneyFor(currency?: string | null, lockedRate?: number | null): Promise<DisplayMoney> {
   const c = (currency || 'INR').toUpperCase();
-  const rate = await getDisplayRate(c);
+  const rate = lockedRate && lockedRate > 0 ? lockedRate : await getDisplayRate(c);
   return { currency: c, rate, fmt: (p) => formatMoney(p, c, rate) };
 }

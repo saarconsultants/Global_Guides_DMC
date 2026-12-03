@@ -58,7 +58,7 @@ export async function POST(req: Request) {
       ok: true,
       hotels: res.hotels.map(view),
       // No live rates: the sample hotels to plan with, priced for this user like everything else.
-      sample: res.source === 'live' ? undefined : hotelsForCity(input.cityCode).map(view),
+      sample: res.source === 'live' ? undefined : hotelsForCity(input.cityCode, input.rooms?.length).map(view),
       source: res.source,
       warning: res.warning,
     });

@@ -189,7 +189,7 @@ export async function architectTrip(input: ArchitectInput, onProgress?: (p: Arch
           if (mapped.length > 0) return mapped;
         }
       } catch { /* fall through to sample */ }
-      return hotelsForCity(w.cityCode).slice(0, CAND_HOTELS);
+      return hotelsForCity(w.cityCode, roomList.length).slice(0, CAND_HOTELS);
     })),
     Promise.all(windows.map(async (w) => {
       if (aiDown) return [] as Activity[];   // only the AI places activities: skip the supplier calls

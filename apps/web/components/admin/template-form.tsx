@@ -1,5 +1,5 @@
 'use client';
-import { useActionState, useState, useTransition } from 'react';
+import { useActionState, useRef, useState, useTransition } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
@@ -74,6 +74,9 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
   const addRow = () => setDestRows((rs) => [...rs, { cityCode: '', nights: 2 }]);
   const removeRow = (i: number) => setDestRows((rs) => rs.filter((_, j) => j !== i));
 
+  const nightsOk = useRef(false);
+  const [askNights, setAskNights] = useState<HTMLFormElement | null>(null);
+
   function validate(e: React.FormEvent<HTMLFormElement>) {
     setDestError(null);
     // The Delete button submits this form with its own action; don't validate for it.
@@ -82,12 +85,15 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
     const rows = destRows.filter((r) => r.cityCode);
     if (rows.length === 0) { setDestError('Add at least one destination'); e.preventDefault(); return; }
     if (nightsMismatch) {
-      if (!confirm(`The destinations add up to ${destNights} nights, but Total nights is ${totalNights}. Save anyway?`)) e.preventDefault();
+      // Asked once; "Save anyway" submits again with this set.
+      if (!nightsOk.current) { e.preventDefault(); setAskNights(e.currentTarget); }
+      nightsOk.current = false;
     }
   }
 
   return (
     <form action={formAction} onSubmit={validate} className="flex flex-col gap-6 lg:grid lg:grid-cols-[1fr_360px] lg:items-start">
+      <ConfirmDialog open={!!askNights} destructive={false} confirmLabel="Save anyway" message={`The destinations add up to ${destNights} nights, but Total nights is ${totalNights}. Save anyway?`} onCancel={() => setAskNights(null)} onConfirm={() => { const f = askNights; setAskNights(null); nightsOk.current = true; f?.requestSubmit(); }} />
       {isEdit && <input type="hidden" name="id" value={initial.id} />}
 
       {/* display:contents on mobile so the preview can be ordered between the cards */}

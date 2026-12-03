@@ -239,6 +239,14 @@ export function splitPhone(e164: string): { prefix: string; number: string } {
   return { prefix: `+${d.slice(0, n)}`, number: d.slice(n) };
 }
 
+/** What a Leamigo create answer means. Values from its published spec; a missing status is a plain success. */
+export function createdState(status: string | undefined): { status: SupplierTransferBooking['status']; error?: string } {
+  const s = (status ?? '').toLowerCase();
+  if (s.startsWith('pending')) return { status: 'PENDING', error: 'Waiting for the supplier to confirm.' };
+  if (/fail|cancel|reject|missed/.test(s)) return { status: 'FAILED', error: 'The supplier could not confirm this booking.' };
+  return { status: 'CONFIRMED' };
+}
+
 export async function bookTransfers(args: { transfers: TransferQuote[]; contact: LeadContact; clientReference: string; guestNames?: string[] }): Promise<SupplierTransferBooking[]> {
   const c = args.contact;
   const phone = c.phone.replace(/[\s-]/g, '');
@@ -249,7 +257,7 @@ export async function bookTransfers(args: { transfers: TransferQuote[]; contact:
     try {
       if (q.product === 'rental') {
         const b = await createRentalBooking({ prebookingId: q.prebookingId, ...person, agentRef });
-        return { ...base, status: 'CONFIRMED', reference: b.reference, bookingId: b.bookingId };
+        return { ...base, ...createdState(b.status), reference: b.reference, bookingId: b.bookingId };
       }
       if (q.product === 'activity') return await bookOneActivity(q, base, c, phone, agentRef, args.guestNames ?? []);
       const b = await createTransferBooking({
@@ -257,7 +265,7 @@ export async function bookTransfers(args: { transfers: TransferQuote[]; contact:
         flightNumber: q.kind === 'arrival' || q.kind === 'departure' ? c.flightNumber?.trim() || undefined : undefined,
         agentRef, selectedAddonIds: q.addonIds,
       });
-      return { ...base, status: 'CONFIRMED', reference: b.reference, bookingId: b.bookingId, supplierContact: b.supplierContact };
+      return { ...base, ...createdState(b.status), reference: b.reference, bookingId: b.bookingId, supplierContact: b.supplierContact };
     } catch (e: any) {
       // A lost answer on the booking call may still have booked. (An activity's hold is safe to lose:
       // bookOneActivity handles its own booking step.)
@@ -298,7 +306,7 @@ async function bookOneActivity(q: TransferQuote, base: Omit<SupplierTransferBook
   const fx = await inrRatesFor();
   const nowPaise = fx(hold.totalMinor, hold.currency);
   // No readable supplier total (unknown currency, rate feed down, missing amount): never book blind.
-  if (nowPaise === null || (nowPaise === 0 && q.netPaise > 0)) {
+  if (nowPaise === null || (nowPaise === 0 && q.netPaise > 0) || (nowPaise > 0 && q.netPaise <= 0)) {
     return { ...base, status: 'FAILED', error: 'The supplier price could not be checked at booking time, so this was not booked. Try again in a few minutes.' };
   }
   if (pct(nowPaise, q.netPaise) > ACTIVITY_PRICE_TOLERANCE_PCT) {
@@ -312,7 +320,7 @@ async function bookOneActivity(q: TransferQuote, base: Omit<SupplierTransferBook
   const det = await activityBookingDetails(b.reference).catch(() => null);
   const feePaise = det ? fx(det.platformFeeMinor, det.platformCurrency) ?? undefined : undefined;
   return {
-    ...base, status: 'CONFIRMED', reference: b.reference, bookingId: b.bookingId,
+    ...base, ...createdState(b.status), reference: b.reference, bookingId: b.bookingId,
     netPaise: nowPaise, platformFeePaise: feePaise, voucherUrl: det?.voucherUrl,
   };
 }

@@ -3,6 +3,7 @@
 // Bank details come from the server (WALLET_BANK_NAME, WALLET_ACCOUNT_NAME, WALLET_ACCOUNT_NUMBER,
 // WALLET_IFSC); when any is missing the bank panel is hidden. Online top-up shows only to the
 // agency owner, and only when Razorpay is switched on.
+import { SUPPORT_EMAIL, SUPPORT_WHATSAPP } from '@/lib/contact';
 import { useEffect, useState } from 'react';
 import { MessageCircle, Loader2 } from 'lucide-react';
 import { OnlineTopup } from './online-topup';
@@ -10,7 +11,7 @@ import { walletTopupInfoAction, type WalletTopupInfo } from '@/app/actions/walle
 
 export const WALLET_WHATSAPP_DISPLAY = '+91 83780 73375';
 export const WALLET_WHATSAPP_LINK =
-  'https://wa.me/918378073375?text=Wallet%20recharge%20%E2%80%94%20transfer%20done%2C%20screenshot%20attached.';
+  `${SUPPORT_WHATSAPP}?text=Wallet%20recharge%20%E2%80%94%20transfer%20done%2C%20screenshot%20attached.`;
 
 export function WalletTopupDetails({ info: given }: { info?: WalletTopupInfo }) {
   const [info, setInfo] = useState<WalletTopupInfo | null>(given ?? null);
@@ -45,7 +46,7 @@ export function WalletTopupDetails({ info: given }: { info?: WalletTopupInfo }) 
           <li>Your wallet is credited once the transfer reaches us and is checked.</li>
         </ol>
       ) : (
-        <p className="text-sm text-ink">Ask Global Guides for bank details on WhatsApp at {whatsapp} or by email at <a href="mailto:travel@globalguidesdmc.com" className="font-semibold text-crimson-700 hover:underline">travel@globalguidesdmc.com</a>.</p>
+        <p className="text-sm text-ink">Ask Global Guides for bank details on WhatsApp at {whatsapp} or by email at <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-crimson-700 hover:underline">{SUPPORT_EMAIL}</a>.</p>
       )}
     </div>
   );

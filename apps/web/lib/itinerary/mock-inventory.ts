@@ -106,12 +106,15 @@ export const HOTEL_BANK: Record<string, Hotel[]> = {
   ],
 };
 
-export function hotelsForCity(cityCode: string): Hotel[] {
-  return HOTEL_BANK[cityCode] ?? [];
+/** Sample hotels. The price covers `rooms` rooms, the same way a live search prices the whole party. */
+export function hotelsForCity(cityCode: string, rooms = 1): Hotel[] {
+  const n = Math.max(1, Math.round(rooms) || 1);
+  const bank = HOTEL_BANK[cityCode] ?? [];
+  return n === 1 ? bank : bank.map((h) => ({ ...h, pricePerNightPaise: h.pricePerNightPaise * n }));
 }
 
-export function pickHotelForStars(cityCode: string, preferred?: StarRating): Hotel | undefined {
-  const bank = hotelsForCity(cityCode);
+export function pickHotelForStars(cityCode: string, preferred?: StarRating, rooms = 1): Hotel | undefined {
+  const bank = hotelsForCity(cityCode, rooms);
   if (!bank.length) return undefined;
   if (preferred) {
     const match = bank.find((h) => h.stars === preferred);

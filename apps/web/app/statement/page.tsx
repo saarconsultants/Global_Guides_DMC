@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL, SUPPORT_PHONE_LABEL } from '@/lib/contact';
 import { Card, CardContent } from '@/components/ui/card';
 import { Pill } from '@/components/ui/pill';
 import { PageHeader } from '@/components/ui/page-header';
@@ -73,7 +74,7 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
           ) : (
             <div className="lg:w-[220px] border-t lg:border-t-0 lg:border-l border-dashed border-white/25 px-6 py-5 flex flex-col justify-center gap-1">
               <p className="label text-white/60">Bank transfer</p>
-              <p className="text-[12px] text-white/80">Ask Global Guides for bank details: WhatsApp <span className="whitespace-nowrap">+91 83780 73375</span> or travel@globalguidesdmc.com.</p>
+              <p className="text-[12px] text-white/80">Ask Global Guides for bank details: WhatsApp <span className="whitespace-nowrap">{SUPPORT_PHONE_LABEL}</span> or {SUPPORT_EMAIL}.</p>
             </div>
           )}
         </div>

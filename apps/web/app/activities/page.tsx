@@ -111,8 +111,8 @@ async function ActivityResults({ city, from, adults, children, name }: { city: s
     : `${liveCount} with live prices`;
   const badge =
     source === 'live' ? { variant: 'live' as const, label: liveLabel }
-    : source === 'unsupported-city' ? { variant: 'warning' as const, label: `Sample prices — live rates aren't available for ${cityName}` }
-    : { variant: 'warning' as const, label: 'Sample prices — live rates unavailable right now' };
+    : source === 'unsupported-city' ? { variant: 'warning' as const, label: `Indicative prices — live rates aren't available for ${cityName}` }
+    : { variant: 'warning' as const, label: 'Indicative prices — live rates unavailable right now' };
 
   return (
     <>

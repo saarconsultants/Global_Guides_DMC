@@ -88,7 +88,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
       });
   }, [open, cityCode, checkIn, checkOut, rooms, nationality]);
 
-  const mock = sample ?? (canViewCost ? hotelsForCity(cityCode) : []);
+  const mock = sample ?? (canViewCost ? hotelsForCity(cityCode, rooms?.length) : []);
   // Live or sample, never both.
   const merged = source === 'live' ? liveHotels.map((h) => checked[h.id] ?? h) : mock;
   const q = query.trim().toLowerCase();
@@ -136,7 +136,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
 
       {warning && source !== 'live' && (
         <div className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs mb-3">
-          Live prices couldn&apos;t load. Try again in a minute. Showing sample prices for now.
+          Live prices couldn&apos;t load. Try again in a minute. Showing indicative prices for now.
         </div>
       )}
 
@@ -200,6 +200,6 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
 function SourceBadge({ source, liveCount }: { source: Source; liveCount: number }) {
   if (source === 'loading') return null;
   if (source === 'live') return <Pill variant="success">{liveCount} with live prices</Pill>;
-  if (source === 'unsupported-city') return <Pill variant="warning" className="whitespace-normal">Sample prices — live rates aren&apos;t available for this city</Pill>;
-  return <Pill variant="warning" className="whitespace-normal">Sample prices — live rates unavailable right now</Pill>;
+  if (source === 'unsupported-city') return <Pill variant="warning" className="whitespace-normal">Indicative prices — live rates aren&apos;t available for this city</Pill>;
+  return <Pill variant="warning" className="whitespace-normal">Indicative prices — live rates unavailable right now</Pill>;
 }

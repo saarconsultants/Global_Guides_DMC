@@ -1,3 +1,4 @@
+import { SUPPORT_WHATSAPP } from '@/lib/contact';
 import type { Metadata } from 'next';
 import { Card, CardContent } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -72,7 +73,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         description={actor.role === 'COUNSELLOR' ? 'Enquiries you added, were assigned, or quoted for.' : 'Every enquiry, proposal request, and customer interaction in one place.'}
         actions={
           <>
-            <ButtonLink href="https://wa.me/918378073375?text=Hi%20Global%20Guides%20ops%2C%20I%20need%20help%20with%20a%20lead." target="_blank" rel="noreferrer" variant="ghost" className="gap-1.5"><HelpCircle className="w-4 h-4" aria-hidden />I need help</ButtonLink>
+            <ButtonLink href={`${SUPPORT_WHATSAPP}?text=Hi%20Global%20Guides%20ops%2C%20I%20need%20help%20with%20a%20lead.`} target="_blank" rel="noreferrer" variant="ghost" className="gap-1.5"><HelpCircle className="w-4 h-4" aria-hidden />I need help</ButtonLink>
             <ButtonLink href="/itinerary/new" variant="secondary" className="gap-1.5"><Sparkles className="w-4 h-4" aria-hidden />New trip</ButtonLink>
             <NewLeadDialog team={can(actor.role, 'lead.viewAll') ? teamOptions : []} currentUserId={actor.userId} />
           </>

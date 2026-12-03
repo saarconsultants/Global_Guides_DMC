@@ -132,7 +132,7 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <p className="text-xs text-[rgb(var(--text-secondary))]">{fromName} → {toName}</p>
         {source === 'live' && live && <Pill variant="success">{alternatives.length} live option{alternatives.length !== 1 ? 's' : ''}</Pill>}
-        {source !== 'loading' && !live && <Pill variant="warning">Sample prices</Pill>}
+        {source !== 'loading' && !live && <Pill variant="warning">Indicative prices</Pill>}
       </div>
 
       {source === 'loading' ? (
@@ -143,7 +143,7 @@ export function AddTransferModal({ open, onClose, kind, cityCode, cityName, from
         <>
           {!live && (
             <div role="status" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs mb-3">
-              {warning ? "Live prices couldn't load. Try again in a minute." : 'No live transfers for this route and date.'} These sample prices are for quoting and can&apos;t be booked.
+              {warning ? "Live prices couldn't load. Try again in a minute." : 'No live transfers for this route and date.'} These indicative prices are for quoting and can&apos;t be booked.
             </div>
           )}
           <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="Vehicle class">

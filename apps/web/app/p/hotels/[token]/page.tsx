@@ -54,7 +54,7 @@ export default async function HotelOptionsPage({ params }: { params: Promise<{ t
   if (!share.viewedAt && (await isCustomerVisit(share.agencyId))) after(() => recordShareView(token, share.agencyId, share.createdById, share.cityName));
   // Only what the customer needs: never the agent-only sample flag's wording, supplier or net price.
   const hotels = JSON.parse(share.hotels) as SharedHotel[];
-  const { fmt } = await displayMoneyFor(share.agency.currency);
+  const { fmt } = await displayMoneyFor(share.fxRate ? share.currency : share.agency.currency, share.fxRate);
   const nights = Math.max(1, Math.round((Date.parse(share.checkOut) - Date.parse(share.checkIn)) / 86_400_000));
   const primary = readableBrand(share.agency.primaryColor, '#0369A1');
   const onPrimary = textOn(primary);

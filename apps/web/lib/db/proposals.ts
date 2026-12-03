@@ -180,40 +180,44 @@ export async function updateProposal(args: SaveProposalArgs & { proposalId: stri
   const next = contentOf(it);
   const reopen = p.status === 'ACCEPTED' && tripChanged(p, next, price.total);
   // Proposals made from a ready-made package start with no lead: the first save creates it.
-  let leadId = p.leadId;
-  if (!leadId) {
-    leadId = (await db.lead.create({ data: { ...leadFrom(it, args), agencyId: actor.agencyId, source: p.templateId ? 'template' : 'builder', status: 'QUOTED', createdById: actor.userId } })).id;
-  }
-  await db.proposal.update({
-    where: { id: p.id },
-    data: {
-      ...next,
-      ...price.record,
-      leadId,
-      // Saving changes answers the customer's change request, so the "Changes asked" flag clears.
-      changesRequestedAt: null,
-      // Keep the currency and rate locked at first save; older rows get locked now.
-      ...(p.fxRate != null ? { currency: p.currency, fxRate: p.fxRate } : {}),
-      ...(reopen ? { status: 'SENT', acceptedAt: null } : {}),
-      // An acceptance that stands keeps the exchange rate and validity the customer accepted.
-      ...(p.status === 'ACCEPTED' && !reopen ? { currency: p.currency, fxRate: p.fxRate, validUntil: p.validUntil } : {}),
-    },
-  });
-  if (p.leadId) {
-    const name = args.customerName?.trim();
-    await db.lead.update({
-      where: { id: p.leadId },
+  await db.$transaction(async (tx) => {
+    let leadId = p.leadId;
+    if (!leadId) {
+      leadId = (await tx.lead.create({ data: { ...leadFrom(it, args), agencyId: actor.agencyId, source: p.templateId ? 'template' : 'builder', status: 'QUOTED', createdById: actor.userId } })).id;
+    }
+    // Only if the status has not moved since it was read (booked, accepted or replaced meanwhile).
+    const saved = await tx.proposal.updateMany({
+      where: { id: p.id, status: p.status },
       data: {
-        ...(name ? { customerName: name } : {}),
-        ...(args.customerEmail !== undefined ? { customerEmail: args.customerEmail || null } : {}),
-        ...(args.customerPhone !== undefined ? { customerPhone: args.customerPhone || null } : {}),
-        destinations: it.destinations.map((d) => d.cityCode).join(','),
-        travelDate: new Date(it.intake.departureDate),
-        nights: it.destinations.reduce((s, d) => s + d.nights, 0),
+        ...next,
+        ...price.record,
+        leadId,
+        // Saving changes answers the customer's change request, so the "Changes asked" flag clears.
+        changesRequestedAt: null,
+        // Keep the currency and rate locked at first save; older rows get locked now.
+        ...(p.fxRate != null ? { currency: p.currency, fxRate: p.fxRate } : {}),
+        ...(reopen ? { status: 'SENT', acceptedAt: null } : {}),
+        // An acceptance that stands keeps the exchange rate and validity the customer accepted.
+        ...(p.status === 'ACCEPTED' && !reopen ? { currency: p.currency, fxRate: p.fxRate, validUntil: p.validUntil } : {}),
       },
     });
-    await db.leadNote.create({ data: { leadId: p.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Updated ${p.code}${changedPrice ? ' with a new price' : ''}${reopen ? '. The customer needs to accept it again.' : ''}` } });
-  }
+    if (!saved.count) throw new Error('This proposal changed while you were editing. Reload the page and try again.');
+    if (p.leadId) {
+      const name = args.customerName?.trim();
+      await tx.lead.update({
+        where: { id: p.leadId },
+        data: {
+          ...(name ? { customerName: name } : {}),
+          ...(args.customerEmail !== undefined ? { customerEmail: args.customerEmail || null } : {}),
+          ...(args.customerPhone !== undefined ? { customerPhone: args.customerPhone || null } : {}),
+          destinations: it.destinations.map((d) => d.cityCode).join(','),
+          travelDate: new Date(it.intake.departureDate),
+          nights: it.destinations.reduce((s, d) => s + d.nights, 0),
+        },
+      });
+      await tx.leadNote.create({ data: { leadId: p.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Updated ${p.code}${changedPrice ? ' with a new price' : ''}${reopen ? '. The customer needs to accept it again.' : ''}` } });
+    }
+  });
   await computeAndRecordCommissions(p.id);
   return { id: p.id, code: p.code, shareToken: p.shareToken, status: reopen ? 'SENT' : p.status };
 }

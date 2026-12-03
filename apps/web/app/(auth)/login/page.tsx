@@ -1,4 +1,5 @@
 'use client';
+import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_PHONE_LABEL, SUPPORT_WHATSAPP } from '@/lib/contact';
 import { useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -123,9 +124,9 @@ export default function LoginPage() {
             <p className="font-bold">Not getting the email?</p>
             <p className="mt-1 text-[rgb(var(--text-secondary))]">Check your spam folder. Team members can also ask their agency owner to set a new password in Settings › Team. Agency owners can contact Global Guides:</p>
             <div className="mt-2 flex flex-col gap-1.5">
-              <a href="https://wa.me/918378073375?text=Hi%2C%20I%20can%E2%80%99t%20sign%20in%20to%20my%20agency%20account." target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 min-h-6 font-semibold text-crimson-700 hover:underline"><MessageCircle className="w-4 h-4" />WhatsApp +91 83780 73375</a>
-              <a href="tel:+918378073375" className="inline-flex items-center gap-2 min-h-6 font-semibold text-crimson-700 hover:underline"><Phone className="w-4 h-4" />Call +91 83780 73375</a>
-              <a href="mailto:travel@globalguidesdmc.com?subject=Can%E2%80%99t%20sign%20in" className="inline-flex items-center gap-2 min-h-6 font-semibold text-crimson-700 hover:underline"><Mail className="w-4 h-4" />travel@globalguidesdmc.com</a>
+              <a href={`${SUPPORT_WHATSAPP}?text=Hi%2C%20I%20can%E2%80%99t%20sign%20in%20to%20my%20agency%20account.`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 min-h-6 font-semibold text-crimson-700 hover:underline"><MessageCircle className="w-4 h-4" />WhatsApp {SUPPORT_PHONE_LABEL}</a>
+              <a href={`tel:${SUPPORT_PHONE}`} className="inline-flex items-center gap-2 min-h-6 font-semibold text-crimson-700 hover:underline"><Phone className="w-4 h-4" />Call {SUPPORT_PHONE_LABEL}</a>
+              <a href={`mailto:${SUPPORT_EMAIL}?subject=Can%E2%80%99t%20sign%20in`} className="inline-flex items-center gap-2 min-h-6 font-semibold text-crimson-700 hover:underline"><Mail className="w-4 h-4" />{SUPPORT_EMAIL}</a>
             </div>
             <p className="mt-2 text-xs text-[rgb(var(--text-tertiary))]">Mon–Sat · 9 AM – 7 PM IST</p>
           </div>

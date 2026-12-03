@@ -10,6 +10,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Label } from '@/components/ui/input';
 import { Pill } from '@/components/ui/pill';
 import { isSampleHotel } from '@/lib/itinerary/rooms';
@@ -152,6 +153,7 @@ function AiPlanner({ flightsOn }: { flightsOn: boolean }) {
     : brief.date < inDays(1) ? 'Pick a departure date from tomorrow onwards.'
     : null;
 
+  const [askRebuild, setAskRebuild] = useState(false);
   async function build() {
     if (briefError) return;
     const hadTrip = !!trip;   // keep the reviewed trip until the new one arrives
@@ -207,7 +209,7 @@ function AiPlanner({ flightsOn }: { flightsOn: boolean }) {
   }
 
   function rebuild() {
-    if (window.confirm('Build again? This replaces the trip below.')) void build();
+    setAskRebuild(true);
   }
 
   function openInBuilder() {
@@ -222,6 +224,7 @@ function AiPlanner({ flightsOn }: { flightsOn: boolean }) {
 
   return (
     <div className="pb-16">
+      <ConfirmDialog open={askRebuild} destructive={false} message="Build again? This replaces the trip below." confirmLabel="Build again" onConfirm={() => { setAskRebuild(false); void build(); }} onCancel={() => setAskRebuild(false)} />
       {/* Same header pattern as New trip: stepper, then the page title. */}
       <div className="shell pt-8 lg:pt-10">
         <Stepper step={(['brief', 'building', 'review'].indexOf(step) + 1) as 1 | 2 | 3} steps={['Brief', 'Building', 'Review']} />
@@ -373,7 +376,7 @@ function AiPlanner({ flightsOn }: { flightsOn: boolean }) {
                   ))}
                 </ul>
               </div>
-              <p className="text-xs text-[rgb(var(--text-secondary))] px-1">Built from live supplier rates where available. Anything marked Sample price is an estimate. Nothing is booked until you confirm in the builder.</p>
+              <p className="text-xs text-[rgb(var(--text-secondary))] px-1">Built from live supplier rates where available. Anything marked Indicative price is an estimate. Nothing is booked until you confirm in the builder.</p>
             </aside>
           </div>
         )}
@@ -553,7 +556,7 @@ function Review({ flightsOn, trip, money, error, onOpen, onRebuild, onEdit }: {
 }
 
 function SamplePill() {
-  return <Pill variant="warning">Sample price</Pill>;
+  return <Pill variant="warning">Indicative price</Pill>;
 }
 
 /** The brief as planner URL params, so it survives a trip through the sign-in page. */

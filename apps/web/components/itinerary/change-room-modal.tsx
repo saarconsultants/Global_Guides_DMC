@@ -43,7 +43,7 @@ export function ChangeRoomModal({ open, onClose, hotel, nights, onPick, onChange
   }, [open, hotel.id, checkIn, checkOut, attempt]);
   const shown = fetchRooms && fetched ? { ...hotel, roomOptions: fetched.options } : hotel;
   const { canViewCost } = useBuilderSettings();
-  const choices = roomChoices(shown, !canViewCost);
+  const choices = roomChoices(shown, !canViewCost, rooms?.length);
   const byRoom = new Map<string, RoomChoice[]>();
   for (const c of choices) byRoom.set(c.roomName, [...(byRoom.get(c.roomName) ?? []), c]);
   // Unifystays offer ids change on every room search, so match those by room and board.
@@ -59,7 +59,7 @@ export function ChangeRoomModal({ open, onClose, hotel, nights, onPick, onChange
     <Dialog open={open} onClose={onClose} title={`Change room — ${hotel.name}`} size="lg">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <p className="text-xs text-[rgb(var(--text-secondary))]">Now: {hotel.room.name}, {hotel.mealPlan}</p>
-        {isSampleHotel(hotel) ? <Pill variant="warning">Sample prices</Pill> : <Pill variant="success">Live prices</Pill>}
+        {isSampleHotel(hotel) ? <Pill variant="warning">Indicative prices</Pill> : <Pill variant="success">Live prices</Pill>}
       </div>
       {fetchRooms && state === 'loading' ? (
         <p role="status" className="py-10 text-center text-sm text-[rgb(var(--text-secondary))]"><Spinner size="sm" className="inline mr-2" />Getting live rooms from every supplier… this can take up to 30 seconds.</p>

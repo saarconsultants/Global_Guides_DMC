@@ -3,6 +3,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { db } from '@/lib/db/client';
+import { getDisplayRate } from '@/lib/fx-display';
 import { checkPermission } from '@/lib/auth/permissions';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 import { MAX_SHARED_HOTELS, type SharedHotel } from '@/lib/hotels/share';
@@ -31,7 +32,7 @@ export async function createHotelShareAction(args: {
 
   // Same precedence as proposals: a destination/season rule, else the Hotels markup from Settings → Sales, else the default.
   // The base is the search screens' "Customer price (est.)" rule, so a bad per-product override is ignored the same way.
-  const agency = await db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupConfigJson: true, markupRulesJson: true } });
+  const agency = await db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupConfigJson: true, markupRulesJson: true, currency: true } });
   const base = sellMarkups(agency?.markupPct, agency?.markupConfigJson).HOTEL;
   const cityCode = picked.find((h) => h.cityCode)?.cityCode || searchCities(String(args.cityName ?? ''), 1)[0]?.code;
   const markupPct = resolveTripMarkupPct(base, {
@@ -60,9 +61,10 @@ export async function createHotelShareAction(args: {
   const children = args.rooms.reduce((s, r) => s + (Number(r.children) || 0), 0);
   const guests = `${adults} adult${adults !== 1 ? 's' : ''}${children ? `, ${children} child${children !== 1 ? 'ren' : ''}` : ''} · ${args.rooms.length || 1} room${(args.rooms.length || 1) !== 1 ? 's' : ''}`;
 
+  const currency = (agency?.currency ?? 'INR').toUpperCase();
   const token = randomBytes(18).toString('base64url');
   await db.hotelShare.create({
-    data: { token, agencyId: actor.agencyId, createdById: actor.userId, cityName: String(args.cityName).slice(0, 80), checkIn: args.checkIn, checkOut: args.checkOut, guests, hotels: JSON.stringify(hotels) },
+    data: { token, agencyId: actor.agencyId, createdById: actor.userId, cityName: String(args.cityName).slice(0, 80), checkIn: args.checkIn, checkOut: args.checkOut, guests, hotels: JSON.stringify(hotels), currency, fxRate: await getDisplayRate(currency) },
   });
   // The margin never reaches a counsellor's browser.
   return { ok: true, token, markupPct: pcts ? 0 : markupPct };

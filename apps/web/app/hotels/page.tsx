@@ -115,16 +115,16 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
       const res = await searchLiveHotels({ cityCode: city, checkIn: checkin, checkOut: checkout, rooms: occupancy, market: residence, nationality: sp.nationality ?? residence, minStars, includeUnpriced: true });
       // Live or sample, never both. A normal "no hotels" answer is shown as such, not as an outage.
       if (res.source === 'live') { state = 'live'; hotels = res.hotels; }
-      else if (res.failed) { state = 'failed'; hotels = hotelsForCity(city); }
+      else if (res.failed) { state = 'failed'; hotels = hotelsForCity(city, occupancy.length); }
       else state = 'none';
     } catch (e: any) {
       console.error('[hotels-search] supplier error', e);
       void captureException(e, { scope: 'hotels-search', city, checkin, checkout });
       state = 'failed';
-      hotels = hotelsForCity(city);
+      hotels = hotelsForCity(city, occupancy.length);
     }
   } else {
-    hotels = hotelsForCity(city);
+    hotels = hotelsForCity(city, occupancy.length);
   }
 
   const priceView = await searchPriceView();
@@ -143,18 +143,18 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
   const badge =
     state === 'live' ? { variant: 'live' as const, label: `${liveCount} with live prices${checkCount ? ` · ${checkCount} to check` : ''}` }
     : state === 'none' ? { variant: 'neutral' as const, label: 'No live availability' }
-    : { variant: 'warning' as const, label: 'Sample prices · not live rates' };
+    : { variant: 'warning' as const, label: 'Indicative prices · not live rates' };
 
   return (
     <>
       {state === 'failed' && (
         <div role="status" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">
-          Live prices couldn&apos;t load. Try again in a minute. {hotels.length ? 'Showing sample prices for now: check the live price before quoting.' : ''}
+          Live prices couldn&apos;t load. Try again in a minute. {hotels.length ? 'Showing indicative prices for now: check the live price before quoting.' : ''}
         </div>
       )}
       {state === 'offline' && hotels.length > 0 && (
         <div role="status" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">
-          Live hotel rates aren&apos;t connected. These are sample prices to plan with: check the live price before quoting.
+          Live hotel rates aren&apos;t connected. These are indicative prices to plan with: check the live price before quoting.
         </div>
       )}
       <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 text-sm text-[rgb(var(--text-secondary))]">

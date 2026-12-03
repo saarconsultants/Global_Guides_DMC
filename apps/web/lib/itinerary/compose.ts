@@ -50,7 +50,7 @@ export function composeItinerary(intake: IntakeForm, hotelOverrides?: Record<str
   const destinations = intake.destinations.map((d, i) => ({
     ...d,
     stay: undefined as Stay | undefined,
-    _hotel: hotelOverrides?.[String(i)] ?? pickHotelForStars(d.cityCode, intake.starRating) as Hotel | undefined,
+    _hotel: hotelOverrides?.[String(i)] ?? pickHotelForStars(d.cityCode, intake.starRating, intake.rooms.length) as Hotel | undefined,
   }));
 
   let dayOffset = 0;

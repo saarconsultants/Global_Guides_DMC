@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from 'react';
 import { toast } from '@/components/ui/toast';
 import { Input, Label, FormField } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { WALLET_ADJUST_TYPES, checkWalletAdjust, parseRupeesToPaise, formatRupeesExact, LARGE_ADJUST_PAISE } from '@/lib/admin/wallet-adjust';
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -13,6 +14,8 @@ export function WalletAdjustForm({ action, agencyName }: { action: (fd: FormData
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
+  // One question, then a second one above the large-amount line.
+  const [ask, setAsk] = useState<{ fd: FormData; question: string; money: string; debit: boolean; large: boolean; second: boolean } | null>(null);
   const ref = useRef<HTMLFormElement>(null);
   const paise = parseRupeesToPaise(amount);
 
@@ -25,16 +28,23 @@ export function WalletAdjustForm({ action, agencyName }: { action: (fd: FormData
     setError(null);
     const money = formatRupeesExact(check.paise);
     const question = type === 'DEBIT' ? `Take ${money} out of ${agencyName}'s wallet?` : `Add ${money} to ${agencyName}'s wallet${type === 'REFUND' ? ' as a refund' : ''}?`;
-    if (!window.confirm(question)) return;
-    if (check.large) {
-      if (!window.confirm(`Second check: ${money} is above ${formatRupeesExact(LARGE_ADJUST_PAISE)}. Is the amount exactly right?`)) return;
-      fd.set('confirmLarge', 'yes');
+    setAsk({ fd, question, money, debit: type === 'DEBIT', large: check.large, second: false });
+  }
+
+  function confirmed() {
+    if (!ask) return;
+    const { fd, money, debit } = ask;
+    if (ask.large && !ask.second) {
+      setAsk({ ...ask, second: true, question: `Second check: ${money} is above ${formatRupeesExact(LARGE_ADJUST_PAISE)}. Is the amount exactly right?` });
+      return;
     }
+    if (ask.large) fd.set('confirmLarge', 'yes');
+    setAsk(null);
     start(async () => {
       try {
         const res = await action(fd);
         if (!res.ok) { setError(res.error); return; }
-        toast.success('Wallet updated', `${money} ${type === 'DEBIT' ? 'taken from' : 'added to'} ${agencyName}'s wallet.`);
+        toast.success('Wallet updated', `${money} ${debit ? 'taken from' : 'added to'} ${agencyName}'s wallet.`);
         ref.current?.reset();
         setAmount('');
       } catch {
@@ -44,6 +54,8 @@ export function WalletAdjustForm({ action, agencyName }: { action: (fd: FormData
   }
 
   return (
+    <>
+    <ConfirmDialog open={!!ask} message={ask?.question} confirmLabel={ask?.debit ? 'Take money out' : 'Add money'} destructive={!!ask?.debit} onConfirm={confirmed} onCancel={() => setAsk(null)} />
     <form ref={ref} onSubmit={submit} noValidate className="space-y-2" aria-describedby={error ? 'wallet-adjust-error' : undefined}>
       <fieldset disabled={pending} className="contents">
         <div>
@@ -65,5 +77,6 @@ export function WalletAdjustForm({ action, agencyName }: { action: (fd: FormData
         <Button size="sm" className="w-full" disabled={pending}>{pending ? 'Saving…' : 'Post wallet entry'}</Button>
       </fieldset>
     </form>
+    </>
   );
 }

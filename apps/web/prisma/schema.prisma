@@ -90,6 +90,8 @@ model HotelShare {
   guests      String                       // "2 adults, 1 child · 1 room"
   hotels      String                       // JSON: SharedHotel[] (lib/hotels/share.ts)
   viewedAt    DateTime?                    // first customer view
+  currency    String?                      // display currency and rate on the day it was shared; null = older link, live rate
+  fxRate      Float?
   createdAt   DateTime @default(now())
 
   @@index([agencyId, createdAt])

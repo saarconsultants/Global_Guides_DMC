@@ -172,7 +172,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
                   </label>
                 )}
                 <span className="inline-flex items-center gap-0.5 text-amber-700" role="img" aria-label={`${h.stars} star`}>{Array.from({ length: h.stars }).map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-amber-700" />)}</span>
-                {h.needsPriceCheck ? <Pill variant="neutral">Price on check</Pill> : isLiveHotelId(h.id) ? <Pill variant="live">Live</Pill> : <Pill variant="warning">Sample price</Pill>}
+                {h.needsPriceCheck ? <Pill variant="neutral">Price on check</Pill> : isLiveHotelId(h.id) ? <Pill variant="live">Live</Pill> : <Pill variant="warning">Indicative price</Pill>}
               </div>
               <h3 className="mt-1 text-[17px] font-bold text-ink tracking-[-0.01em] leading-tight">
                 {h.id.startsWith('HB-') ? <Link href={`/hotels/${h.id}?${new URLSearchParams({ from: `/hotels?${sp.toString()}` })}` as any} className="hover:text-crimson-700">{h.name}</Link> : h.name}
@@ -228,7 +228,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
               <>
                 <div className="money text-[24px] text-ink leading-none">{money(h.pricePerNightPaise)}</div>
                 <div className="text-[12px] text-[rgb(var(--text-secondary))] tnum">{money(h.pricePerNightPaise * nights)} for {nights} night{nights !== 1 ? 's' : ''}</div>
-                {!isLiveHotelId(h.id) && <div className="text-[11.5px] font-semibold text-amber-700">Sample price, not bookable</div>}
+                {!isLiveHotelId(h.id) && <div className="text-[11.5px] font-semibold text-amber-700">Indicative price, not bookable</div>}
                 {stay && h.id.startsWith('US-') && !h.roomOptions && <CheckPriceButton hotel={h} stay={stay} label="See rooms" className="mt-2 w-full" onPriced={(p) => setChecked((c) => ({ ...c, [h.id]: p }))} />}
               </>
             )}
@@ -250,7 +250,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
         {shared && (
           <div className="space-y-4">
             <p className="text-sm text-[rgb(var(--text-secondary))]">Your customer sees these {chosen.length} hotels side by side, with your {canSeeNet ? `${shared.markupPct}% ` : ''}hotel markup included, and can tell you which one they prefer. They don&apos;t need to log in.</p>
-            {chosen.some((h) => !isLiveHotelId(h.id)) && <p role="status" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">Some of these are sample prices, not live rates. Your customer sees them marked &ldquo;Indicative price&rdquo;. Check the live price before they commit.</p>}
+            {chosen.some((h) => !isLiveHotelId(h.id)) && <p role="status" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-xs">Some of these are indicative prices, not live rates. Your customer sees them marked &ldquo;Indicative price&rdquo;. Check the live price before they commit.</p>}
             <div className="flex items-center gap-2">
               <Input value={shareUrl} readOnly aria-label="Customer link" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
               <Button size="sm" variant="secondary" onClick={() => navigator.clipboard.writeText(shareUrl).then(() => toast.success('Link copied'), () => toast.error('Could not copy', 'Select the link and copy it.'))}>Copy</Button>

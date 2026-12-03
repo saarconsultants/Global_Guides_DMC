@@ -4,7 +4,6 @@ import { listAllCommissions } from '@/lib/db/commissions';
 import { csvFromRows } from '@/lib/csv';
 import { revenueFilter } from '@/lib/admin/commission-math';
 import { productLabel } from '@/components/admin/commission-labels';
-import { statusLabel } from '@/lib/labels';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,13 +20,12 @@ export async function GET(req: Request) {
   const f = revenueFilter({ days: url.searchParams.get('days'), agency: url.searchParams.get('agency'), product: url.searchParams.get('product') });
   const rows = await listAllCommissions({ where: f.where, take: MAX_ROWS });
 
-  const headers = ['Date (India time)', 'Agency code', 'Agency name', 'Proposal', 'Proposal stage', 'Product', 'Basis (INR)', 'Estimated commission (INR)', 'Note'];
+  const headers = ['Date (India time)', 'Agency code', 'Agency name', 'Proposal', 'Product', 'Basis (INR)', 'Estimated commission (INR)', 'Note'];
   const tableRows = rows.map((r) => [
     IST.format(r.createdAt),
     r.agency.code,
     r.agency.name,
     r.proposal.code,
-    statusLabel(r.proposal.status),
     productLabel(r.productType),
     Number(r.basisPaise) / 100,
     Number(r.amountPaise) / 100,

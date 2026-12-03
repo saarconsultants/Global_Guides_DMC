@@ -18,7 +18,7 @@ export function sampleItems(it: Itinerary): SampleItem[] {
   for (const d of it.destinations) {
     const h = d.stay?.hotel;
     if (h && !((h.id.startsWith('HB-') && isLive('hotels')) || (h.id.startsWith('US-') && unifyLive()))) {
-      out.push({ cityName: d.cityName, hotelName: h.name, reason: 'Sample price with no live hotel supplier. Remove this hotel from the trip to book the rest.' });
+      out.push({ cityName: d.cityName, hotelName: h.name, reason: 'Indicative price with no live hotel supplier. Remove this hotel from the trip to book the rest.' });
     }
   }
   for (const day of it.days ?? []) {
@@ -26,13 +26,13 @@ export function sampleItems(it: Itinerary): SampleItem[] {
       if (inc.kind !== 'transfer') continue;
       const id = inc.transfer.id;
       if (!(lm && (id.startsWith('LM-') || id.startsWith('LMR-')))) {
-        out.push({ cityName: `Day ${day.dayNo}`, hotelName: `${inc.transfer.fromName} → ${inc.transfer.toName}`, reason: id.startsWith('tx_') ? 'Sample price. Pick a live transfer or remove it in the builder.' : notHere });
+        out.push({ cityName: `Day ${day.dayNo}`, hotelName: `${inc.transfer.fromName} → ${inc.transfer.toName}`, reason: id.startsWith('tx_') ? 'Indicative price. Pick a live transfer or remove it in the builder.' : notHere });
       }
     }
     for (const slot of ['morning', 'afternoon', 'evening'] as const) {
       const a = day[slot];
       if (a && !(lm && a.id.startsWith('LMA-'))) {
-        out.push({ cityName: `Day ${day.dayNo}`, hotelName: a.name, reason: a.id.startsWith('ACT-') || a.id.startsWith('LMA-') ? notHere : 'Sample price. Pick a live activity or remove it in the builder.' });
+        out.push({ cityName: `Day ${day.dayNo}`, hotelName: a.name, reason: a.id.startsWith('ACT-') || a.id.startsWith('LMA-') ? notHere : 'Indicative price. Pick a live activity or remove it in the builder.' });
       }
     }
   }
