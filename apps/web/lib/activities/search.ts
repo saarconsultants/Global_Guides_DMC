@@ -113,7 +113,8 @@ export async function searchAllActivities(q: ActivitySearch): Promise<ActivitySe
   return {
     activities: activitiesForCity(q.cityCode),
     source: hb.source === 'unsupported-city' ? 'unsupported-city' : 'mock',
-    warning: hb.warning === 'error' ? "Live prices couldn't load. Try again in a minute." : undefined,
+    // A supplier that failed is not a city with nothing in it.
+    warning: hb.warning === 'error' || (lm as { partial?: boolean }).partial ? "Live prices couldn't load. Try again in a minute." : undefined,
     counts,
     cityName: city.name,
   };

@@ -17,7 +17,11 @@ export async function POST(req: Request) {
   const actor = await getActor();
   if (!actor) return NextResponse.json({ ok: false, error: 'Your session has ended. Please sign in again.' }, { status: 401 });
   const b = await req.json().catch(() => null);
-  const pickup = hotelPoint(b?.hotel) ?? await cityPoint(b?.cityCode);
+  let pickup = hotelPoint(b?.hotel);
+  try { pickup ??= await cityPoint(b?.cityCode); } catch (e: any) {
+    console.error('[search-rentals] city position', e?.message ?? e);
+    return NextResponse.json({ ok: false, error: 'Car-with-driver prices couldn\u2019t load. Try again in a minute.' });
+  }
   const hours = Math.round(Number(b?.hours));
   if (!pickup || !/^\d{4}-\d{2}-\d{2}$/.test(b?.pickupDate ?? '') || !/^\d{2}:\d{2}$/.test(b?.pickupTime ?? '') || !(hours >= 1 && hours <= 24)) {
     return NextResponse.json({ ok: false, error: 'Missing pickup location, date, time or hours.' }, { status: 400 });

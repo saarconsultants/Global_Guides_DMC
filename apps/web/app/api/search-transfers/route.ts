@@ -75,7 +75,9 @@ export async function POST(req: Request) {
   if (interCity) {
     const fromName = `${cityInfo(input.fromCityCode!).name} (City)`, toName = `${cityInfo(input.cityCode!).name} (City)`;
     const sample = sampleTransferOptions('inter-city', fromName, toName);
-    const [from, to] = await Promise.all([cityPoint(input.fromCityCode), cityPoint(input.cityCode)]);
+    const points = await Promise.all([cityPoint(input.fromCityCode), cityPoint(input.cityCode)]).catch((e) => { console.error('[search-transfers] city position', e?.message ?? e); return null; });
+    if (!points) return respond(view, sample, [], false, ['Live transfer prices couldn\u2019t load.'], true);
+    const [from, to] = points;
     if (!from || !to) return respond(view, sample, [], false, []);
     const res = await quoteLeamigoLeg({
       kind: 'inter-city', from, to, fromName, toName,

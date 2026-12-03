@@ -19,11 +19,11 @@ export function hotelPoint(h?: { name: string; address?: string; latitude?: numb
   return { address: h.address ? `${h.name}, ${h.address}` : h.name, latitude: h.latitude, longitude: h.longitude };
 }
 
-/** The city centre as a pickup/drop-off point — used when there's no hotel to go by. */
+/** The city centre as a pickup/drop-off point, for when there's no hotel to go by. Null = unknown city; throws when the supplier fails. */
 export async function cityPoint(cityCode?: string): Promise<PlacePoint | null> {
   if (!cityCode) return null;
   const c = cityInfo(cityCode);
-  return leamigoCityPoint(c.name, c.countryCode).catch(() => null);
+  return leamigoCityPoint(c.name, c.countryCode);
 }
 
 /** Default pickup times when no flight time is known. */
