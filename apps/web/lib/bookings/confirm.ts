@@ -58,7 +58,7 @@ export function mergeSupplierResults(items: SupplierItem[], results: SupplierIte
 export const chargedFor = (q: { netPaise: number; quotedPaise: number }) => q.netPaise;
 
 /** Trip lines the platform does not book or charge (the agency arranges them), in words. */
-export function notChargedLines(it: Pick<Itinerary, 'flights' | 'visa'>): string[] {
+export function notChargedLines(it: Pick<Itinerary, 'flights' | 'visa'> & Partial<Pick<Itinerary, 'days'>>): string[] {
   const out: string[] = [];
   const leg = (l: NonNullable<Itinerary['flights']>, what: string) => {
     const s = l.segments ?? [];
@@ -68,6 +68,7 @@ export function notChargedLines(it: Pick<Itinerary, 'flights' | 'visa'>): string
     out.push(leg(it.flights, 'Flight'));
     if (it.flights.return) out.push(leg(it.flights.return, 'Return flight'));
   }
+  for (const d of it.days ?? []) for (const i of d.inclusions ?? []) if (i.kind === 'own') out.push(i.item.name);
   for (const v of it.visa ?? []) if (v.included) out.push(`Visa for ${v.country}`);
   return out;
 }

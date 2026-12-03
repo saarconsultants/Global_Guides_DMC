@@ -1,6 +1,6 @@
 // Self-check: flight fares cover the whole party. Run: ../../../node_modules/.bin/tsx src/fare.check.ts
 import assert from 'node:assert/strict';
-import { partyFare, searchFlights } from './flights';
+import { normalise, partyFare, searchFlights } from './flights';
 
 // 2 adults at ₹10,000 (₹8,000 base), 1 child with no child fare (pays adult), no infants.
 let f = partyFare({ ADULT: { fC: { TF: 10000, BF: 8000 } } }, { adults: 2, children: 1, infants: 0 });
@@ -36,3 +36,22 @@ assert.ok(Number.isSafeInteger(f!.taxesPaise));
   }
   console.log('fare.check ok');
 })();
+
+// Return tickets: only COMBO offers whose way back really returns home count, at one fare for both directions.
+{
+  const seg = (a: string, b: string, isRs = false) => ({ id: a + b, da: { code: a }, aa: { code: b }, dt: '', at: '', isRs, fD: {} });
+  const price = [{ id: 'x', fd: { ADULT: { fC: { TF: 30000, BF: 20000 } } } }];
+  const legs = [{ fromIATA: 'DEL', toIATA: 'DXB', date: '2027-01-10' }, { fromIATA: 'DXB', toIATA: 'DEL', date: '2027-01-15' }];
+  const raw = { searchResult: { tripInfos: {
+    ONWARD: [{ sI: [seg('DEL', 'DXB')], totalPriceList: price }],
+    COMBO: [
+      { sI: [seg('DEL', 'DXB'), seg('DXB', 'DEL', true)], totalPriceList: price },
+      { sI: [seg('DEL', 'DXB')], totalPriceList: price },
+      { sI: [seg('DEL', 'DXB'), seg('DXB', 'BOM', true)], totalPriceList: price },
+    ] } } };
+  const r = normalise(raw, { adults: 2, children: 0, infants: 0, legs });
+  if (r.offers.length !== 1 || r.offers[0]!.fare.totalPaise !== 6000000 || r.offers[0]!.returnSegments?.length !== 1 || r.offers[0]!.segments.length !== 1) throw new Error('return ticket check failed');
+  const one = normalise(raw, { adults: 1, children: 0, infants: 0, legs: [legs[0]!] });
+  if (one.offers.length !== 1 || one.offers[0]!.returnSegments) throw new Error('one-way check failed');
+  console.log('return ticket checks passed');
+}

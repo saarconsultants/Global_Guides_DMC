@@ -61,6 +61,8 @@ export interface FareBreakup {
 export interface FlightOffer {
   priceId: string;          // Tripjack price id (no repricing or ticketing is wired)
   segments: Segment[];
+  /** A return ticket: the way back. The fare covers both directions. */
+  returnSegments?: Segment[];
   refundable: boolean;
   cabin: Cabin;
   fare: FareBreakup;

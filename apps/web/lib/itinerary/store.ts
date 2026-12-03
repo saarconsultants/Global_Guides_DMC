@@ -2,7 +2,7 @@
 // In-memory itinerary store (Zustand); saved proposals live in Postgres.
 
 import { create } from 'zustand';
-import type { Itinerary, Hotel, Activity, FlightSelection, FlightLeg, Transfer, Day } from './types';
+import type { Itinerary, Hotel, Activity, FlightSelection, FlightLeg, Transfer, Day, DayInclusion, OwnItem } from './types';
 // Shared with the server, which re-adds the total itself (never trusts this one).
 import { itineraryNetPaise as recalcPrice } from './price';
 import { stopIndexOfDay } from './display';
@@ -20,6 +20,8 @@ interface ItineraryStoreState {
   addTransfer: (id: string, dayNo: number, transfer: Transfer) => void;
   setActivity: (id: string, dayNo: number, slot: 'morning'|'afternoon'|'evening', activity: Activity | undefined) => void;
   removeInclusion: (id: string, dayNo: number, transferId: string) => void;
+  addOwnItem: (id: string, dayNo: number, item: OwnItem) => void;
+  removeOwnItem: (id: string, dayNo: number, itemId: string) => void;
   /** pricePaise: the agency's visa fee for the whole party (0 or omitted = information only). */
   toggleVisa: (id: string, countryCode: string, included: boolean, pricePaise?: number) => void;
   setArrivalDetails: (id: string, dayNo: number, details: { flightNumber: string; arrivalTime: string }) => void;
@@ -38,7 +40,7 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       const cur = s.byId[id]; if (!cur) return s;
       // Preserve any existing return leg when replacing the outbound,
       // since outbound and return are selected independently.
-      const next: Itinerary = { ...cur, flights: flight ? { ...flight, return: flight.return ?? cur.flights?.return } : undefined };
+      const next: Itinerary = { ...cur, flights: flight ? { ...flight, return: flight.return ?? (cur.flights?.return?.bundled ? undefined : cur.flights?.return) } : undefined };
       next.pricePaise = recalcPrice(next);
       next.pricePerAdultPaise = recalcPerAdult(next);
       return { byId: { ...s.byId, [id]: next } };
@@ -66,7 +68,9 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
         // No outbound yet — can't attach a return alone. Caller should ensure outbound first.
         return s;
       }
-      const next: Itinerary = { ...cur, flights: { ...cur.flights, return: leg } };
+      // A return ticket is one fare: taking its return off takes the whole ticket off.
+      const bundled = !!cur.flights.return?.bundled;
+      const next: Itinerary = { ...cur, flights: bundled ? undefined : { ...cur.flights, return: leg } };
       next.pricePaise = recalcPrice(next);
       next.pricePerAdultPaise = recalcPerAdult(next);
       return { byId: { ...s.byId, [id]: next } };
@@ -158,6 +162,9 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       return { byId: { ...s.byId, [id]: next } };
     }),
 
+  addOwnItem: (id, dayNo, item) => set((s) => editInclusions(s, id, dayNo, (list) => [...list, { kind: 'own', item }])),
+  removeOwnItem: (id, dayNo, itemId) => set((s) => editInclusions(s, id, dayNo, (list) => list.filter((i) => i.kind !== 'own' || i.item.id !== itemId))),
+
   toggleVisa: (id, countryCode, included, pricePaise) =>
     set((s) => {
       const cur = s.byId[id]; if (!cur) return s;
@@ -186,6 +193,14 @@ export const useItineraryStore = create<ItineraryStoreState>((set, get) => ({
       return { byId: { ...s.byId, [id]: { ...cur, days: cur.days.map((d) => d.dayNo === dayNo ? { ...d, narrative: t } : d) } } };
     }),
 }));
+
+function editInclusions(s: ItineraryStoreState, id: string, dayNo: number, f: (list: DayInclusion[]) => DayInclusion[]) {
+  const cur = s.byId[id]; if (!cur) return s;
+  const next: Itinerary = { ...cur, days: cur.days.map((d) => (d.dayNo === dayNo ? { ...d, inclusions: f(d.inclusions) } : d)) };
+  next.pricePaise = recalcPrice(next);
+  next.pricePerAdultPaise = recalcPerAdult(next);
+  return { byId: { ...s.byId, [id]: next } };
+}
 
 export const NARRATIVE_MAX = 2000;
 

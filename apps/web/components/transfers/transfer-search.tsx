@@ -5,9 +5,10 @@ import { ArrowLeftRight, Car } from 'lucide-react';
 import { CitySearchCombobox } from '@/components/common/city-search-combobox';
 import { AirportCodeCell } from '@/components/flights/airport-code-cell';
 import { TransferSupplierDetails, TransferSupplierPhoto } from '@/components/itinerary/transfer-supplier-info';
-import { useSearchMoney, PriceViewToggle } from '@/components/search/price-view';
+import { useSearchMoney, PriceViewToggle, useSetSearchTrip } from '@/components/search/price-view';
 import { HeroBand, HeroBar, HeroCell, HeroDate, HeroSubmit, HeroTab, HeroTabs, heroControl } from '@/components/ui/hero-search';
 import { Pill } from '@/components/ui/pill';
+import { AddToTripButton } from '@/components/itinerary/add-to-trip';
 import { Spinner } from '@/components/ui/spinner';
 import { airportByIata } from '@/lib/airports';
 import { CITIES } from '@/lib/cities';
@@ -51,7 +52,7 @@ export function TransferSearch({ heroImg, defaults = {} }: { heroImg?: string | 
   const [returnDate, setReturnDate] = useState(pick(d.rdate, ISO, inDays(34)));
   const [returnTime, setReturnTime] = useState(pick(d.rtime, TIME, '18:00'));
   // What the shown results were searched for, so the labels don't change while the form is edited.
-  const [searched, setSearched] = useState<{ roundTrip: boolean; returnDate: string; returnTime: string; date: string } | null>(null);
+  const [searched, setSearched] = useState<{ roundTrip: boolean; returnDate: string; returnTime: string; date: string; city: string; fromCity: string; pax: number } | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error' | 'same-city'>('idle');
   const [results, setResults] = useState<Transfer[]>([]);
   const [vehicleClass, setVehicleClass] = useState<VehicleClass>('ALL');
@@ -81,13 +82,15 @@ export function TransferSearch({ heroImg, defaults = {} }: { heroImg?: string | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const setTrip = useSetSearchTrip();
   async function run() {
     setState('loading');
     setVehicleClass('ALL');
+    setTrip({ codes: mode === 'city' ? [fromCity, city] : [city], date });
     const pax = parseInt(passengers, 10) || 1;
     const isReturn = roundTrip && mode !== 'rental';
     const back = isReturn ? { returnDate, returnTime } : {};
-    setSearched({ roundTrip: isReturn, returnDate, returnTime, date });
+    setSearched({ roundTrip: isReturn, returnDate, returnTime, date, city, fromCity, pax });
     try {
       const r = mode === 'rental'
         ? await fetch('/api/search-rentals', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -170,7 +173,7 @@ export function TransferSearch({ heroImg, defaults = {} }: { heroImg?: string | 
       </form>
 
       <div className="shell pt-6 space-y-4">
-        {state !== 'loading' && <p className="text-sm text-[rgb(var(--text-secondary))]">{state === 'idle' ? 'Search a route to see live prices. ' : ''}To add a ride to a customer trip, use <span className="font-bold text-ink">Add transfer</span> or <span className="font-bold text-ink">Car with driver</span> on a day in the builder.</p>}
+        {state !== 'loading' && <p className="text-sm text-[rgb(var(--text-secondary))]">{state === 'idle' ? 'Search a route to see live prices. ' : ''}Airport rides here start or end in the city centre. For a ride to the hotel itself, add it from the trip.</p>}
         {state === 'same-city' && <p role="alert" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-sm">Pick two different cities.</p>}
         {state === 'loading' && <p role="status" className="py-10 text-center text-sm text-[rgb(var(--text-secondary))]"><Spinner size="sm" className="inline mr-2" />Searching live rides…</p>}
         {state === 'error' && <p role="alert" className="rounded-md border border-warning-500/30 bg-amber-50 text-amber-700 px-3 py-2 text-sm">Live prices couldn&apos;t load. Try again in a minute.</p>}
@@ -211,6 +214,10 @@ export function TransferSearch({ heroImg, defaults = {} }: { heroImg?: string | 
                   <div className="text-right shrink-0">
                     {customer && <p className="label">Customer price (est.)</p>}
                     <p className="money text-[17px] text-ink">{money(t.pricePaise)}</p>
+                    {(t.leamigo || t.leamigoRental) && searched && (
+                      <AddToTripButton className="mt-2" item={{ transfer: t }} label={t.kind === 'rental' ? `Car with driver in ${cityInfo(searched.city).name}` : `${t.fromName} to ${t.toName}`}
+                        need={{ kind: t.kind, date: searched.date, cityCode: searched.city, fromCityCode: searched.fromCity, adults: searched.pax, children: 0, headsOnly: true }} />
+                    )}
                     {searched?.roundTrip && t.kind !== 'rental' && <p className="text-[11px] text-[rgb(var(--text-secondary))] max-w-[160px]">both ways · quote only, book each way from the trip</p>}
                   </div>
                 </li>

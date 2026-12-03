@@ -22,6 +22,8 @@ export interface PriceOptions {
 
 export interface PriceBreakdown {
   stays: number; transfers: number; activities: number; flights: number; visa: number;
+  /** The agency's own items: quoted to the customer, never paid from the wallet. */
+  own: number;
   /** Supplier-net total of the trip: what markup is added to. */
   total: number;
   /** The part paid from the agency wallet at booking: stays + transfers + activities. */
@@ -46,7 +48,10 @@ export function validateItineraryPrices(it: PricedTrip): void {
     if (d.stay && !ok(d.stay.hotel?.pricePerNightPaise)) throw new ItineraryPriceError();
   }
   for (const day of it.days ?? []) {
-    for (const inc of day.inclusions ?? []) if (inc.kind === 'transfer' && !ok(inc.transfer?.pricePaise)) throw new ItineraryPriceError();
+    for (const inc of day.inclusions ?? []) {
+      if (inc.kind === 'transfer' && !ok(inc.transfer?.pricePaise)) throw new ItineraryPriceError();
+      if (inc.kind === 'own' && (!ok(inc.item?.pricePaise) || typeof inc.item.name !== 'string' || !inc.item.name.trim() || inc.item.name.length > 120)) throw new ItineraryPriceError();
+    }
     for (const slot of ['morning', 'afternoon', 'evening'] as const) {
       const act = day[slot];
       if (act && !ok(act.pricePaise)) throw new ItineraryPriceError();
@@ -62,10 +67,10 @@ export function validateItineraryPrices(it: PricedTrip): void {
 
 /** Line-by-line supplier-net totals in paise. Does not validate: call validateItineraryPrices first on untrusted input. */
 export function itineraryPriceBreakdown(it: PricedTrip, opts: PriceOptions = {}): PriceBreakdown {
-  let stays = 0, transfers = 0, activities = 0, flights = 0, visa = 0;
+  let stays = 0, transfers = 0, activities = 0, flights = 0, visa = 0, own = 0;
   for (const d of it.destinations ?? []) if (d.stay) stays += d.stay.hotel.pricePerNightPaise * d.nights;
   for (const day of it.days ?? []) {
-    for (const inc of day.inclusions ?? []) if (inc.kind === 'transfer') transfers += inc.transfer.pricePaise;
+    for (const inc of day.inclusions ?? []) { if (inc.kind === 'transfer') transfers += inc.transfer.pricePaise; else if (inc.kind === 'own') own += inc.item.pricePaise; }
     for (const slot of ['morning', 'afternoon', 'evening'] as const) {
       const act = day[slot]; if (act) activities += act.pricePaise;
     }
@@ -75,7 +80,7 @@ export function itineraryPriceBreakdown(it: PricedTrip, opts: PriceOptions = {})
   else for (const v of included) visa += v.pricePaise ?? 0;
   if (it.flights) flights = it.flights.totalPaise + (it.flights.return?.totalPaise ?? 0);
   const wallet = stays + transfers + activities;
-  return { stays, transfers, activities, flights, visa, total: wallet + flights + visa, wallet };
+  return { stays, transfers, activities, flights, visa, own, total: wallet + flights + visa + own, wallet };
 }
 
 /** Supplier-net total of the trip in paise (what the agency markup goes on). */
@@ -110,7 +115,7 @@ export function walletDebitPaise(args: {
   // The stored net may hold visa as line prices (old rows) or as the agency fee (new rows): take out the larger.
   const visaStored = Math.max(lines.visa, itineraryPriceBreakdown(it, { visaFeePaise }).visa);
   const insuranceStored = it.insurance?.included && ok(it.insurance.pricePaise) ? it.insurance.pricePaise : 0;
-  const storedWallet = storedNetPaise - BigInt(lines.flights + visaStored + insuranceStored);
+  const storedWallet = storedNetPaise - BigInt(lines.flights + visaStored + insuranceStored + lines.own);
   let net = (storedWallet > BigInt(lines.wallet) ? storedWallet : BigInt(lines.wallet)) + BigInt(change);
   if (net < BigInt(liveNet)) net = BigInt(liveNet);
   return net;

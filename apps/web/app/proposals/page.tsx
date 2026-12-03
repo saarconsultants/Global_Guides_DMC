@@ -13,9 +13,10 @@ import { emailIsLive } from '@/lib/email/resend';
 import { formatTripDate, formatDateIST, todayIST } from '@/lib/format';
 import { getDisplayMoney } from '@/lib/money-server';
 import { formatDateRange } from '@/lib/utils';
-import { FileText, ExternalLink, Copy, Download, GitBranch, FileCheck, ChevronLeft, ChevronRight } from 'lucide-react';
+import { FileText, ExternalLink, Copy, Download, GitBranch, FileCheck, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FilterBar, FilterChip } from '@/components/ui/filter-bar';
 import { duplicateProposalAction } from '@/app/actions/duplicate-proposal';
+import { deleteDraftAction } from '@/app/actions/delete-proposal';
 import { reviseProposalAction } from '@/app/actions/revise-proposal';
 import { BookTripModal } from '@/components/bookings/book-trip';
 import { RowSubmitButton } from '@/components/common/row-submit-button';
@@ -272,6 +273,11 @@ function ProposalActions({ p, emailOn, walletBalance, creditLimit, stacked }: { 
             confirm={`Create version ${p.version + 1} of ${p.code}? ${p.code} will be closed and its customer link will open the new version.${p.status === 'ACCEPTED' ? ' The customer accepted this version, so they will need to accept the new one.' : ''} To make a small change, open the proposal and save it instead.`}
           >
             <RowSubmitButton icon={<GitBranch className="w-3 h-3" />} label="Revise" title={`Create version ${p.version + 1}. The customer's link will open the new version.`} />
+          </ActionForm>
+        )}
+        {p.status === 'DRAFT' && !p.sentAt && !p.firstViewedAt && p.version === 1 && (
+          <ActionForm action={deleteDraftAction.bind(null, p.id)} className="inline" destructive confirmLabel="Delete draft" confirm={`Delete draft ${p.code}? This cannot be undone. The lead is kept.`}>
+            <RowSubmitButton icon={<Trash2 className="w-3 h-3" />} label="Delete" pendingLabel="Deleting…" title="Delete this draft" />
           </ActionForm>
         )}
         <form action={duplicateProposalAction.bind(null, p.id)} className="inline">

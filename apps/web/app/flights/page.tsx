@@ -100,7 +100,7 @@ export default async function FlightsPage({ searchParams }: PageProps) {
         )}
 
         {(hasQuery || isMulti) && (
-          <PriceViewProvider view={await searchPriceView()}>
+          <PriceViewProvider view={await searchPriceView()} trip={{ codes: isMulti ? multiLegs.map((l) => l.to) : [sp.to!.toUpperCase()], date: isMulti ? multiLegs[0]!.date : sp.date }}>
             <Suspense key={searchKey} fallback={<ResultsLoading />}>
               <FlightSearchResults sp={sp} multiLegs={multiLegs} isMulti={isMulti} searchKey={searchKey} />
             </Suspense>
@@ -115,6 +115,8 @@ export default async function FlightsPage({ searchParams }: PageProps) {
 async function FlightSearchResults({ sp, multiLegs, isMulti, searchKey }: { sp: SP; multiLegs: Array<{ from: string; to: string; date: string }>; isMulti: boolean; searchKey: string }) {
   // Round-trip only for standalone browsing (not when attaching a single leg).
   const isRoundTrip = !!sp.rdate && !sp.returnTo;
+  // Return tickets (one fare both ways): also offered when a trip is choosing its outbound flight.
+  const wantReturn = /^\d{4}-\d{2}-\d{2}$/.test(sp.rdate ?? '') && sp.rdate! >= (sp.date ?? '') && sp.leg !== 'return';
   const cabin: CabinClass = (CABINS as readonly string[]).includes(sp.cabin ?? '') ? (sp.cabin as CabinClass) : 'ECONOMY';
   const common = {
     adults: Math.min(9, Math.max(1, parseInt(sp.adults ?? '1', 10) || 1)),
@@ -155,10 +157,13 @@ async function FlightSearchResults({ sp, multiLegs, isMulti, searchKey }: { sp: 
     );
   }
 
-  const [results, returnResults] = await Promise.all([
+  const [results, returnResults, tickets] = await Promise.all([
     searchFlights({ legs: [{ fromIATA: sp.from!.toUpperCase(), toIATA: sp.to!.toUpperCase(), date: sp.date! }], ...common }).then(priced).catch(failed('supplier error')),
     isRoundTrip
       ? searchFlights({ legs: [{ fromIATA: sp.to!.toUpperCase(), toIATA: sp.from!.toUpperCase(), date: sp.rdate! }], ...common }).then(priced).catch(failed('return leg supplier error'))
+      : Promise.resolve(null),
+    wantReturn
+      ? searchFlights({ legs: [{ fromIATA: sp.from!.toUpperCase(), toIATA: sp.to!.toUpperCase(), date: sp.date! }, { fromIATA: sp.to!.toUpperCase(), toIATA: sp.from!.toUpperCase(), date: sp.rdate! }], ...common }).then(priced).catch(failed('return ticket supplier error'))
       : Promise.resolve(null),
   ]);
 
@@ -185,6 +190,14 @@ async function FlightSearchResults({ sp, multiLegs, isMulti, searchKey }: { sp: 
         <Pill variant={sample ? 'warning' : 'live'}>{sample ? 'Sample fares · not live' : 'Live fares'}</Pill>
       </div>
       {sample && <SampleNotice />}
+      {tickets && !('error' in tickets) && tickets.source === 'live' && tickets.offers.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="text-[18px] font-extrabold text-ink">Return tickets</h2>
+          <p className="text-[13px] text-[rgb(var(--text-secondary))]">One fare covers both directions.{sp.returnTo ? ' Picking one fills both flights on the trip.' : ''}</p>
+          <FlightResults result={tickets} returnTo={sp.returnTo} cabin={cabin} leg="outbound" />
+        </div>
+      )}
+      {tickets && 'error' in tickets && <p role="status" className="text-xs text-amber-700">Return tickets couldn&apos;t load. The one-way fares are below.</p>}
       {isRoundTrip && <OneWayNote />}
       <div className="space-y-3">
         {isRoundTrip && <h2 className="text-[18px] font-extrabold text-ink inline-flex items-center gap-3">Outbound <RouteCode codes={[sp.from!.toUpperCase(), sp.to!.toUpperCase()]} /><span className="font-mono text-sm font-bold text-[rgb(var(--text-secondary))] tnum">{formatDateShort(sp.date!)}</span></h2>}
@@ -213,7 +226,7 @@ function SampleNotice() {
 
 /** Round trips and multi-city are searched one flight at a time. */
 function OneWayNote() {
-  return <p className="text-xs text-[rgb(var(--text-secondary))]">Each flight is priced as a separate one-way fare. A return or multi-city ticket booked together can be cheaper.</p>;
+  return <p className="text-xs text-[rgb(var(--text-secondary))]">Each flight is priced as a separate one-way fare. A ticket booked together can be cheaper.</p>;
 }
 
 function ResultsLoading() {

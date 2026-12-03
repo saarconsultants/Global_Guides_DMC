@@ -8,13 +8,13 @@ import type { Activity, ActivityOptionChoice, FlightLeg, Hotel, Itinerary, Stay,
 import type { MarkupConfig } from '@/lib/markup';
 import { itineraryNetPaise } from './price';
 
-export interface SellPcts { HOTEL: number; TRANSFER: number; ACTIVITY: number; FLIGHT: number; VISA: number }
+export interface SellPcts { HOTEL: number; TRANSFER: number; ACTIVITY: number; FLIGHT: number; VISA: number; /** The agency's own items: always the default. */ OWN: number }
 type Scale = (paise: number) => number;
 
 /** The % each product's lines carry for a counsellor: the product override, else the agency default. */
 export function sellPcts(cfg: Pick<MarkupConfig, 'defaultPct' | 'productPct'>): SellPcts {
-  const at = (k: keyof SellPcts) => cfg.productPct[k] ?? cfg.defaultPct;
-  return { HOTEL: at('HOTEL'), TRANSFER: at('TRANSFER'), ACTIVITY: at('ACTIVITY'), FLIGHT: at('FLIGHT'), VISA: at('VISA') };
+  const at = (k: Exclude<keyof SellPcts, 'OWN'>) => cfg.productPct[k] ?? cfg.defaultPct;
+  return { HOTEL: at('HOTEL'), TRANSFER: at('TRANSFER'), ACTIVITY: at('ACTIVITY'), FLIGHT: at('FLIGHT'), VISA: at('VISA'), OWN: cfg.defaultPct };
 }
 
 export const upBy = (pct: number): Scale => (n) => Math.round((n * (100 + pct)) / 100);
@@ -56,7 +56,7 @@ const scaleLeg = (l: FlightLeg, f: Scale): FlightLeg => ({ ...l, totalPaise: num
 /** Every price line of a trip, up to the counsellor's customer level or back down to net. Totals are re-added. */
 export function scaleItinerary(it: Itinerary, p: SellPcts, dir: 'up' | 'down'): Itinerary {
   const by = dir === 'up' ? upBy : downBy;
-  const h = by(p.HOTEL), t = by(p.TRANSFER), a = by(p.ACTIVITY), fl = by(p.FLIGHT), v = by(p.VISA);
+  const h = by(p.HOTEL), t = by(p.TRANSFER), a = by(p.ACTIVITY), fl = by(p.FLIGHT), v = by(p.VISA), o = by(p.OWN);
   const stay = (s?: Stay) => s && { ...s, hotel: scaleHotel(s.hotel, h) };
   const act = (x?: Activity) => x && scaleActivity(x, a);
   const out: Itinerary = {
@@ -64,7 +64,7 @@ export function scaleItinerary(it: Itinerary, p: SellPcts, dir: 'up' | 'down'): 
     destinations: (it.destinations ?? []).map((d) => ({ ...d, stay: stay(d.stay), removedStay: stay(d.removedStay) })),
     days: (it.days ?? []).map((d) => ({
       ...d, morning: act(d.morning), afternoon: act(d.afternoon), evening: act(d.evening),
-      inclusions: (d.inclusions ?? []).map((i) => (i.kind === 'transfer' ? { ...i, transfer: scaleTransfer(i.transfer, t) } : i)),
+      inclusions: (d.inclusions ?? []).map((i) => (i.kind === 'transfer' ? { ...i, transfer: scaleTransfer(i.transfer, t) } : i.kind === 'own' ? { ...i, item: { ...i.item, pricePaise: num(i.item.pricePaise, o) } } : i)),
     })),
     flights: it.flights && { ...scaleLeg(it.flights, fl), return: it.flights.return && scaleLeg(it.flights.return, fl) },
     visa: (it.visa ?? []).map((x) => ({ ...x, pricePaise: num(x.pricePaise, v) })),

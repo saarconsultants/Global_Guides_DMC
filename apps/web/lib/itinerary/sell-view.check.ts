@@ -11,7 +11,7 @@ import { resolveTripMarkup } from '@/lib/markup';
 for (const pct of [0, 7.5, 12, 15, 18, 33.3, 100]) for (let n = 0; n < 20_000; n += 37) assert.equal(downBy(pct)(upBy(pct)(n)), n, `${n} @ ${pct}%`);
 
 const pcts = sellPcts({ defaultPct: 18, productPct: { HOTEL: 12, FLIGHT: 5 } });
-assert.deepEqual(pcts, { HOTEL: 12, TRANSFER: 18, ACTIVITY: 18, FLIGHT: 5, VISA: 18 });
+assert.deepEqual(pcts, { HOTEL: 12, TRANSFER: 18, ACTIVITY: 18, FLIGHT: 5, VISA: 18, OWN: 18 });
 
 const net: any = {
   id: 't', intake: { rooms: [{ adults: 2, children: 0 }], departureDate: '2027-01-10' },

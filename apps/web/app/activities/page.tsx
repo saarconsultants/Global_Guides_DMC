@@ -136,7 +136,7 @@ async function ActivityResults({ city, from, adults, children, name }: { city: s
           {activities.length === 0 ? (
             <Card><CardContent className="py-12"><EmptyState dense icon={<Sparkles className="w-7 h-7" />} title="No activities found" body="Try a different city." /></CardContent></Card>
           ) : (
-            <PriceViewProvider view={await searchPriceView()}>
+            <PriceViewProvider view={await searchPriceView()} trip={{ codes: [city], date: from }}>
               <ActivitiesBrowser activities={activities} cityName={cityName} cityCode={city} travellers={nAdults} childCount={nChildren} date={from} />
             </PriceViewProvider>
           )}

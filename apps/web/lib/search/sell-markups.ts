@@ -1,25 +1,27 @@
 // Server-only: the markups the search screens use for their "Customer price" view.
 // Same rule as the hotel compare link: the product override from Settings → Sales, else the
-// agency default. Destination and season rules are not applied here, so the screen calls it an estimate.
+// agency default. A matching destination or season rule replaces it, as when the trip is saved. Still an estimate: the whole trip decides.
 
 import { db } from '@/lib/db/client';
 import { getActor, type ActorContext } from '@/lib/auth/ctx';
 import { can } from '@/lib/auth/permissions';
-import { parseProductMarkup } from '@/lib/markup';
-import { sellPcts, type SellPcts } from '@/lib/itinerary/sell-view';
+import { parseMarkupRules, parseProductMarkup, type MarkupRule } from '@/lib/markup';
+import { counsellorMarkup, sellPcts, type SellPcts } from '@/lib/itinerary/sell-view';
 import { sellMarkups, type SearchProduct } from './price-math';
 
-export interface SearchPriceView { markups: Record<SearchProduct, number>; canSeeNet: boolean }
+/** `rules` are destination/season rules; for a counsellor each carries only its ratio to the default, never the %. */
+export interface SearchPriceView { markups: Record<SearchProduct, number>; canSeeNet: boolean; rules: MarkupRule[] }
 
 export async function searchPriceView(): Promise<SearchPriceView> {
   const actor = await getActor();
+  const agency = actor?.agencyId
+    ? await db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupConfigJson: true, markupRulesJson: true } })
+    : null;
+  const rules = parseMarkupRules(agency?.markupRulesJson);
   // A counsellor never sees net cost: the server already sends them customer prices (counsellorSellPcts),
   // so their screens add nothing and never receive the markup %.
-  if (!can(actor?.role, 'cost.view')) return { markups: { HOTEL: 0, FLIGHT: 0, ACTIVITY: 0, TRANSFER: 0 }, canSeeNet: false };
-  const agency = actor?.agencyId
-    ? await db.agency.findUnique({ where: { id: actor.agencyId }, select: { markupPct: true, markupConfigJson: true } })
-    : null;
-  return { markups: sellMarkups(agency?.markupPct, agency?.markupConfigJson), canSeeNet: true };
+  if (!can(actor?.role, 'cost.view')) return { markups: { HOTEL: 0, FLIGHT: 0, ACTIVITY: 0, TRANSFER: 0 }, canSeeNet: false, rules: counsellorMarkup({ defaultPct: agency?.markupPct ?? 15, productPct: {}, rules }).rules };
+  return { markups: sellMarkups(agency?.markupPct, agency?.markupConfigJson), canSeeNet: true, rules };
 }
 
 /**

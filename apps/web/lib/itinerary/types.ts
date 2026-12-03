@@ -159,7 +159,11 @@ export interface ActivityOptionChoice {
 
 export type DayInclusion =
   | { kind: 'transfer'; transfer: Transfer }
+  | { kind: 'own'; item: OwnItem }
   | { kind: 'note'; text: string };
+
+/** Something the agency arranges itself. The price is the agency's cost; markup goes on top. Never charged to the wallet. */
+export interface OwnItem { id: string; name: string; pricePaise: number }
 
 export interface Day {
   dayNo: number;
@@ -194,6 +198,8 @@ export interface InsuranceItem {
 }
 
 export interface FlightLeg {
+  /** Set on a return leg whose fare is already inside the outbound's (one return ticket). Its totalPaise is 0. */
+  bundled?: boolean;
   segments: Array<{
     airlineCode: string;
     airlineName: string;

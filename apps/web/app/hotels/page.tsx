@@ -164,7 +164,7 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
         </p>
         {(hotels.length > 0 || state === 'none') && <Pill variant={badge.variant} className="max-w-full whitespace-normal text-left leading-tight">{badge.label}</Pill>}
       </div>
-      <PriceViewProvider view={priceView}>
+      <PriceViewProvider view={priceView} trip={{ codes: [city], date: checkin }}>
       <HotelResults
         hotels={hotels} nights={nights} checkin={checkin} adults={adults}
         initialFilters={{ board: sp.board, refundable: sp.refundable === '1', sort: sp.sort }}

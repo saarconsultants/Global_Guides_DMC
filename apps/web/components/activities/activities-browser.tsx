@@ -9,6 +9,7 @@ import { ImageWithFallback } from '@/components/common/image-with-fallback';
 import { ExpandableText } from '@/components/common/expandable-text';
 import { useSearchMoney } from '@/components/search/price-view';
 import { Clock, MapPin, Tag, Ticket } from 'lucide-react';
+import { AddToTripButton } from '@/components/itinerary/add-to-trip';
 import type { Activity } from '@/lib/itinerary/types';
 import { supplierOf, fmtDuration, unitPrice, listOnlyLabel } from '@/lib/activities/format';
 import { ActivityInfo, ActivityOptions, ListingCheck } from '@/components/activities/activity-info';
@@ -140,7 +141,7 @@ export function ActivitiesBrowser({ activities, cityName, cityCode, travellers, 
                 </>
               )}
               <div className="text-right space-y-1.5">
-                <p className="text-xs text-[rgb(var(--text-secondary))] max-w-[240px] ml-auto">To attach it to a trip, use <span className="font-bold text-ink">Add activity</span> on any day in the builder.</p>
+                {date && cityCode && !cityCode.startsWith('LM-') && !d.listOnly && supplierOf(d) && <div><AddToTripButton item={{ activity: d }} label={d.name} need={{ kind: 'activity', date, cityCode, adults: travellers, children: childCount }} /></div>}
                 {tripHref && <Link href={tripHref as any} className="inline-flex items-center min-h-10 px-4 rounded-md border border-border text-sm font-semibold text-ink hover:border-border-strong">Plan a trip to {cityName}</Link>}
               </div>
             </div>

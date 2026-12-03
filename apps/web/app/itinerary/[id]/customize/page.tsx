@@ -20,6 +20,7 @@ import type { Hotel, Itinerary } from '@/lib/itinerary/types';
 import { findCityCodeByName } from '@/lib/cities';
 import { cityInfo } from '@/lib/itinerary/mock-inventory';
 import { CurrencyProvider, useCurrency, useMoney } from '@/components/providers/currency-provider';
+import { ITEM_HANDOFF_KEY, type PendingItem } from '@/lib/itinerary/add-to-trip';
 import { saveProposalAction } from '@/app/actions/save-proposal';
 import { leadContactAction } from '@/app/actions/leads';
 import { loadItineraryByIdAction } from '@/app/actions/load-itinerary';
@@ -53,6 +54,8 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
   const setArrivalDetails = useItineraryStore((s) => s.setArrivalDetails);
   const setDepartureDetails = useItineraryStore((s) => s.setDepartureDetails);
   const setNarrative = useItineraryStore((s) => s.setNarrative);
+  const addOwnItem = useItineraryStore((s) => s.addOwnItem);
+  const removeOwnItem = useItineraryStore((s) => s.removeOwnItem);
   const [saveOpen, setSaveOpen] = useState(false);
   // A first save gives the trip a proposal id; the address changes only when the share dialog closes,
   // because changing it while open re-renders the page and drops the dialog's share step.
@@ -175,13 +178,36 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
         toast.success('Return flight attached', `${selection.segments[0].airlineName} · ${money(selection.totalPaise)} added.`);
       } else {
         setFlight(id, selection);
-        toast.success('Outbound flight attached', `${selection.segments[0].airlineName} · ${money(selection.totalPaise)} added.`);
+        toast.success(selection.return ? 'Return ticket attached' : 'Outbound flight attached', `${selection.segments[0].airlineName} · ${money(selection.totalPaise)} added.`);
       }
       sessionStorage.removeItem('gg-pending-flight');
     } catch (e) {
       console.error('flight handoff parse failed', e);
     }
   }, [itinerary, id, locked, setFlight, setReturnFlight]);
+
+  // An activity or ride picked on a search page ("Add to a trip"): put it on its day, once. Saving is up to the agent.
+  useEffect(() => {
+    if (!itinerary) return;
+    try {
+      const raw = sessionStorage.getItem(ITEM_HANDOFF_KEY);
+      const item = raw ? (JSON.parse(raw) as PendingItem) : null;
+      if (!item || item.itineraryId !== id) return;
+      sessionStorage.removeItem(ITEM_HANDOFF_KEY);
+      const day = itinerary.days.find((d) => d.dayNo === item.dayNo);
+      if (locked || !day) { toast.error('Could not add it', 'This trip can no longer be changed, or the day was removed.'); return; }
+      if ('activity' in item) {
+        if (day[item.slot]) { toast.error('Could not add it', `The ${item.slot} of day ${item.dayNo} is already taken.`); return; }
+        setActivity(id, item.dayNo, item.slot, item.activity);
+      } else {
+        // One airport or city-to-city ride a day: the new one takes the old one's place.
+        const same = day.inclusions.find((i) => i.kind === 'transfer' && i.transfer.kind === item.transfer.kind && i.transfer.kind !== 'rental');
+        if (same?.kind === 'transfer') removeInclusion(id, item.dayNo, same.transfer.id);
+        addTransfer(id, item.dayNo, item.transfer);
+      }
+      toast.success(`Added to day ${item.dayNo}`, 'Save the trip to keep it.');
+    } catch (e) { console.error('item handoff failed', e); }
+  }, [itinerary, id, locked, setActivity, addTransfer, removeInclusion]);
 
   if (!itinerary && hydrateFailed) return (
     <div className="min-h-[60vh] flex items-center justify-center px-6">
@@ -293,7 +319,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                     d.setDate(d.getDate() + totalNightsLocal);
                     return d.toISOString().slice(0, 10);
                   })();
-                  const outboundSearchHref = `/flights?from=${fromIATA}&to=${toIATA}&date=${itinerary.intake.departureDate}&${flightPax}&returnTo=${id}&leg=outbound`;
+                  const outboundSearchHref = `/flights?from=${fromIATA}&to=${toIATA}&date=${itinerary.intake.departureDate}&${flightPax}&rdate=${returnDate}&returnTo=${id}&leg=outbound`;
                   const returnSearchHref   = `/flights?from=${lastIATA}&to=${fromIATA}&date=${returnDate}&${flightPax}&returnTo=${id}&leg=return`;
 
                   if (!itinerary.flights) {
@@ -326,7 +352,7 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                           <SelectedFlightCard
                             flight={{ ...itinerary.flights.return }}
                             searchHref={returnSearchHref}
-                            onRemove={() => { const prev = itinerary.flights?.return; removeWithUndo('Return flight removed', () => setReturnFlight(id, undefined), () => setReturnFlight(id, prev)); }}
+                            onRemove={() => { const prev = itinerary.flights?.return; if (prev?.bundled) { const all = itinerary.flights; removeWithUndo('Return ticket removed', () => setFlight(id, undefined), () => setFlight(id, all)); return; } removeWithUndo('Return flight removed', () => setReturnFlight(id, undefined), () => setReturnFlight(id, prev)); }}
                           />
                         </div>
                       ) : (
@@ -400,6 +426,11 @@ export default function CustomizePage({ params }: { params: Promise<{ id: string
                     childAges={itinerary.intake.rooms.flatMap((r) => (r.childAges ?? []).slice(0, r.children ?? 0))}
                     onAddTransfer={(t) => { addTransfer(itinerary.id, d.dayNo, t); }}
                     onReplaceTransfer={(oldId, t) => { removeInclusion(itinerary.id, d.dayNo, oldId); addTransfer(itinerary.id, d.dayNo, t); }}
+                    onAddOwn={(item) => { addOwnItem(itinerary.id, d.dayNo, item); toast.success('Item added', `"${item.name}" is on day ${d.dayNo}.`); }}
+                    onRemoveOwn={(oid) => {
+                      const inc = d.inclusions.find((i) => i.kind === 'own' && i.item.id === oid);
+                      removeWithUndo('Item removed', () => removeOwnItem(itinerary.id, d.dayNo, oid), () => { if (inc?.kind === 'own') addOwnItem(itinerary.id, d.dayNo, inc.item); });
+                    }}
                     onSetActivity={(slot, a) => {
                       setActivity(itinerary.id, d.dayNo, slot, a);
                       if (a) toast.success(`Added "${a.name}" to Day ${d.dayNo} ${slot}`);

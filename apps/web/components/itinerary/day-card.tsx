@@ -12,7 +12,8 @@ import { AddActivityModal } from './add-activity-modal';
 import { FlightDetailsModal } from './flight-details-modal';
 import { AddTransferModal } from './add-transfer-modal';
 import { AddRentalModal } from './add-rental-modal';
-import type { Transfer } from '@/lib/itinerary/types';
+import { OwnItemDialog } from './own-item-dialog';
+import type { OwnItem, Transfer } from '@/lib/itinerary/types';
 import { formatWeekdayDate } from '@/lib/utils';
 import { INDICATIVE_LABEL, isIndicativeActivity, isIndicativeTransfer, pickupBeforeFlight, vehicleLabel } from '@/lib/itinerary/display';
 
@@ -33,6 +34,8 @@ interface Props {
   onRemoveTransfer: (transferId: string) => void;
   onAddTransfer?: (transfer: Transfer) => void;
   onReplaceTransfer?: (oldId: string, transfer: Transfer) => void;
+  onAddOwn?: (item: OwnItem) => void;
+  onRemoveOwn?: (id: string) => void;
   onSetArrivalDetails?:   (details: { flightNumber: string; arrivalTime: string }) => void;
   onSetDepartureDetails?: (details: { flightNumber: string; departureTime: string }) => void;
   /** Lets the agent write the day's text in their own words. */
@@ -49,7 +52,7 @@ const heading = (d: Day) => {
   return `Stay in ${d.cityName}`;
 };
 
-export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.narrative, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, childAges, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onSetArrivalDetails, onSetDepartureDetails, onSetNarrative, arrivalPrefill, departurePrefill }: Props) {
+export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.narrative, hotelAtlasCode, hotelCoords, airportCode, airportName, paxAdults, paxChildren, childAges, onSetActivity, onRemoveTransfer, onAddTransfer, onReplaceTransfer, onAddOwn, onRemoveOwn, onSetArrivalDetails, onSetDepartureDetails, onSetNarrative, arrivalPrefill, departurePrefill }: Props) {
   const money = useMoney();
   const [slotOpen, setSlotOpen] = useState<'morning'|'afternoon'|'evening' | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -58,6 +61,7 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.n
   const [changing, setChanging] = useState<Transfer | undefined>();   // the transfer being swapped, if any
   const [rentalOpen, setRentalOpen] = useState(false);
   const [textOpen, setTextOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
   const [draft, setDraft] = useState('');
 
   // Does this day already have a transfer matching its type? Arrival/departure days
@@ -175,6 +179,14 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.n
           {day.inclusions.length > 0 && (
             <ul className="mt-4 divide-y divide-dashed divide-border-subtle">
               {day.inclusions.map((inc, i) => {
+                if (inc.kind === 'own') return (
+                  <li key={inc.item.id} className="py-2.5 text-sm flex items-center gap-3">
+                    <span className="w-5 inline-flex justify-center shrink-0 text-[rgb(var(--text-tertiary))]"><Plus className="w-4 h-4" aria-hidden /></span>
+                    <span className="min-w-0 flex-1"><span className="block font-bold text-ink text-[13.5px] break-words">{inc.item.name}</span><span className="block text-[12px] text-[rgb(var(--text-secondary))]">Arranged by your agency. Not paid from the wallet.</span></span>
+                    <span className="money text-[13.5px] text-ink">{money(inc.item.pricePaise)}</span>
+                    {onRemoveOwn && <button type="button" onClick={() => onRemoveOwn(inc.item.id)} aria-label={`Remove ${inc.item.name}, day ${day.dayNo}`} className="hit-area w-7 h-7 inline-flex items-center justify-center rounded-md text-[rgb(var(--text-tertiary))] hover:text-danger-500 hover:bg-danger-100"><X className="w-4 h-4" aria-hidden /></button>}
+                  </li>
+                );
                 if (inc.kind !== 'transfer') return null;
                 const t = inc.transfer;
                 const pickupOff = (t.kind === 'arrival' || t.kind === 'departure') && t.leamigo && expectedPickup && t.leamigo.pickupTime.slice(0, 5) !== expectedPickup;
@@ -221,11 +233,12 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.n
           )}
         </div>
 
-        {(firstFreeSlot || showRental || showAddTransfer) && (
+        {(firstFreeSlot || showRental || showAddTransfer || onAddOwn) && (
           <footer className="border-t-2 border-dashed border-border-subtle bg-surface-2/50 px-5 py-3 flex flex-wrap items-center gap-2">
             {firstFreeSlot && (
               <Button size="sm" variant="secondary" onClick={() => setSlotOpen(firstFreeSlot)} className="gap-1.5"><Plus className="w-3.5 h-3.5" />Add activity in {day.cityName}</Button>
             )}
+            {onAddOwn && <Button size="sm" variant="secondary" onClick={() => setOwnOpen(true)} className="gap-1.5"><Plus className="w-3.5 h-3.5" />Your own item</Button>}
             {showRental && (
               <Button size="sm" variant="secondary" onClick={() => setRentalOpen(true)} className="gap-1.5"><Car className="w-3.5 h-3.5" />Car with driver</Button>
             )}
@@ -235,6 +248,8 @@ export function DayCard({ day, hotelNameForOvernight, hotelName, dayText = day.n
           </footer>
         )}
       </article>
+
+      {ownOpen && onAddOwn && <OwnItemDialog dayNo={day.dayNo} onClose={() => setOwnOpen(false)} onAdd={onAddOwn} />}
 
       {slotOpen && (
         <AddActivityModal

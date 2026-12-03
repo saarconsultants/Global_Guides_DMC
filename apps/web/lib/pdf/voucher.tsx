@@ -131,7 +131,7 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, customerName, pnrs
   };
   const agencyStays = it.destinations.filter((d) => d.stay && !trackedHotels.has(d.stay.hotel.id));
   const agencyTransfers = it.days.flatMap((d) => (d.inclusions ?? []).flatMap((inc, i) => (inc.kind === 'transfer' && !trackedKeys.has(`${d.dayNo}:${i}`) ? [{ date: d.date, t: inc.transfer }] : [])));
-  const agencyActivities = it.days.flatMap((d) => (['morning', 'afternoon', 'evening'] as const).flatMap((sl) => (d[sl] && !trackedKeys.has(`${d.dayNo}:${sl}`) ? [{ date: d.date, name: d[sl]!.name }] : [])));
+  const agencyActivities = it.days.flatMap((d) => [...(['morning', 'afternoon', 'evening'] as const).flatMap((sl) => (d[sl] && !trackedKeys.has(`${d.dayNo}:${sl}`) ? [{ date: d.date, name: d[sl]!.name }] : [])), ...(d.inclusions ?? []).flatMap((i) => (i.kind === 'own' ? [{ date: d.date, name: i.item.name }] : []))]);
   const hasAgencyItems = agencyStays.length + agencyTransfers.length + agencyActivities.length > 0 || !!it.flights;
   const confirmedCount = hb.length + us.length + lm.length;
   // "Arranged by" cards, each kept whole on one page.

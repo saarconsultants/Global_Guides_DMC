@@ -26,7 +26,8 @@ export async function searchFlights(input: FlightSearchInput): Promise<FlightSea
     // Made-up sample fares are for local development only: on a real deployment a missing
     // key is an outage, which every caller already shows as "fares unavailable".
     if (process.env.NODE_ENV === 'production') throw new TripjackHttpError(503, '');
-    return mockResult(input);
+    // No sample return tickets: the one-way samples already show the layout.
+    return input.legs.length > 1 ? { searchedAt: new Date().toISOString(), offers: [], source: 'mock' } : mockResult(input);
   }
 
   const key = cacheKey(input);
@@ -105,26 +106,42 @@ function mockResult(input: FlightSearchInput): FlightSearchResult {
   return fx;
 }
 
-export function normalise(raw: any, input: Pick<FlightSearchInput, 'adults' | 'children' | 'infants'>): FlightSearchResult {
+const segmentOf = (s: any): Segment => ({
+  id: String(s.id),
+  airlineCode: s?.fD?.aI?.code ?? s?.fD?.al?.code ?? '',
+  airlineName: s?.fD?.aI?.name ?? s?.fD?.al?.name ?? '',
+  isLcc: !!(s?.fD?.aI?.isLcc ?? s?.fD?.al?.isLcc),
+  flightNumber: s?.fD?.fN ?? '',
+  equipment: s?.fD?.eT,
+  departureAirport: s?.da ?? { code: '' },
+  arrivalAirport: s?.aa ?? { code: '' },
+  departureAt: s?.dt ?? '',
+  arrivalAt: s?.at ?? '',
+  durationMin: Number(s?.duration ?? 0),
+});
+
+/** Segments split into the way out and the way back. The supplier marks return segments (isRs). Without both, it is not a return ticket. */
+export function splitReturn(sis: any[], back: { fromIATA: string; toIATA: string }): { out: any[]; ret: any[] } | null {
+  const out = sis.filter((s) => !s?.isRs), ret = sis.filter((s) => s?.isRs);
+  if (!out.length || !ret.length) return null;
+  // The way back must end where the trip began: anything else is not the ticket that was asked for.
+  const ends = [ret[ret.length - 1]?.aa?.code, ret[ret.length - 1]?.aa?.cityCode];
+  return ends.includes(back.toIATA.toUpperCase()) ? { out, ret } : null;
+}
+
+export function normalise(raw: any, input: Pick<FlightSearchInput, 'adults' | 'children' | 'infants'> & { legs?: FlightSearchInput['legs'] }): FlightSearchResult {
   // Built from a real Tripjack v1 air-search-all response (2026-05).
   // Tripjack's flight-search uses `aI` for airline (note: post-booking docs use `al` — inconsistent across their APIs).
   const offers: FlightOffer[] = [];
-  const tripInfos: any[] = raw?.searchResult?.tripInfos?.ONWARD ?? raw?.tripInfos ?? [];
+  // A return search also answers one-way lists; only COMBO holds return tickets priced as one fare.
+  const isReturn = input.legs?.length === 2 && input.legs[1]!.toIATA.toUpperCase() === input.legs[0]!.fromIATA.toUpperCase();
+  const infos = raw?.searchResult?.tripInfos;
+  const tripInfos: any[] = isReturn ? infos?.COMBO ?? [] : infos?.ONWARD ?? raw?.tripInfos ?? [];
   for (const t of tripInfos) {
     const sis: any[] = t?.sI ?? [];
-    const segments: Segment[] = sis.map((s) => ({
-      id: String(s.id),
-      airlineCode: s?.fD?.aI?.code ?? s?.fD?.al?.code ?? '',
-      airlineName: s?.fD?.aI?.name ?? s?.fD?.al?.name ?? '',
-      isLcc: !!(s?.fD?.aI?.isLcc ?? s?.fD?.al?.isLcc),
-      flightNumber: s?.fD?.fN ?? '',
-      equipment: s?.fD?.eT,
-      departureAirport: s?.da ?? { code: '' },
-      arrivalAirport: s?.aa ?? { code: '' },
-      departureAt: s?.dt ?? '',
-      arrivalAt: s?.at ?? '',
-      durationMin: Number(s?.duration ?? 0),
-    }));
+    const split = isReturn ? splitReturn(sis, input.legs![1]!) : null;
+    if (isReturn && !split) continue;
+    const segments: Segment[] = (split?.out ?? sis).map(segmentOf);
     // shortcut: uses the first fare family as Tripjack lists it; picking the cheapest blindly could surface a
     // restricted (corporate/SME) fare. Revisit with a captured live response.
     const tp = t?.totalPriceList?.[0];
@@ -139,6 +156,7 @@ export function normalise(raw: any, input: Pick<FlightSearchInput, 'adults' | 'c
     offers.push({
       priceId: tp?.id ?? '',
       segments,
+      ...(split ? { returnSegments: split.ret.map(segmentOf) } : {}),
       refundable: tp?.fd?.ADULT?.rT === 1,
       cabin,
       fareType: fareId,

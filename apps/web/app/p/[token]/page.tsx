@@ -93,8 +93,8 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
     activityCount += (['morning', 'afternoon', 'evening'] as const).filter((slot) => day[slot]).length;
   }
   const includedVisas = it.visa.filter((v) => v.included);
-  const [staySell, flightSell, transferSell, activitySell, visaSell] =
-    allocate([lines.stays, lines.flights, lines.transfers, lines.activities, lines.visa], sellBeforeTax) as [number, number, number, number, number];
+  const [staySell, flightSell, transferSell, activitySell, visaSell, ownSell] =
+    allocate([lines.stays, lines.flights, lines.transfers, lines.activities, lines.visa, lines.own], sellBeforeTax) as [number, number, number, number, number, number];
   const staySellEach = allocate(stayNet, staySell);
   const [outboundSell, returnSell] = allocate(flightNet, flightSell) as [number, number];
   // Sample (indicative) prices: the same rule as the builder and the PDF (lib/itinerary/display).
@@ -111,6 +111,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
     { label: it.flights?.return ? 'Return flights' : 'Flights', paise: flightSell, indicative: false },
     { label: `Transfers · ${transferCount}`, paise: transferSell, indicative: sampleTransfers },
     { label: `Activities · ${activityCount}`, paise: activitySell, indicative: sampleActivities },
+    { label: 'Other services', paise: ownSell, indicative: false },
     { label: 'Visa assistance', paise: visaSell, indicative: false },
     { label: `GST${taxRates.gstPct ? ` (${taxRates.gstPct}%)` : ''}`, paise: gst, indicative: false },
     { label: `TCS${taxRates.tcsPct ? ` (${taxRates.tcsPct}%)` : ''}`, paise: tcs, indicative: false },
@@ -248,6 +249,8 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
                     <ul className="mt-3 space-y-1.5">
                       {day.inclusions.map((inc, i) => (inc.kind === 'transfer' ? (
                         <li key={i} className="text-sm flex items-start gap-2"><Check className="w-4 h-4 text-success-500 mt-0.5 flex-shrink-0" /><span className="text-[rgb(var(--text-primary))]">{transferLine(inc.transfer)}{isIndicativeTransfer(inc.transfer) && <> <IndicativeTag /></>}</span></li>
+                      ) : inc.kind === 'own' ? (
+                        <li key={i} className="text-sm flex items-start gap-2"><Check className="w-4 h-4 text-success-500 mt-0.5 flex-shrink-0" /><span className="text-[rgb(var(--text-primary))]">{inc.item.name}</span></li>
                       ) : null))}
                     </ul>
                   )}
@@ -269,7 +272,7 @@ export default async function ProposalPublicPage({ params }: { params: Promise<{
             <FlightLegCard label="Outbound" leg={it.flights} sellPaise={outboundSell} cabin={it.flights.cabin} fmt={fmt} />
             {it.flights.return && (
               <div className="mt-3">
-                <FlightLegCard label="Return" leg={it.flights.return} sellPaise={returnSell} cabin={it.flights.return.cabin ?? it.flights.cabin} fmt={fmt} />
+                <FlightLegCard label="Return" leg={it.flights.return} sellPaise={it.flights.return.bundled ? null : returnSell} cabin={it.flights.return.cabin ?? it.flights.cabin} fmt={fmt} />
               </div>
             )}
           </section>
@@ -418,7 +421,7 @@ function AgencyMark({ name, logoUrl }: { name: string; logoUrl?: string | null }
 
 /** Consecutive free days in the same city (no activities, no transfers) fold into one row. */
 function groupFreeDays(days: Day[]): Day[][] {
-  const isFree = (d: Day) => d.type === 'stay' && !d.morning && !d.afternoon && !d.evening && !d.inclusions.some((i) => i.kind === 'transfer');
+  const isFree = (d: Day) => d.type === 'stay' && !d.morning && !d.afternoon && !d.evening && !d.inclusions.some((i) => i.kind === 'transfer' || i.kind === 'own');
   const out: Day[][] = [];
   for (const d of days) {
     const prev = out[out.length - 1];
@@ -448,7 +451,7 @@ function transferLine(t: Transfer) {
   return `${t.fromName} → ${t.toName} (${label})`;
 }
 
-function FlightLegCard({ label, leg, sellPaise, cabin, fmt }: { label: string; leg: { segments: Array<{ airlineCode: string; airlineName: string; flightNumber: string; fromIATA: string; toIATA: string; departureAt: string; arrivalAt: string }>; totalPaise: number }; sellPaise: number; cabin: string; fmt: (p: number | bigint) => string }) {
+function FlightLegCard({ label, leg, sellPaise, cabin, fmt }: { label: string; leg: { segments: Array<{ airlineCode: string; airlineName: string; flightNumber: string; fromIATA: string; toIATA: string; departureAt: string; arrivalAt: string }>; totalPaise: number }; sellPaise: number | null; cabin: string; fmt: (p: number | bigint) => string }) {
   return (
     <div className="rounded-lg bg-surface border border-border-subtle p-4">
       <p className="label mb-2">{label}</p>
@@ -460,7 +463,7 @@ function FlightLegCard({ label, leg, sellPaise, cabin, fmt }: { label: string; l
         </div>
         <div className="text-right">
           <p className="text-xs text-[rgb(var(--text-secondary))]">Total</p>
-          <p className="money text-ink">{fmt(sellPaise)}</p>
+          {sellPaise === null ? <p className="text-xs text-[rgb(var(--text-secondary))]">Included in the return fare</p> : <p className="money text-ink">{fmt(sellPaise)}</p>}
         </div>
       </div>
       <ol className="space-y-2.5">

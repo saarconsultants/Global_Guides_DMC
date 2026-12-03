@@ -102,6 +102,7 @@ function groupByCity(days: Day[], hotelFor: (day: Day) => { mealPlan?: string } 
       const a = day[slot];
       if (a) lines.push({ when: slot[0]!.toUpperCase() + slot.slice(1), text: pdfText(a.leamigo?.startTime ? `${a.leamigo.startTime} · ${a.name}` : a.name), indicative: indicative.activity(a) });
     }
+    for (const i of day.inclusions ?? []) if (i.kind === 'own') lines.push({ when: 'Included', text: pdfText(i.item.name) });
     if (lines.length === 0) {
       const t = dayTransfers[0];
       // Corrected day text: no private-transfer or breakfast promise the trip no longer includes.

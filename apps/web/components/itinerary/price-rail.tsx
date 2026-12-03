@@ -4,7 +4,7 @@ import { useMoney } from '@/components/providers/currency-provider';
 import type { Itinerary } from '@/lib/itinerary/types';
 import { itineraryPriceBreakdown } from '@/lib/itinerary/price';
 import { perHead } from '@/lib/itinerary/display';
-import { Plane, Bed, Car, Sparkles, FileText, ArrowRight } from 'lucide-react';
+import { Plane, Bed, Car, Sparkles, FileText, ArrowRight, Plus } from 'lucide-react';
 
 interface Props { itinerary: Itinerary; onSave: () => void;   saveLabel?: string;
   /** Shown instead of the save button when the proposal can't be edited (booked or closed). */
@@ -29,6 +29,7 @@ export function PriceRail({ itinerary, onSave, saveLabel, lockedNote, canViewCos
     { icon: Bed,         label: 'Stays',             paise: b.stays },
     { icon: Car,         label: 'Transfers',         paise: b.transfers,  muted: b.transfers === 0 },
     { icon: Sparkles,    label: 'Activities',        paise: b.activities, muted: b.activities === 0 },
+    ...(b.own > 0 ? [{ icon: Plus, label: 'Your own items', paise: b.own }] : []),
     ...(visaPriced ? [{ icon: FileText, label: 'Visa', paise: b.visa, muted: b.visa === 0 }] : []),
   ];
 

@@ -294,6 +294,30 @@ export async function saveProposal(args: SaveProposalArgs): Promise<{ id: string
   return { id: proposal.id, code: proposal.code, shareToken: proposal.shareToken, status: proposal.status };
 }
 
+/**
+ * Delete a draft that no customer has seen. Anything sent, opened, paid, booked, invoiced or part of a
+ * version chain stays. The lead is kept. The status is checked again inside the delete itself.
+ */
+export async function deleteDraft(id: string): Promise<string> {
+  const actor = await requirePermission('trip.build');
+  const p = await db.proposal.findFirst({
+    where: {
+      id, agencyId: actor.agencyId, ...proposalScope(actor),
+      status: 'DRAFT', sentAt: null, firstViewedAt: null, paidPaise: 0n, revisedFromId: null, supersededById: null,
+      bookings: { none: {} }, customerPayments: { none: {} }, invoices: { none: {} },
+    },
+    select: { id: true, code: true, leadId: true },
+  });
+  if (!p) throw new Error('Only a draft that was never sent can be deleted.');
+  await db.$transaction(async (tx) => {
+    await tx.commissionEntry.deleteMany({ where: { proposalId: p.id } });
+    const gone = await tx.proposal.deleteMany({ where: { id: p.id, status: 'DRAFT', sentAt: null, firstViewedAt: null } });
+    if (!gone.count) throw new Error('This proposal was just sent, so it was not deleted.');
+    if (p.leadId) await tx.leadNote.create({ data: { leadId: p.leadId, authorId: actor.userId, kind: 'SYSTEM', body: `Deleted draft ${p.code}` } });
+  });
+  return p.code;
+}
+
 export interface ProposalListFilter {
   q?: string;            // code, trip name, customer name/email/phone, destination name or code
   status?: string;       // a status, or 'EXPIRED' (open quotes past their validity)

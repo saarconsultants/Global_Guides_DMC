@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { Check } from 'lucide-react';
 import type { FlightOffer } from '@gg/tripjack';
-import type { FlightLeg, CabinClass } from '@/lib/itinerary/types';
+import type { FlightSelection, CabinClass } from '@/lib/itinerary/types';
 import { oneRoomOcc, MAX_CHILDREN } from '@/lib/hotels/occupancy';
 
 export const FLIGHT_HANDOFF_KEY = 'gg-pending-flight';
@@ -19,8 +19,7 @@ export function SelectFlightButton({ offer, returnTo, cabin, leg = 'outbound', s
   if (sample && returnTo) return <Button disabled className="w-full mt-1">Sample fare, cannot be added</Button>;
 
   function pick() {
-    const selection: FlightLeg = {
-      segments: offer.segments.map((s) => ({
+    const segs = (list: FlightOffer['segments']) => list.map((s) => ({
         airlineCode: s.airlineCode,
         airlineName: s.airlineName,
         flightNumber: s.flightNumber,
@@ -28,9 +27,13 @@ export function SelectFlightButton({ offer, returnTo, cabin, leg = 'outbound', s
         toIATA: s.arrivalAirport.code,
         departureAt: s.departureAt,
         arrivalAt: s.arrivalAt,
-      })),
+      }));
+    const selection: FlightSelection = {
+      segments: segs(offer.segments),
       totalPaise: offer.fare.totalPaise,   // the whole party's fare
       cabin,
+      // A return ticket is one fare: it sits on the way out, and the way back adds nothing.
+      ...(offer.returnSegments ? { return: { segments: segs(offer.returnSegments), totalPaise: 0, cabin, bundled: true } } : {}),
     };
 
     if (!returnTo) {
@@ -59,7 +62,7 @@ export function SelectFlightButton({ offer, returnTo, cabin, leg = 'outbound', s
     setBusy(true);
     try {
       sessionStorage.setItem(FLIGHT_HANDOFF_KEY, JSON.stringify({ itineraryId: returnTo, leg, selection }));
-      toast.success(`${leg === 'return' ? 'Return' : 'Outbound'} flight selected`, 'Attaching to your itinerary…');
+      toast.success(offer.returnSegments ? 'Return ticket selected' : `${leg === 'return' ? 'Return' : 'Outbound'} flight selected`, 'Attaching to your itinerary…');
       router.push(`/itinerary/${returnTo}/customize`);
     } catch {
       setBusy(false);
