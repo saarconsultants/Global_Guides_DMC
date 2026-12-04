@@ -105,11 +105,12 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
   const { fmt: money, customer, canSeeNet } = useSearchMoney('HOTEL');
   const sp = useSearchParams();
   const [checked, setChecked] = useState<Record<string, Hotel>>({});
-  const hotels = useMemo(() => searched.map((h) => {
-    if (checked[h.id]) return checked[h.id];
+  // Late prices take their place in the order; a card price-checked by hand stays where it is.
+  const withLate = useMemo(() => searched.map((h) => {
     const p = h.needsPriceCheck ? late.prices[h.id] : undefined;
     return p ? { ...h, ...p, needsPriceCheck: undefined } : h;
-  }), [searched, checked, late.prices]);
+  }), [searched, late.prices]);
+  const hotels = useMemo(() => withLate.map((h) => checked[h.id] ?? h), [withLate, checked]);
   const [q, setQ] = useState('');
   const [board, setBoard] = useState(initialFilters?.board && BOARDS.includes(initialFilters.board) ? initialFilters.board : '');
   const [refundable, setRefundable] = useState(!!initialFilters?.refundable);
@@ -117,7 +118,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
   const query = q.trim().toLowerCase();
   // Filtered and ordered on the search as it came in, so a card that is price-checked stays where it is.
   const filtered = useMemo(() => {
-    const rows = searched.filter((h) => {
+    const rows = withLate.filter((h) => {
       if (query && !h.name.toLowerCase().includes(query) && !h.address.toLowerCase().includes(query)) return false;
       // Hotels whose board is only known once rooms are opened stay visible: their card says so.
       if (board && h.mealPlan !== board && h.mealPlan !== BEST_BOARD_LABEL) return false;
@@ -130,7 +131,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
       if (sort === 'stars-desc') return b.stars - a.stars || a.pricePerNightPaise - b.pricePerNightPaise;
       return a.pricePerNightPaise - b.pricePerNightPaise;
     }).map((h) => checked[h.id] ?? h);
-  }, [searched, checked, query, board, refundable, sort]);
+  }, [withLate, checked, query, board, refundable, sort]);
   // A price check updates one card in place; only a filter change goes back to the first batch.
   const page = useLoadMore(filtered, `${query}|${board}|${refundable}|${sort}`);
   const filtersOn = !!(query || board || refundable);
