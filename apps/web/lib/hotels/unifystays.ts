@@ -2,7 +2,7 @@
 // Unifystays search gives a price per hotel; rooms (and the booking token) come
 // from a separate room search, fetched when the agent opens rooms and again at booking.
 
-import { searchHotels, getRoomOffers, isLive, type UnifyOffer, type UnifyHotel } from '@gg/unifystays';
+import { searchHotels, searchPrices, getRoomOffers, isLive, type UnifyOffer, type UnifyHotel } from '@gg/unifystays';
 import { childAgesFor } from '@gg/hotelbeds';
 import { cityInfo } from '@/lib/itinerary/mock-inventory';
 import type { Hotel, Room, StarRating } from '@/lib/itinerary/types';
@@ -35,7 +35,7 @@ function toHotel(h: UnifyHotel, cityCode: string, nights: number, needsPriceChec
 export async function searchUnifyHotels(input: {
   cityCode: string; checkIn: string; checkOut: string; rooms: Room[]; nationality?: string; minStars?: number;
   maxPages?: number; waitMs?: number;
-}): Promise<{ hotels: Hotel[]; unpriced: number; checkable: Hotel[]; warning?: string }> {
+}): Promise<{ hotels: Hotel[]; unpriced: number; checkable: Hotel[]; warning?: string; pendingSearchIds?: string[] }> {
   if (!isLive()) return { hotels: [], unpriced: 0, checkable: [] };
   const c = cityInfo(input.cityCode);
   const res = await searchHotels({
@@ -47,8 +47,15 @@ export async function searchUnifyHotels(input: {
   return {
     hotels: res.hotels.filter((h) => h.stars >= 3).map((h) => toHotel(h, input.cityCode, nights)),
     checkable: res.checkable.filter((h) => h.stars >= 3).map((h) => toHotel(h, input.cityCode, nights, true)),
-    unpriced: res.unpriced, warning: res.warning,
+    unpriced: res.unpriced, warning: res.warning, pendingSearchIds: res.pendingSearchIds,
   };
+}
+
+/** Prices that arrived after the list was shown, per night, keyed by the app's hotel id. */
+export async function unifyLatePrices(searchIds: string[], checkIn: string, checkOut: string): Promise<{ prices: Array<{ id: string; pricePerNightPaise: number; refundable: boolean }>; done: boolean }> {
+  const nights = nightsOf(checkIn, checkOut);
+  const r = await searchPrices(searchIds);
+  return { done: r.done, prices: r.prices.map((p) => ({ id: `${UNIFY_PREFIX}${p.hotelId}`, pricePerNightPaise: Math.round(p.totalPaise / nights), refundable: !!p.refundable })) };
 }
 
 export const roomLabel = (o: UnifyOffer) => [...new Set(o.rooms.map((r) => r.name))].join(' + ');

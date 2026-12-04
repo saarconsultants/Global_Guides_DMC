@@ -31,6 +31,8 @@ export interface UnifySearchResult {
   checkable: UnifyHotel[];
   placeName?: string;
   warning?: string;
+  /** Searches still being priced: the screen can keep asking with searchPrices() and fill prices in. */
+  pendingSearchIds?: string[];
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -173,5 +175,23 @@ async function runSearch(input: SearchInput): Promise<UnifySearchResult> {
     warning = `Unifystays found ${all.size} hotels in ${place.name} but none had a bookable INR price (${[...why].map(([k, n]) => `${n} ${k}`).join(', ')}).`;
   }
   if (warning) console.error('[unifystays]', warning);
-  return { hotels, unpriced: all.size - hotels.length, checkable: checkableHotels, placeName: place.name, warning };
+  const pendingSearchIds = pages.filter((p) => p.searchId && (p.status === 'PENDING' || p.status === 'REFRESHING')).map((p) => p.searchId!);
+  return { hotels, unpriced: all.size - hotels.length, checkable: checkableHotels, placeName: place.name, warning, ...(pendingSearchIds.length ? { pendingSearchIds } : {}) };
+}
+
+/** One look at searches still being priced (from pendingSearchIds): prices found so far, and whether all are final. */
+export async function searchPrices(searchIds: string[]): Promise<{ prices: Array<{ hotelId: string; totalPaise: number; refundable: boolean | null }>; done: boolean }> {
+  const prices: Array<{ hotelId: string; totalPaise: number; refundable: boolean | null }> = [];
+  let done = true;
+  await Promise.all(searchIds.map(async (id) => {
+    try {
+      const u = await usCall<any>(`/hotels/search/${encodeURIComponent(id)}/prices`);
+      for (const h of u?.data?.hotels ?? []) {
+        if (priced(h.price) && h.price.currency === 'INR') prices.push({ hotelId: String(h.hotel_id), totalPaise: Number(h.price.amount), refundable: h.price.is_refundable ?? null });
+      }
+      const st = u?.data?.status;
+      if (st === 'PENDING' || st === 'REFRESHING') done = false;
+    } catch { /* expired or refused: keep what we have, this search is finished */ }
+  }));
+  return { prices, done };
 }

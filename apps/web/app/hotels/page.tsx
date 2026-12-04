@@ -106,13 +106,15 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
   let hotels: Hotel[] = [];
   // live: supplier rates · none: suppliers answered with nothing · failed: a supplier errored · offline: no supplier connected
   let state: 'live' | 'none' | 'failed' | 'offline' = 'offline';
+  let pendingSearchIds: string[] | undefined;
   // Star rating is a search criterion (the supplier is asked for it); board, refundable and sort are applied in the list.
   const starN = sp.star === '4plus' ? 4 : parseInt(sp.star ?? '', 10);
   const minStars = starN >= 4 && starN <= 5 ? (starN as StarRating) : undefined;
 
   if (anyHotelSupplierLive()) {
     try {
-      const res = await searchLiveHotels({ cityCode: city, checkIn: checkin, checkOut: checkout, rooms: occupancy, market: residence, nationality: sp.nationality ?? residence, minStars, includeUnpriced: true });
+      const res = await searchLiveHotels({ cityCode: city, checkIn: checkin, checkOut: checkout, rooms: occupancy, market: residence, nationality: sp.nationality ?? residence, minStars, includeUnpriced: true, priceWaitMs: 3_000 });
+      pendingSearchIds = res.pendingSearchIds;
       // Live or sample, never both. A normal "no hotels" answer is shown as such, not as an outage.
       if (res.source === 'live') { state = 'live'; hotels = res.hotels; }
       else if (res.failed) { state = 'failed'; hotels = hotelsForCity(city, occupancy.length); }
@@ -141,7 +143,7 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
   const liveCount = hotels.filter((h) => isLiveHotelId(h.id) && !h.needsPriceCheck).length;
   const checkCount = hotels.filter((h) => h.needsPriceCheck).length;
   const badge =
-    state === 'live' ? { variant: 'live' as const, label: `${liveCount} with live prices${checkCount ? ` · ${checkCount} to check` : ''}` }
+    state === 'live' ? { variant: 'live' as const, label: pendingSearchIds ? 'Live prices loading' : `${liveCount} with live prices${checkCount ? ` · ${checkCount} to check` : ''}` }
     : state === 'none' ? { variant: 'neutral' as const, label: 'No live availability' }
     : { variant: 'warning' as const, label: 'Indicative prices · not live rates' };
 
@@ -171,6 +173,7 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
         capped={state === 'live' && hotels.length >= 150}
         empty={filteredOut > 0 ? 'filtered' : state === 'none' ? 'none' : state === 'failed' ? 'failed' : 'sample'}
         stay={{ checkIn: checkin, checkOut: checkout, rooms: occupancy, nationality: sp.nationality ?? residence }}
+        latePrices={state === 'live' && pendingSearchIds ? { searchIds: pendingSearchIds, checkIn: checkin, checkOut: checkout } : undefined}
         share={{ cityName, checkIn: checkin, checkOut: checkout, rooms: occupancy.map((r) => ({ adults: r.adults, children: r.children })) }}
       />
       </PriceViewProvider>
@@ -181,7 +184,7 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
 function ResultsLoading({ cityName }: { cityName: string }) {
   return (
     <div role="status" className="space-y-3">
-      <p className="text-sm text-[rgb(var(--text-secondary))]">Getting live hotel prices for {cityName}… this can take up to 20 seconds.</p>
+      <p className="text-sm text-[rgb(var(--text-secondary))]">Getting live hotels for {cityName}…</p>
       <div className="space-y-3" aria-hidden>
         {Array.from({ length: 4 }, (_, i) => <div key={i} className="h-40 rounded-lg bg-surface border border-border-subtle animate-pulse" />)}
       </div>

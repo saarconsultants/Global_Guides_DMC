@@ -27,8 +27,10 @@ type LiveSearchInput = {
   fast?: boolean;
   /** Also return live hotels with no price yet (`needsPriceCheck`), after the priced ones. Only for screens with a Check price button. */
   includeUnpriced?: boolean;
+  /** Show the list after this long and let the screen fill in late prices (pendingSearchIds). */
+  priceWaitMs?: number;
 };
-type LiveSearchResult = { hotels: Hotel[]; source: 'live' | 'mock' | 'unsupported-city'; warning?: string; failed: boolean };
+type LiveSearchResult = { hotels: Hotel[]; source: 'live' | 'mock' | 'unsupported-city'; warning?: string; failed: boolean; pendingSearchIds?: string[] };
 
 // Identical searches running at the same moment share one supplier request (the AI planner and the
 // trip composer both search every city in the same tick). In-flight only: no stale prices are kept.
@@ -38,7 +40,7 @@ export function searchLiveHotels(input: LiveSearchInput): Promise<LiveSearchResu
   const key = [
     input.cityCode, input.checkIn, input.checkOut,
     JSON.stringify(input.rooms.map((r) => [r.adults, r.children ?? 0, r.childAges ?? []])),
-    input.market ?? '', input.nationality ?? '', input.minStars ?? '', input.fast ? 1 : 0, input.includeUnpriced ? 1 : 0,
+    input.market ?? '', input.nationality ?? '', input.minStars ?? '', input.fast ? 1 : 0, input.includeUnpriced ? 1 : 0, input.priceWaitMs ?? '',
   ].join('|');
   const running = inflight.get(key);
   if (running) return running;
@@ -53,7 +55,7 @@ async function searchLive(input: LiveSearchInput): Promise<LiveSearchResult> {
       ? hotelbedsSearch({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, minStars: input.minStars, ...(input.market ? { sourceMarket: input.market } : {}) })
       : Promise.resolve(null),
     unifyIsLive()
-      ? searchUnifyHotels({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, nationality: input.nationality ?? input.market, minStars: input.minStars, ...(input.fast ? { maxPages: 1, waitMs: 5_000 } : {}) })
+      ? searchUnifyHotels({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, nationality: input.nationality ?? input.market, minStars: input.minStars, ...(input.fast ? { maxPages: 1, waitMs: 5_000 } : input.priceWaitMs ? { waitMs: input.priceWaitMs } : {}) })
       : Promise.resolve(null),
     // Offline contracts (Admin › Contracts): resorts priced from the supplier's rate sheet, booked on request.
     searchContractHotels({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, nationality: input.nationality ?? input.market }),
@@ -83,5 +85,6 @@ async function searchLive(input: LiveSearchInput): Promise<LiveSearchResult> {
     warning: warnings.length ? 'Some hotel rates could not load.' : undefined,
     // A supplier errored (timeout, outage), as opposed to answering "no hotels for these dates".
     failed: hb.status === 'rejected' || us.status === 'rejected',
+    pendingSearchIds: us.status === 'fulfilled' ? us.value?.pendingSearchIds : undefined,
   };
 }

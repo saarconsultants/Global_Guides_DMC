@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Pill } from '@/components/ui/pill';
 import { Input } from '@/components/ui/input';
@@ -36,6 +36,40 @@ interface Props {
   initialFilters?: { board?: string; refundable?: boolean; sort?: string };
   /** The supplier sent a full page: say these are its top hotels, not every hotel in the city. */
   capped?: boolean;
+  /** The list was shown before every price arrived: keep asking and fill them in. */
+  latePrices?: { searchIds: string[]; checkIn: string; checkOut: string };
+}
+
+type LatePrice = { pricePerNightPaise: number; refundable: boolean };
+const LATE_EVERY_MS = 3_000;
+const LATE_FOR_MS = 45_000;
+
+/** Prices the supplier sends after the list is on screen. Stops when the supplier is done or after LATE_FOR_MS. */
+function useLatePrices(late: Props['latePrices']) {
+  const [prices, setPrices] = useState<Record<string, LatePrice>>({});
+  const [loading, setLoading] = useState(!!late);
+  const key = late ? late.searchIds.join(',') : '';
+  useEffect(() => {
+    if (!late) { setLoading(false); return; }
+    let stop = false;
+    const until = Date.now() + LATE_FOR_MS;
+    setLoading(true);
+    (async () => {
+      while (!stop && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, LATE_EVERY_MS));
+        if (stop) return;
+        const r = await fetch('/api/hotel-prices', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(late) })
+          .then((x) => x.json()).catch(() => null);
+        if (stop) return;
+        if (r?.ok && r.prices?.length) setPrices((old) => { const next = { ...old }; for (const p of r.prices) next[p.id] = { pricePerNightPaise: p.pricePerNightPaise, refundable: p.refundable }; return next; });
+        if (!r?.ok || r.done) break;
+      }
+      if (!stop) setLoading(false);
+    })();
+    return () => { stop = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return { prices, loading };
 }
 
 type Sort = 'price-asc' | 'price-desc' | 'stars-desc';
@@ -66,11 +100,16 @@ function InkPlate({ stars, cityCode }: { stars: number; cityCode: string }) {
   );
 }
 
-export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none', initialFilters, capped }: Props) {
+export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none', initialFilters, capped, latePrices }: Props) {
+  const late = useLatePrices(latePrices);
   const { fmt: money, customer, canSeeNet } = useSearchMoney('HOTEL');
   const sp = useSearchParams();
   const [checked, setChecked] = useState<Record<string, Hotel>>({});
-  const hotels = useMemo(() => searched.map((h) => checked[h.id] ?? h), [searched, checked]);
+  const hotels = useMemo(() => searched.map((h) => {
+    if (checked[h.id]) return checked[h.id];
+    const p = h.needsPriceCheck ? late.prices[h.id] : undefined;
+    return p ? { ...h, ...p, needsPriceCheck: undefined } : h;
+  }), [searched, checked, late.prices]);
   const [q, setQ] = useState('');
   const [board, setBoard] = useState(initialFilters?.board && BOARDS.includes(initialFilters.board) ? initialFilters.board : '');
   const [refundable, setRefundable] = useState(!!initialFilters?.refundable);
@@ -153,6 +192,7 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
       <p className="text-sm text-[rgb(var(--text-secondary))]" aria-live="polite">
         <span className="font-bold text-ink tnum">{filtered.length}</span>{filtersOn ? ` of ${hotels.length}` : ''} properties · <span className="tnum">{nights}</span> night{nights !== 1 ? 's' : ''}
         {capped && <span className="block text-xs">Showing the supplier&apos;s top recommended hotels in this city.</span>}
+        {late.loading && <span role="status" className="block text-xs">Getting more live prices… hotels fill in as the supplier answers.</span>}
       </p>
       {filtered.length === 0 && (
         <EmptyState dense title="No hotels match these filters" body="Try a shorter name, any board, or include non-refundable rates." secondary={{ label: 'Clear filters', onClick: clearFilters }} />
