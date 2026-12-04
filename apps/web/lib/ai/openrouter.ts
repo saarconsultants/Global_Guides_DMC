@@ -1,4 +1,5 @@
-// OpenRouter (OpenAI-compatible) chat client for the AI Suggester.
+// AI chat client for the AI Suggester: Vercel AI Gateway when AI_GATEWAY_API_KEY is set, else OpenRouter.
+// Both speak the same OpenAI-compatible /chat/completions, so only the address, key and models differ.
 //
 // Server-side only — OPENROUTER_API_KEY never reaches the browser. We call the
 // plain HTTP /chat/completions endpoint with `fetch` (no SDK dependency).
@@ -9,7 +10,13 @@
 // Structured output is prompt-based JSON, parsed defensively by the callers.
 // Callers pass a per-model timeoutMs and an overall deadline so the chain never outlives the route.
 
-const BASE = process.env.OPENROUTER_BASE_URL ?? 'https://openrouter.ai/api/v1';
+const GATEWAY = () => !!process.env.AI_GATEWAY_API_KEY;
+const base = () => (GATEWAY() ? 'https://ai-gateway.vercel.sh/v1' : process.env.OPENROUTER_BASE_URL ?? 'https://openrouter.ai/api/v1');
+const apiKey = () => process.env.AI_GATEWAY_API_KEY || process.env.OPENROUTER_API_KEY;
+const PROVIDER = () => (GATEWAY() ? 'AI Gateway' : 'OpenRouter');
+
+// AI Gateway (billed to the Vercel team): fast, cheap Claude first, then other providers' models.
+const GATEWAY_CHAIN = ['anthropic/claude-haiku-5.5', 'meta/llama-3.3-70b', 'google/gemini-2.5-flash-lite'];
 
 // Paid primary, then free fallbacks (free variants rotate in and out of OpenRouter's catalogue).
 const MODEL_CHAIN = [
@@ -19,8 +26,9 @@ const MODEL_CHAIN = [
 ];
 
 function modelChain(): string[] {
-  const primary = process.env.OPENROUTER_MODEL?.trim();
-  const chain = primary ? [primary, ...MODEL_CHAIN] : [...MODEL_CHAIN];
+  const primary = (GATEWAY() ? process.env.AI_GATEWAY_MODEL : process.env.OPENROUTER_MODEL)?.trim();
+  const list = GATEWAY() ? GATEWAY_CHAIN : MODEL_CHAIN;
+  const chain = primary ? [primary, ...list] : [...list];
   return Array.from(new Set(chain)); // dedupe, preserve order
 }
 
@@ -29,11 +37,11 @@ export function aiModel(): string {
 }
 
 export function aiEnabled(): boolean {
-  return !!process.env.OPENROUTER_API_KEY;
+  return !!apiKey();
 }
 
 const NO_KEY_MSG =
-  'OPENROUTER_API_KEY is not set. Add it in Vercel (Project → Settings → Environment Variables) and, for local dev, in apps/web/.env.local. Get a key at https://openrouter.ai/keys.';
+  'Neither AI_GATEWAY_API_KEY nor OPENROUTER_API_KEY is set. Add it in Vercel (Project → Settings → Environment Variables) and, for local dev, in apps/web/.env.local. Get a key at https://openrouter.ai/keys.';
 
 export function aiKeyError(): string {
   return NO_KEY_MSG;
@@ -67,7 +75,7 @@ async function alertCreditOut() {
   lastCreditAlert = Date.now();
   try {
     const { notifyPlatform } = await import('@/lib/email/notify');
-    await notifyPlatform('AI trip planner: OpenRouter credit has run out', 'OpenRouter answered 402 (insufficient credit). AI trip builds now fall back to the typed city order without AI choices. Top up the OpenRouter balance at openrouter.ai to restore the AI planner.');
+    await notifyPlatform(`AI trip planner: ${PROVIDER()} credit has run out`, `${PROVIDER()} answered 402 (insufficient credit). AI trip builds now fall back to the typed city order without AI choices. Top up the ${PROVIDER()} balance (Vercel > AI Gateway, or openrouter.ai) to restore the AI planner.`);
   } catch { /* never break the build */ }
 }
 
@@ -77,7 +85,7 @@ async function alertCreditOut() {
  * model in the chain has failed (or on a non-retryable error like a bad key).
  */
 export async function chat(opts: ChatOpts): Promise<string> {
-  const key = process.env.OPENROUTER_API_KEY;
+  const key = apiKey();
   if (!key) throw new Error(NO_KEY_MSG);
 
   const models = modelChain();
@@ -90,7 +98,7 @@ export async function chat(opts: ChatOpts): Promise<string> {
     } catch (e: any) {
       lastErr = e;
       if (!(e instanceof RetryableError)) throw e; // e.g. bad key — stop immediately
-      console.error(`[openrouter] ${models[i]} failed: ${e.message} — trying next model`);
+      console.error(`[ai] ${models[i]} failed: ${e.message} — trying next model`);
       if (i < models.length - 1) await sleep(800); // brief gap to dodge the per-minute window
     }
   }
@@ -109,17 +117,23 @@ function requestSignal(opts: ChatOpts): AbortSignal {
 
 /** Health check: is the key accepted and how much credit is left. Never returns the key. */
 export async function probeOpenRouter(): Promise<{ reachable: boolean; status: number; ms: number; detail: string }> {
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key) return { reachable: false, status: 0, ms: 0, detail: 'OPENROUTER_API_KEY is not set' };
+  const key = apiKey();
+  if (!key) return { reachable: false, status: 0, ms: 0, detail: 'no AI key is set' };
   const t0 = Date.now();
   try {
-    const res = await fetch(`${BASE}/key`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5_000), cache: 'no-store' });
+    if (GATEWAY()) {
+      const res = await fetch(`${base()}/credits`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5_000), cache: 'no-store' });
+      const j: any = await res.json().catch(() => null);
+      const detail = !res.ok ? `AI Gateway HTTP ${res.status}` : j?.balance !== undefined ? `AI Gateway, credit left: $${Number(j.balance).toFixed(2)}` : 'AI Gateway, key accepted';
+      return { reachable: res.ok, status: res.status, ms: Date.now() - t0, detail };
+    }
+    const res = await fetch(`${base()}/key`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5_000), cache: 'no-store' });
     const j: any = await res.json().catch(() => null);
     const left = j?.data?.limit_remaining;
     const detail = !res.ok ? `HTTP ${res.status}` : typeof left === 'number' ? `credit left: ${left.toFixed(2)}` : `usage: ${Number(j?.data?.usage ?? 0).toFixed(2)}`;
     return { reachable: res.ok, status: res.status, ms: Date.now() - t0, detail };
   } catch (e: any) {
-    return { reachable: false, status: 0, ms: Date.now() - t0, detail: e?.name === 'TimeoutError' ? 'timed out' : 'could not reach OpenRouter' };
+    return { reachable: false, status: 0, ms: Date.now() - t0, detail: e?.name === 'TimeoutError' ? 'timed out' : `could not reach ${PROVIDER()}` };
   }
 }
 
@@ -139,7 +153,7 @@ async function callModel(model: string, key: string, opts: ChatOpts): Promise<st
 
   let res: Response;
   try {
-    res = await fetch(`${BASE}/chat/completions`, {
+    res = await fetch(`${base()}/chat/completions`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${key}`,
@@ -155,13 +169,13 @@ async function callModel(model: string, key: string, opts: ChatOpts): Promise<st
   } catch (e: any) {
     if (opts.signal?.aborted) throw e;   // cancelled by the agent: stop the chain
     if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new RetryableError('the model took too long to respond');
-    throw new RetryableError('could not reach OpenRouter');
+    throw new RetryableError(`could not reach ${PROVIDER()}`);
   }
 
   if (!res.ok) {
     const raw = await res.text().catch(() => '');
     console.error(`[openrouter] ${model} HTTP ${res.status}:`, raw.slice(0, 400));
-    if (res.status === 401) throw new Error('OpenRouter rejected the API key (401). Check OPENROUTER_API_KEY is correct and has access.');
+    if (res.status === 401) throw new Error(`${PROVIDER()} rejected the API key (401). Check ${GATEWAY() ? 'AI_GATEWAY_API_KEY' : 'OPENROUTER_API_KEY'} in Vercel.`);
     if (res.status === 429) throw new RetryableError('rate limit (429)');
     if (res.status === 402) throw new RetryableError('out of credit (402)');   // free fallbacks may still answer
     if (res.status === 404) throw new RetryableError('model unavailable (404)'); // free models rotate — try the next
