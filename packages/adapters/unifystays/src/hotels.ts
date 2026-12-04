@@ -131,6 +131,7 @@ export function searchHotels(input: SearchInput): Promise<UnifySearchResult> {
 
 async function runSearch(input: SearchInput): Promise<UnifySearchResult> {
   if (roomsTooFull(input.rooms)) return { hotels: [], unpriced: 0, checkable: [], warning: OCCUPANCY_MESSAGE };
+  const t0 = Date.now(), lap: string[] = [];
   const place = await resolvePlace(input.cityName, input.countryCode);
   if (!place) return { hotels: [], unpriced: 0, checkable: [], warning: `Unifystays has no destination called ${input.cityName}.` };
   const body: any = {
@@ -141,6 +142,7 @@ async function runSearch(input: SearchInput): Promise<UnifySearchResult> {
     limit: 100, pricing_mode: 'instant', sort: 'recommended',
     ...(input.minStars ? { star_ratings: [1, 2, 3, 4, 5].filter((s) => s >= input.minStars!) } : {}),
   };
+  lap.push(`place ${Date.now() - t0}ms`);
   const waitMs = input.waitMs ?? 12_000;
   // Ask for every page first (the cursor comes with the first answer), then price them all at once:
   // the same requests as page-by-page, without waiting out one page's prices before asking for the next.
@@ -149,11 +151,14 @@ async function runSearch(input: SearchInput): Promise<UnifySearchResult> {
   for (let i = 0; i < (input.maxPages ?? 2); i++) {
     const p: Page = await startPage(cursor ? { ...body, cursor } : body);
     pages.push(p);
+    lap.push(`page${i + 1} ${Date.now() - t0}ms (${p.cards.size} hotels, ${p.status})`);
     cursor = p.nextCursor;
     if (!cursor) break;
   }
   const until = Date.now() + waitMs;
   await Promise.all(pages.map((p) => pollPage(p, until)));
+  lap.push(`prices ${Date.now() - t0}ms (${pages.map((p) => p.status).join('/')})`);
+  console.log('[unifystays] search timing', input.cityName, lap.join(' · '));
   const all = new Map<string, any>();
   for (const p of pages) for (const [k, v] of p.cards) all.set(k, v);
   const hotels = [...all.values()].map((h) => toHotel(h)).filter((h): h is UnifyHotel => !!h);
