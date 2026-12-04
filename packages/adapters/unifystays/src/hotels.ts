@@ -77,25 +77,30 @@ function toHotel(h: any, unpriced = false): UnifyHotel | null {
   };
 }
 
-/** One page of search, then poll its prices until complete or `waitMs` runs out. */
-async function searchPage(body: any, waitMs: number): Promise<{ cards: Map<string, any>; nextCursor: string | null }> {
+type Page = { cards: Map<string, any>; searchId?: string; status: string; nextCursor: string | null };
+
+/** One page of search: its first answer, before prices finish. */
+async function startPage(body: any): Promise<Page> {
   const r = await usCall<any>('/hotels/search', { method: 'POST', body });
-  const cards = new Map<string, any>((r?.data?.hotels ?? []).map((h: any) => [String(h.hotel_id), h]));
-  const searchId: string | undefined = r?.data?.search_id;
-  let status: string = r?.data?.refresh_status ?? 'COMPLETE';
-  const until = Date.now() + waitMs;
-  while (searchId && (status === 'PENDING' || status === 'REFRESHING') && Date.now() < until) {
+  return {
+    cards: new Map<string, any>((r?.data?.hotels ?? []).map((h: any) => [String(h.hotel_id), h])),
+    searchId: r?.data?.search_id, status: r?.data?.refresh_status ?? 'COMPLETE', nextCursor: r?.data?.next_cursor ?? null,
+  };
+}
+
+/** Poll a page's prices until complete or `until`. */
+async function pollPage(page: Page, until: number): Promise<void> {
+  while (page.searchId && (page.status === 'PENDING' || page.status === 'REFRESHING') && Date.now() < until) {
     await new Promise((res) => setTimeout(res, POLL_MS));
     try {
-      const u = await usCall<any>(`/hotels/search/${encodeURIComponent(searchId)}/prices`);
+      const u = await usCall<any>(`/hotels/search/${encodeURIComponent(page.searchId)}/prices`);
       for (const h of u?.data?.hotels ?? []) {
-        const card = cards.get(String(h.hotel_id));
+        const card = page.cards.get(String(h.hotel_id));
         if (card) { card.price = h.price; card.supplier_prices = h.supplier_prices; }   // replace, never merge
       }
-      status = u?.data?.status ?? 'COMPLETE';
+      page.status = u?.data?.status ?? 'COMPLETE';
     } catch { break; }   // an expired search keeps what it already priced
   }
-  return { cards, nextCursor: r?.data?.next_cursor ?? null };
 }
 
 type SearchInput = {
@@ -137,14 +142,20 @@ async function runSearch(input: SearchInput): Promise<UnifySearchResult> {
     ...(input.minStars ? { star_ratings: [1, 2, 3, 4, 5].filter((s) => s >= input.minStars!) } : {}),
   };
   const waitMs = input.waitMs ?? 12_000;
-  const all = new Map<string, any>();
+  // Ask for every page first (the cursor comes with the first answer), then price them all at once:
+  // the same requests as page-by-page, without waiting out one page's prices before asking for the next.
+  const pages: Page[] = [];
   let cursor: string | null = null;
-  for (let page = 0; page < (input.maxPages ?? 2); page++) {
-    const r: { cards: Map<string, any>; nextCursor: string | null } = await searchPage(cursor ? { ...body, cursor } : body, waitMs);
-    for (const [k, v] of r.cards) all.set(k, v);
-    cursor = r.nextCursor;
+  for (let i = 0; i < (input.maxPages ?? 2); i++) {
+    const p: Page = await startPage(cursor ? { ...body, cursor } : body);
+    pages.push(p);
+    cursor = p.nextCursor;
     if (!cursor) break;
   }
+  const until = Date.now() + waitMs;
+  await Promise.all(pages.map((p) => pollPage(p, until)));
+  const all = new Map<string, any>();
+  for (const p of pages) for (const [k, v] of p.cards) all.set(k, v);
   const hotels = [...all.values()].map((h) => toHotel(h)).filter((h): h is UnifyHotel => !!h);
   const checkableHotels = [...all.values()].filter((h) => !priced(h.price) && checkable(h.price)).map((h) => toHotel(h, true)!);
   let warning: string | undefined;

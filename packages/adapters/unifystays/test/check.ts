@@ -16,5 +16,21 @@ import assert from 'node:assert';
   const s = await searchHotels({ cityName: 'Dubai', countryCode: 'AE', checkIn: '2026-12-20', checkOut: '2026-12-23', rooms: [{ adults: 2, childAges: [] }], waitMs: 3000 });
   assert.deepEqual(s.checkable.map((h) => h.hotelId), ['1400004']); assert.equal(s.checkable[0]!.totalPaise, 0);
   assert.ok(!s.hotels.some((h) => h.hotelId === '1400004'), 'unpriced hotel must not get a price');
-  console.log('idempotency + money + check-price checks passed:', a.bookingId);
+  // Two pages: both are asked for first and priced together, so the wait is one page's, not two.
+  const realFetch = globalThis.fetch;
+  const card = (id: string) => ({ hotel_id: id, hotel_name: 'H' + id, price: { status: 'checking' } });
+  globalThis.fetch = (async (u: any, init: any) => {
+    const url = String(u), body = init?.body ? JSON.parse(init.body) : {};
+    const J = (data: any) => new Response(JSON.stringify({ contract_version: '2', success: true, data }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (url.includes('/destinations/autocomplete')) return J({ results: [{ type: 'place', place_id: 77, display_name: 'Twopage', country_code: 'XX' }] });
+    if (url.endsWith('/hotels/search')) return body.cursor ? J({ search_id: 's2', refresh_status: 'PENDING', next_cursor: null, hotels: [card('2')] }) : J({ search_id: 's1', refresh_status: 'PENDING', next_cursor: 'c2', hotels: [card('1')] });
+    const id = url.includes('/s1/') ? '1' : '2';
+    return J({ status: 'COMPLETE', hotels: [{ hotel_id: id, price: { amount: 100000, currency: 'INR', status: 'live' } }] });
+  }) as typeof fetch;
+  const t0 = Date.now();
+  const two = await searchHotels({ cityName: 'Twopage', countryCode: 'XX', checkIn: '2026-12-20', checkOut: '2026-12-21', rooms: [{ adults: 2, childAges: [] }], waitMs: 10000 });
+  globalThis.fetch = realFetch;
+  assert.deepEqual(two.hotels.map((h) => h.hotelId).sort(), ['1', '2']);
+  assert.ok(Date.now() - t0 < 3500, 'pages priced together, one poll wait');
+  console.log('idempotency + money + check-price + two-page checks passed:', a.bookingId);
 })().catch((e)=>{ console.error('FAILED', e.message); process.exit(1); });

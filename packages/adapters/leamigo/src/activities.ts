@@ -227,7 +227,7 @@ function priceOptions(options: any[], adults: number, children: number, fallback
 export interface LeamigoActivityCity { id: number; name: string; country: string }
 
 const OPTIONS_BUDGET_MS = 30_000;     // from the start of the search; the rest is checked when opened
-const LISTING_DETAIL_BUDGET_MS = 5_000; // duration and summary for unbookable rows are nice to have; never wait long
+const LISTING_DETAIL_BUDGET_MS = 3_000; // duration and summary for unbookable rows are nice to have; never wait long
 const SLOW_CALL_MS = 5_000;
 const SUPPLIER_STRIKES = 4;            // in a row: one quick answer clears them
 const MIN_OPTIONS_MS = 20_000;         // however long the list took, options still get this long...
@@ -235,7 +235,7 @@ const MAX_OPTIONS_END_MS = 45_000;     // ...but finish by here, well inside the
 const LIST_CONCURRENCY = 3;
 const PAGE_SIZE = 100;
 const LIST_BUDGET_MS = 20_000;         // stop asking for more catalogue pages after this; keep what came back
-const CONCURRENCY = 6;
+const CONCURRENCY = 10;             // options calls answer in ~0.2s; slow suppliers are still dropped by strikes
 
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
