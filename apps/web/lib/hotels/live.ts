@@ -55,7 +55,7 @@ async function searchLive(input: LiveSearchInput): Promise<LiveSearchResult> {
       ? hotelbedsSearch({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, minStars: input.minStars, ...(input.market ? { sourceMarket: input.market } : {}) })
       : Promise.resolve(null),
     unifyIsLive()
-      ? searchUnifyHotels({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, nationality: input.nationality ?? input.market, minStars: input.minStars, ...(input.fast ? { maxPages: 1, waitMs: 5_000 } : input.priceWaitMs ? { waitMs: input.priceWaitMs } : {}) })
+      ? searchUnifyHotels({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, nationality: input.nationality ?? input.market, minStars: input.minStars, ...(input.fast ? { maxPages: 1, waitMs: 5_000, enoughPriced: 12 } : input.priceWaitMs ? { waitMs: input.priceWaitMs } : {}) })
       : Promise.resolve(null),
     // Offline contracts (Admin › Contracts): resorts priced from the supplier's rate sheet, booked on request.
     searchContractHotels({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, nationality: input.nationality ?? input.market }),

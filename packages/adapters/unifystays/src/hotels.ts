@@ -91,8 +91,8 @@ async function startPage(body: any): Promise<Page> {
 }
 
 /** Poll a page's prices until complete or `until`. */
-async function pollPage(page: Page, until: number): Promise<void> {
-  while (page.searchId && (page.status === 'PENDING' || page.status === 'REFRESHING') && Date.now() < until) {
+async function pollPage(page: Page, until: number, enough: () => boolean = () => false): Promise<void> {
+  while (page.searchId && (page.status === 'PENDING' || page.status === 'REFRESHING') && Date.now() < until && !enough()) {
     await new Promise((res) => setTimeout(res, POLL_MS));
     try {
       const u = await usCall<any>(`/hotels/search/${encodeURIComponent(page.searchId)}/prices`);
@@ -111,6 +111,8 @@ type SearchInput = {
   rooms: UnifyRoomRequest[]; nationality?: string; minStars?: number;
   /** Pages of 100 hotels. Each page is one request against the per-minute limit. */
   maxPages?: number; waitMs?: number;
+  /** Stop waiting for prices once this many hotels are priced (callers that pick a hotel themselves). */
+  enoughPriced?: number;
 };
 
 // Repeat and parallel identical searches share one request for 90s (per-minute and monthly limits).
@@ -121,7 +123,7 @@ const cache = new Map<string, { at: number; promise: Promise<UnifySearchResult> 
 export function searchHotels(input: SearchInput): Promise<UnifySearchResult> {
   const key = [norm(input.cityName), input.countryCode ?? '', input.checkIn, input.checkOut,
     input.rooms.map((r) => `${r.adults}-${r.childAges.join('.')}`).join(','), (input.nationality ?? 'IN').toUpperCase(),
-    input.minStars ?? '', input.maxPages ?? 2, input.waitMs ?? 12_000].join('|');
+    input.minStars ?? '', input.maxPages ?? 2, input.waitMs ?? 12_000, input.enoughPriced ?? ''].join('|');
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.promise;
   const promise = runSearch(input);
@@ -159,7 +161,9 @@ async function runSearch(input: SearchInput): Promise<UnifySearchResult> {
     if (!cursor) break;
   }
   const until = Date.now() + waitMs;
-  await Promise.all(pages.map((p) => pollPage(p, until)));
+  const pricedNow = () => pages.reduce((n, p) => n + [...p.cards.values()].filter((h) => priced(h.price)).length, 0);
+  const enough = input.enoughPriced ? () => pricedNow() >= input.enoughPriced! : undefined;
+  await Promise.all(pages.map((p) => pollPage(p, until, enough)));
   lap.push(`prices ${Date.now() - t0}ms (${pages.map((p) => p.status).join('/')}) priced per poll ${pages.map((p) => p.trace?.join(',')).join(' / ')}`);
   console.log('[unifystays] search timing', input.cityName, lap.join(' · '));
   const all = new Map<string, any>();

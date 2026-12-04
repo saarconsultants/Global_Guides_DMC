@@ -34,14 +34,14 @@ function toHotel(h: UnifyHotel, cityCode: string, nights: number, needsPriceChec
 /** Live hotels for a city. Only 3★ and up, like the rest of the platform. */
 export async function searchUnifyHotels(input: {
   cityCode: string; checkIn: string; checkOut: string; rooms: Room[]; nationality?: string; minStars?: number;
-  maxPages?: number; waitMs?: number;
+  maxPages?: number; waitMs?: number; enoughPriced?: number;
 }): Promise<{ hotels: Hotel[]; unpriced: number; checkable: Hotel[]; warning?: string; pendingSearchIds?: string[] }> {
   if (!isLive()) return { hotels: [], unpriced: 0, checkable: [] };
   const c = cityInfo(input.cityCode);
   const res = await searchHotels({
     cityName: c.name, countryCode: c.countryCode, checkIn: input.checkIn, checkOut: input.checkOut,
     rooms: unifyRooms(input.rooms), nationality: input.nationality, minStars: Math.max(3, input.minStars ?? 3),
-    maxPages: input.maxPages, waitMs: input.waitMs,
+    maxPages: input.maxPages, waitMs: input.waitMs, enoughPriced: input.enoughPriced,
   });
   const nights = nightsOf(input.checkIn, input.checkOut);
   return {

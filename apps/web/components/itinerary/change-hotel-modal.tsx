@@ -10,6 +10,7 @@ import type { Hotel, StarRating, Room } from '@/lib/itinerary/types';
 import { Star, Building2, Search } from 'lucide-react';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 import { CheckPriceButton } from '@/components/hotels/check-price';
+import { useLatePrices, type LatePriceSearch } from '@/components/hotels/late-prices';
 import { useBuilderSettings } from './builder-context';
 
 interface Props {
@@ -36,6 +37,8 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
   const [source, setSource] = useState<Source>('mock');
   const [warning, setWarning] = useState<string | undefined>();
   const [checked, setChecked] = useState<Record<string, Hotel>>({});
+  const [lateSearch, setLateSearch] = useState<LatePriceSearch | undefined>();
+  const late = useLatePrices(lateSearch);
   // Sample hotels priced by the server for this user; a counsellor never uses the browser's net sample list.
   const [sample, setSample] = useState<Hotel[] | undefined>();
   const { canViewCost } = useBuilderSettings();
@@ -54,6 +57,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
     setSource('loading');
     setWarning(undefined);
     setSample(undefined);
+    setLateSearch(undefined);
     fetch('/api/search-hotels', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -64,6 +68,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
         rooms,
         nationality,
         includeUnpriced: true,
+        progressive: true,
       }),
     })
       .then((res) => res.json())
@@ -79,6 +84,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
         if (r.warning) console.error("[supplier-search]", r.warning); setWarning(r.warning);
         setLiveHotels(r.hotels);
         setSample(r.sample);
+        if (r.pendingSearchIds?.length) setLateSearch({ searchIds: r.pendingSearchIds, checkIn: checkIn.slice(0, 10), checkOut: checkOut.slice(0, 10) });
       })
       .catch((e) => {
         if (myReq !== requestId.current) return;
@@ -90,7 +96,11 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
 
   const mock = sample ?? (canViewCost ? hotelsForCity(cityCode, rooms?.length) : []);
   // Live or sample, never both.
-  const merged = source === 'live' ? liveHotels.map((h) => checked[h.id] ?? h) : mock;
+  const merged = source === 'live' ? liveHotels.map((h) => {
+    if (checked[h.id]) return checked[h.id];
+    const p = h.needsPriceCheck ? late.prices[h.id] : undefined;
+    return p ? { ...h, ...p, needsPriceCheck: undefined } : h;
+  }) : mock;
   const q = query.trim().toLowerCase();
   const filtered = merged
     .filter((h) => (!starFilter || h.stars === starFilter) && (!q || h.name.toLowerCase().includes(q)))
@@ -119,7 +129,7 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
             );
           })}
         </div>
-        <SourceBadge source={source} liveCount={liveHotels.filter((h) => !h.needsPriceCheck).length} />
+        <SourceBadge source={source} liveCount={merged.filter((h) => !h.needsPriceCheck).length} loading={late.loading} />
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div className="relative flex-1 min-w-[180px]">
@@ -197,9 +207,9 @@ export function ChangeHotelModal({ open, onClose, cityCode, cityName, currentHot
   );
 }
 
-function SourceBadge({ source, liveCount }: { source: Source; liveCount: number }) {
+function SourceBadge({ source, liveCount, loading }: { source: Source; liveCount: number; loading?: boolean }) {
   if (source === 'loading') return null;
-  if (source === 'live') return <Pill variant="success">{liveCount} with live prices</Pill>;
+  if (source === 'live') return <Pill variant="success" role="status">{liveCount} with live prices{loading ? ' · more loading…' : ''}</Pill>;
   if (source === 'unsupported-city') return <Pill variant="warning" className="whitespace-normal">Indicative prices — live rates aren&apos;t available for this city</Pill>;
   return <Pill variant="warning" className="whitespace-normal">Indicative prices — live rates unavailable right now</Pill>;
 }

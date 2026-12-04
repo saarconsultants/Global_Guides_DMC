@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useLatePrices, type LatePriceSearch } from './late-prices';
 import { useSearchParams } from 'next/navigation';
 import { Pill } from '@/components/ui/pill';
 import { Input } from '@/components/ui/input';
@@ -37,39 +38,7 @@ interface Props {
   /** The supplier sent a full page: say these are its top hotels, not every hotel in the city. */
   capped?: boolean;
   /** The list was shown before every price arrived: keep asking and fill them in. */
-  latePrices?: { searchIds: string[]; checkIn: string; checkOut: string };
-}
-
-type LatePrice = { pricePerNightPaise: number; refundable: boolean };
-const LATE_EVERY_MS = 3_000;
-const LATE_FOR_MS = 45_000;
-
-/** Prices the supplier sends after the list is on screen. Stops when the supplier is done or after LATE_FOR_MS. */
-function useLatePrices(late: Props['latePrices']) {
-  const [prices, setPrices] = useState<Record<string, LatePrice>>({});
-  const [loading, setLoading] = useState(!!late);
-  const key = late ? late.searchIds.join(',') : '';
-  useEffect(() => {
-    if (!late) { setLoading(false); return; }
-    let stop = false;
-    const until = Date.now() + LATE_FOR_MS;
-    setLoading(true);
-    (async () => {
-      while (!stop && Date.now() < until) {
-        await new Promise((r) => setTimeout(r, LATE_EVERY_MS));
-        if (stop) return;
-        const r = await fetch('/api/hotel-prices', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(late) })
-          .then((x) => x.json()).catch(() => null);
-        if (stop) return;
-        if (r?.ok && r.prices?.length) setPrices((old) => { const next = { ...old }; for (const p of r.prices) next[p.id] = { pricePerNightPaise: p.pricePerNightPaise, refundable: p.refundable }; return next; });
-        if (!r?.ok || r.done) break;
-      }
-      if (!stop) setLoading(false);
-    })();
-    return () => { stop = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return { prices, loading };
+  latePrices?: LatePriceSearch;
 }
 
 type Sort = 'price-asc' | 'price-desc' | 'stars-desc';

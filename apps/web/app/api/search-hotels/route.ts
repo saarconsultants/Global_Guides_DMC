@@ -21,6 +21,8 @@ interface Body {
   rooms: Array<{ adults: number; children?: number; childAges?: number[] }>;
   nationality?: string;
   includeUnpriced?: boolean;
+  /** Answer after a short price wait and return pendingSearchIds for /api/hotel-prices (needs includeUnpriced). */
+  progressive?: boolean;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -50,6 +52,7 @@ export async function POST(req: Request) {
       }),
       nationality: typeof input.nationality === 'string' ? input.nationality : undefined,
       includeUnpriced: input.includeUnpriced === true,
+      ...(input.progressive === true && input.includeUnpriced === true ? { priceWaitMs: 3_000 } : {}),
     });
     // Counsellors get customer-level prices only (lib/itinerary/sell-view), sample hotels included.
     const pcts = await counsellorSellPcts(actor);
@@ -61,6 +64,7 @@ export async function POST(req: Request) {
       sample: res.source === 'live' ? undefined : hotelsForCity(input.cityCode, input.rooms?.length).map(view),
       source: res.source,
       warning: res.warning,
+      pendingSearchIds: res.source === 'live' ? res.pendingSearchIds : undefined,
     });
   } catch (e: any) {
     console.error('[search-hotels]', errSummary(e));
