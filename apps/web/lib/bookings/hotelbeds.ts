@@ -48,7 +48,7 @@ export interface QuotedRate {
 
 export interface HotelQuote {
   /** Absent for Hotelbeds (the original supplier). */
-  supplier?: 'UNIFYSTAYS';
+  supplier?: 'UNIFYSTAYS' | 'CONTRACT';
   cityCode: string;
   cityName: string;
   hotelId: string;             // HB-12345
@@ -68,6 +68,8 @@ export interface HotelQuote {
     rooms: Array<{ allocationId: string; adults: number; childAges: number[] }>;
     requirements: UnifyRequirement[];
   };
+  /** Offline contract (booked on request): the contract and its net price in USD. */
+  contract?: { id: string; netUsd: number; lines: Array<{ label: string; usd: number }> };
 }
 
 export interface PrepareResult {

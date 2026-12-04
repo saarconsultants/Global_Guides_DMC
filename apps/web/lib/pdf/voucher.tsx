@@ -16,11 +16,12 @@ import { describeRules, type LeadContact, type SupplierTransferBooking } from '@
 import type { Itinerary } from '@/lib/itinerary/types';
 import type { GuestsInput, SupplierHotelBooking } from '@/lib/bookings/hotelbeds';
 import type { SupplierUnifyBooking } from '@/lib/bookings/unifystays';
+import type { SupplierContractBooking } from '@/lib/bookings/contract';
 import { onColor, inkFor, isRasterLogo, pdfText, printableName, vehicleLabel } from './common';
 import type { PdfAgency } from './proposal';
 import { TEST_BOOKING_LABEL } from '@/lib/labels';
 
-export type VoucherSupplierItem = SupplierHotelBooking | SupplierUnifyBooking | SupplierTransferBooking;
+export type VoucherSupplierItem = SupplierHotelBooking | SupplierUnifyBooking | SupplierTransferBooking | SupplierContractBooking;
 
 /** Live details read from the supplier when the voucher was made (best effort, may be missing). */
 export interface VoucherLiveDetails {
@@ -97,6 +98,7 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, customerName, pnrs
   const hb = items.filter((h): h is SupplierHotelBooking => h.supplier === 'HOTELBEDS' && ok(h) && !!h.booking);
   const us = items.filter((h): h is SupplierUnifyBooking => h.supplier === 'UNIFYSTAYS' && ok(h));
   const lm = items.filter((h): h is SupplierTransferBooking => h.supplier === 'LEAMIGO' && ok(h));
+  const cr = items.filter((h): h is SupplierContractBooking => h.supplier === 'CONTRACT' && ok(h));
   const open = items.filter((h) => h.status === 'PENDING');
   const dead = items.filter((h) => h.status === 'FAILED' || h.status === 'CANCELLED');
   const cancelled = status === 'CANCELLED';
@@ -133,7 +135,7 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, customerName, pnrs
   const agencyTransfers = it.days.flatMap((d) => (d.inclusions ?? []).flatMap((inc, i) => (inc.kind === 'transfer' && !trackedKeys.has(`${d.dayNo}:${i}`) ? [{ date: d.date, t: inc.transfer }] : [])));
   const agencyActivities = it.days.flatMap((d) => [...(['morning', 'afternoon', 'evening'] as const).flatMap((sl) => (d[sl] && !trackedKeys.has(`${d.dayNo}:${sl}`) ? [{ date: d.date, name: d[sl]!.name }] : [])), ...(d.inclusions ?? []).flatMap((i) => (i.kind === 'own' ? [{ date: d.date, name: i.item.name }] : []))]);
   const hasAgencyItems = agencyStays.length + agencyTransfers.length + agencyActivities.length > 0 || !!it.flights;
-  const confirmedCount = hb.length + us.length + lm.length;
+  const confirmedCount = hb.length + us.length + lm.length + cr.length;
   // "Arranged by" cards, each kept whole on one page.
   const agencyCards = [
     ...agencyStays.map((d, i) => (
@@ -275,6 +277,24 @@ function VoucherPdf({ agency, code, bookedAt, status, isTest, customerName, pnrs
                   <Text style={s.muted}>{pdfText(h.roomName)} · {h.board}</Text>
                   <Text style={s.muted}>Guests: {pdfText(h.guests.join(', '))}</Text>
                   {h.conditions && <Text style={[s.note, { color: '#334155' }]}>Hotel conditions: {pdfText(h.conditions)}</Text>}
+                </View>
+              ))}
+            </View>
+          )}
+
+          {!cancelled && cr.length > 0 && (
+            <View style={s.section}>
+              <Text style={s.sectionLabel} minPresenceAhead={80}>{hb.length || us.length ? 'More resort confirmations' : 'Resort confirmations'}</Text>
+              {cr.map((h) => (
+                <View key={`${h.hotelId}${h.checkIn}`} style={s.card} wrap={false}>
+                  <View style={s.row}>
+                    <Text style={s.rowMain}>{pdfText(h.hotelName)}</Text>
+                    <Text style={s.rowRef}>Resort conf. {h.reference ?? 'to follow'}</Text>
+                  </View>
+                  <Text style={s.muted}>{pdfText(h.address)}</Text>
+                  <Text style={s.muted}>Check-in {fmtDate(h.checkIn)}  ·  Check-out {fmtDate(h.checkOut)}  ·  Agency ref {code}</Text>
+                  <Text style={s.muted}>{pdfText(h.roomName)} · {pdfText(h.board)}</Text>
+                  {h.guests.length > 0 && <Text style={s.muted}>Guests: {pdfText(h.guests.join(', '))}</Text>}
                 </View>
               ))}
             </View>

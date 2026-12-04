@@ -16,7 +16,7 @@ import type { SupplierItem } from '@/lib/bookings/confirm';
 
 export const dynamic = 'force-dynamic';
 
-const SUPPLIER = { HOTELBEDS: 'Hotelbeds', UNIFYSTAYS: 'Unifystays', LEAMIGO: 'Leamigo' } as const;
+const SUPPLIER = { HOTELBEDS: 'Hotelbeds', UNIFYSTAYS: 'Unifystays', LEAMIGO: 'Leamigo', CONTRACT: 'Contract · on request' } as const;
 const parse = (json: string | null): SupplierItem[] => { try { return json ? JSON.parse(json) : []; } catch { return []; } };
 const needsPerson = (h: SupplierItem) => h.status === 'PENDING' || (h.status === 'FAILED' && !h.cancellation);
 
@@ -69,6 +69,9 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
                       <span className="text-xs font-semibold">{h.status.toLowerCase()} · {formatInr(h.chargedPaise ?? h.netPaise)}{h.cancellation ? ` · refunded ${formatInr(h.cancellation.refundPaise)}` : ''}</span>
                     </div>
                     {h.error && <p className="text-xs text-[rgb(var(--text-secondary))]">{h.error}</p>}
+                    {h.supplier === 'CONTRACT' && (
+                      <p className="text-xs text-ink">{h.roomName} · {h.board} · {h.checkIn} → {h.checkOut} · net USD {h.netUsd.toFixed(2)} · <Link href={`/admin/contracts/${h.contractId}` as any} className="font-semibold text-crimson-700 hover:underline">contract</Link>{h.guests.length ? ` · guests: ${h.guests.join(', ')}` : ''}</p>
+                    )}
                     {needsPerson(h) && (stillBooking(h, b.bookedAt)
                       ? <p className="text-xs font-semibold text-amber-900">Booking in progress: the supplier has not answered yet. Check again in a few minutes.</p>
                       : <SettleItemForm action={settleItemAction.bind(null, b.id, i)} pending={h.status === 'PENDING'} />)}

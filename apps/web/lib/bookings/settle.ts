@@ -46,7 +46,7 @@ export function stillBooking(h: SupplierItem, bookedAt: Date, now = Date.now()):
 
 /** Item name in words, as agents see it. */
 export function itemLabel(h: SupplierItem): string {
-  if (h.supplier === 'HOTELBEDS' || h.supplier === 'UNIFYSTAYS') return h.hotelName;
+  if (h.supplier === 'HOTELBEDS' || h.supplier === 'UNIFYSTAYS' || h.supplier === 'CONTRACT') return h.hotelName;
   return h.product === 'activity' ? h.fromName : h.product === 'rental' ? `Car with driver · ${h.fromName}` : `${h.fromName} → ${h.toName}`;
 }
 

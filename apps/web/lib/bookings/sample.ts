@@ -17,7 +17,7 @@ export function sampleItems(it: Itinerary): SampleItem[] {
   const notHere = 'This item can’t be booked here yet. Pick another option for it or remove it in the builder.';
   for (const d of it.destinations) {
     const h = d.stay?.hotel;
-    if (h && !((h.id.startsWith('HB-') && isLive('hotels')) || (h.id.startsWith('US-') && unifyLive()))) {
+    if (h && !((h.id.startsWith('HB-') && isLive('hotels')) || (h.id.startsWith('US-') && unifyLive()) || h.id.startsWith('CR-'))) {
       out.push({ cityName: d.cityName, hotelName: h.name, reason: 'Indicative price with no live hotel supplier. Remove this hotel from the trip to book the rest.' });
     }
   }

@@ -11,6 +11,7 @@ import { proposalToItinerary } from '@/lib/db/proposals';
 import { prepareHotelBookings, signQuote, PRICE_TOLERANCE_PCT } from '@/lib/bookings/hotelbeds';
 import { prepareTransfers, leamigoLegs, legLabel } from '@/lib/bookings/leamigo';
 import { prepareUnifyStays } from '@/lib/bookings/unifystays';
+import { prepareContractStays } from '@/lib/bookings/contract';
 import { leamigoIsLive } from '@/lib/transfers/leamigo';
 import { sampleItems, bookingSuppliers } from '@/lib/bookings/sample';
 import { bookingMode, notChargedLines, NOTHING_TO_BOOK } from '@/lib/bookings/confirm';
@@ -47,13 +48,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, hotels: [], transfers: [], manual: [], problems, blocked: true, tolerancePct: PRICE_TOLERANCE_PCT, rooms: it.intake.rooms, leadName: p.lead?.customerName ?? null, leadEmail: p.lead?.customerEmail ?? null, leadPhone: p.lead?.customerPhone ?? null, notCharged: notChargedLines(it), test: null });
   }
 
-  const [hb, us, tr] = await Promise.all([
+  const [hb, us, cr, tr] = await Promise.all([
     prepareHotelBookings(it),
     prepareUnifyStays(it),
+    prepareContractStays(it),
     leamigoIsLive() ? prepareTransfers(it) : Promise.resolve({ transfers: [], problems: [] }),
   ]);
   const order = it.destinations.map((d) => d.cityCode);
-  const res = { ...hb, hotels: [...hb.hotels, ...us.hotels].sort((a, b) => order.indexOf(a.cityCode) - order.indexOf(b.cityCode)), problems: [...hb.problems, ...us.problems] };
+  const res = { ...hb, hotels: [...hb.hotels, ...us.hotels, ...cr.hotels].sort((a, b) => order.indexOf(a.cityCode) - order.indexOf(b.cityCode)), problems: [...hb.problems, ...us.problems, ...cr.problems] };
   const problems = [...sampleItems(it), ...res.problems, ...tr.problems.map((p) => ({ cityName: 'Transfers and activities', hotelName: p.label, reason: p.reason }))];
   const live = res.hotels.length + tr.transfers.length > 0;
 

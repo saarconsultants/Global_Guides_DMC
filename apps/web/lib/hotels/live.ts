@@ -4,6 +4,7 @@
 
 import { searchHotels as hotelbedsSearch, isLive as hotelbedsLive, type HotelbedsHotel } from '@gg/hotelbeds';
 import { searchUnifyHotels, unifyIsLive } from '@/lib/hotels/unifystays';
+import { searchContractHotels } from '@/lib/contracts/store';
 import type { Hotel, Room, StarRating } from '@/lib/itinerary/types';
 
 export const anyHotelSupplierLive = () => hotelbedsLive('hotels') || unifyIsLive();
@@ -47,13 +48,15 @@ export function searchLiveHotels(input: LiveSearchInput): Promise<LiveSearchResu
 }
 
 async function searchLive(input: LiveSearchInput): Promise<LiveSearchResult> {
-  const [hb, us] = await Promise.allSettled([
+  const [hb, us, cr] = await Promise.allSettled([
     hotelbedsLive('hotels')
       ? hotelbedsSearch({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, minStars: input.minStars, ...(input.market ? { sourceMarket: input.market } : {}) })
       : Promise.resolve(null),
     unifyIsLive()
       ? searchUnifyHotels({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, nationality: input.nationality ?? input.market, minStars: input.minStars, ...(input.fast ? { maxPages: 1, waitMs: 5_000 } : {}) })
       : Promise.resolve(null),
+    // Offline contracts (Admin › Contracts): resorts priced from the supplier's rate sheet, booked on request.
+    searchContractHotels({ cityCode: input.cityCode, checkIn: input.checkIn, checkOut: input.checkOut, rooms: input.rooms, nationality: input.nationality ?? input.market }),
   ]);
   const warnings: string[] = [];
   const hotels: Hotel[] = [];
@@ -69,6 +72,8 @@ async function searchLive(input: LiveSearchInput): Promise<LiveSearchResult> {
     if (input.includeUnpriced) checkable.push(...us.value.checkable);
     if (us.value.warning) warnings.push(us.value.warning);
   } else if (us.status === 'rejected') warnings.push(`Unifystays: ${us.reason?.message ?? 'search failed'}`);
+  if (cr.status === 'fulfilled') hotels.unshift(...cr.value.filter((h) => !input.minStars || h.stars >= input.minStars));
+  else warnings.push(`Contracts: ${cr.reason?.message ?? 'search failed'}`);
   if (warnings.length) console.error('[hotels] supplier warnings', warnings.join(' | '));
   hotels.push(...checkable);
   return {

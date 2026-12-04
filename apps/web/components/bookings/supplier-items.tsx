@@ -17,7 +17,7 @@ import { supplierDateTime } from '@/lib/bookings/dates';
 import { Settings2, Loader2 } from 'lucide-react';
 
 export interface SupplierRow {
-  supplier: 'HOTELBEDS' | 'UNIFYSTAYS' | 'LEAMIGO';
+  supplier: 'HOTELBEDS' | 'UNIFYSTAYS' | 'LEAMIGO' | 'CONTRACT';
   status: 'CONFIRMED' | 'PENDING' | 'FAILED' | 'CANCELLED';
   reference?: string;
   title: string;

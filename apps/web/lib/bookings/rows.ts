@@ -15,6 +15,7 @@ function termsOf(x: SupplierItem, money: boolean): string[] | undefined {
     if (!x.cancellationRules) return undefined;
     return x.cancellationRules.length ? [describeRules(x.cancellationRules, x.product === 'activity' ? 'the activity' : 'pickup')] : [];
   }
+  if (x.supplier === 'CONTRACT') return undefined;
   if (x.cancellationPolicies) return x.cancellationPolicies.map((c) => fee(c.from, money ? formatInr(c.amountPaise) : undefined));
   // Older Hotelbeds rows: the confirmation's own terms, in the supplier's currency.
   if (x.supplier === 'HOTELBEDS' && x.booking?.hotel?.rooms) {
@@ -24,7 +25,7 @@ function termsOf(x: SupplierItem, money: boolean): string[] | undefined {
 }
 
 function guestsOf(x: SupplierItem): string | undefined {
-  if (x.supplier === 'UNIFYSTAYS') return x.guests?.join(', ') || undefined;
+  if (x.supplier === 'UNIFYSTAYS' || x.supplier === 'CONTRACT') return x.guests?.join(', ') || undefined;
   if (x.supplier === 'HOTELBEDS') return x.booking?.hotel?.rooms.flatMap((r) => r.paxes.map((p) => `${p.name ?? ''} ${p.surname ?? ''}`.trim())).filter(Boolean).join(', ') || undefined;
   return undefined;
 }
@@ -47,6 +48,7 @@ export function supplierRows(json: string | null, opts: { detail?: boolean; mone
     };
     if (x.supplier === 'HOTELBEDS') return { ...common, title: x.hotelName, detail: `${x.cityName} · ${formatTripDate(x.checkIn)} → ${formatTripDate(x.checkOut)}` };
     if (x.supplier === 'UNIFYSTAYS') return { ...common, idempotencyKey: x.idempotencyKey, title: x.hotelName, detail: `${x.cityName} · ${formatTripDate(x.checkIn)} → ${formatTripDate(x.checkOut)}${x.roomName ? ` · ${x.roomName}` : ''}${x.hotelConfirmationNumber ? ` · Hotel conf. ${x.hotelConfirmationNumber}` : ''}` };
+    if (x.supplier === 'CONTRACT') return { ...common, title: x.hotelName, detail: `${x.cityName} · ${formatTripDate(x.checkIn)} → ${formatTripDate(x.checkOut)} · ${x.roomName} · ${x.board}${x.reference ? ` · Resort conf. ${x.reference}` : ''}` };
     return {
       ...common,
       title: x.product === 'activity' ? x.fromName : x.product === 'rental' ? `Car with driver · ${x.fromName}` : `${x.fromName} → ${x.toName}`,

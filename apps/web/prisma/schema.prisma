@@ -517,3 +517,28 @@ model Invoice {
   @@unique([agencyId, number])
   @@index([proposalId])
 }
+
+// Offline supplier contract (e.g. a Maldives resort's rate sheet from a DMC). `data` is the checked JSON
+// (lib/contracts/schema.ts). Only LIVE contracts are searched; a re-import goes back to DRAFT for checking.
+model RateContract {
+  id          String    @id @default(cuid())
+  resortName  String
+  cityCode    String    @default("MLE")   // our city the resort is searched under
+  supplier    String
+  title       String?
+  markets     String                       // comma list, e.g. "IN,ASIA"
+  stayFrom    String                       // YYYY-MM-DD
+  stayTo      String
+  bookTo      String?
+  status      String    @default("DRAFT")  // DRAFT | LIVE | OFF
+  data        String                       // contract JSON
+  sourceFiles String                       // comma list of PDF names
+  flagCount   Int       @default(0)        // converter's review flags
+  checkedById String?
+  checkedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, stayTo])
+  @@index([resortName])
+}

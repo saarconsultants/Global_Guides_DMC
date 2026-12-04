@@ -26,6 +26,7 @@ import { isLive as leamigoLive } from '@gg/leamigo';
 import { isLive as unifyLive } from '@gg/unifystays';
 import { bookUnifyStays, missingGuestDetails, unifyRow, type SupplierUnifyBooking } from './unifystays';
 import { changeSupplierItems, itemLabel } from './settle';
+import { contractRow, contractRequestText, type SupplierContractBooking } from './contract';
 import { validateItineraryPrices, walletDebitPaise } from '@/lib/itinerary/price';
 import type { Itinerary } from '@/lib/itinerary/types';
 import { todayIST } from '@/lib/format';
@@ -33,7 +34,7 @@ import { todayIST } from '@/lib/format';
 const NO_PRICE = 'This trip has no valid price. Open it in the builder, save it again, then book.';
 export const NOTHING_TO_BOOK = 'This trip has no hotels, transfers or activities to book. Flights and visas are arranged by your agency.';
 
-export type SupplierItem = SupplierHotelBooking | SupplierUnifyBooking | SupplierTransferBooking;
+export type SupplierItem = SupplierHotelBooking | SupplierUnifyBooking | SupplierTransferBooking | SupplierContractBooking;
 
 export type ConfirmResult =
   | { ok: true; bookingId: string; code: string; status: 'CONFIRMED' | 'PENDING'; hotels: SupplierItem[]; isTest: boolean; paidPaise: number; refundedPaise: number }
@@ -114,7 +115,9 @@ export async function confirmProposalBooking(args: {
   // Which items go through which supplier?
   const hbStays = isLive('hotels') ? it.destinations.filter((d) => d.stay?.hotel.id.startsWith('HB-')) : [];
   const usStays = unifyLive() ? it.destinations.filter((d) => d.stay?.hotel.id.startsWith('US-')) : [];
-  const liveStays = [...hbStays, ...usStays];
+  // Offline contracts are booked on request (lib/bookings/contract.ts): always live, no supplier system.
+  const crStays = it.destinations.filter((d) => d.stay?.hotel.id.startsWith('CR-'));
+  const liveStays = [...hbStays, ...usStays, ...crStays];
   const liveLegs = leamigoLive() ? leamigoLegs(it) : [];
   const liveCount = liveStays.length + liveLegs.length;
   // Everything else on a trip is blocked by sampleItems, so nothing live means only flights or visas.
@@ -159,15 +162,18 @@ export async function confirmProposalBooking(args: {
   const priorStatus = proposal.status;
 
   // Rows saved before any supplier call, in the same order as the results below.
-  const hbQuotes = quoteHotels.filter((h) => h.supplier !== 'UNIFYSTAYS');
+  const hbQuotes = quoteHotels.filter((h) => !h.supplier);
   const usQuotes = quoteHotels.filter((h) => h.supplier === 'UNIFYSTAYS');
-  const quotesInOrder = [...hbQuotes, ...usQuotes, ...quoteTransfers];
+  const crQuotes = quoteHotels.filter((h) => h.supplier === 'CONTRACT');
+  const quotesInOrder = [...hbQuotes, ...usQuotes, ...quoteTransfers, ...crQuotes];
   // What each item was charged, and the proposal's price for it (test bookings charge nothing).
   const priced = (q: { netPaise: number; quotedPaise: number }) => (isTest ? { chargedPaise: 0 } : { chargedPaise: chargedFor(q), quotedPaise: q.quotedPaise });
   const placeholders: SupplierItem[] = [
     ...hbQuotes.map((q) => ({ ...hotelbedsRow(q), ...priced(q), status: 'PENDING' as const, error: INTERRUPTED })),
     ...usQuotes.map((q) => ({ ...unifyRow(q, args.guests!, proposal.code), ...priced(q), status: 'PENDING' as const, error: INTERRUPTED })),
     ...quoteTransfers.map((q) => ({ ...leamigoRow(q, proposal.code), ...priced(q), status: 'PENDING' as const, error: INTERRUPTED })),
+    // Already in its final waiting state: staff settle it once the resort answers.
+    ...crQuotes.map((q) => ({ ...contractRow(q, args.guests!), ...priced(q) })),
   ];
 
   let bookingId: string;
@@ -213,7 +219,7 @@ export async function confirmProposalBooking(args: {
       usQuotes.length ? bookUnifyStays({ hotels: usQuotes, guests: args.guests!, contact: args.contact!, rooms: it.intake.rooms, clientReference: proposal.code, endUserIp: args.endUserIp, deadline: args.deadline }) : Promise.resolve([] as SupplierUnifyBooking[]),
       liveLegs.length ? bookTransfers({ transfers: quoteTransfers, contact: args.contact!, clientReference: proposal.code, guestNames: (args.guests?.rooms ?? []).flatMap((r) => [...r.adults, ...r.children]).map((p) => `${p.name} ${p.surname}`.trim()) }) : Promise.resolve([] as SupplierTransferBooking[]),
     ]);
-    results = [...hotelResults, ...unifyResults, ...transferResults];
+    results = [...hotelResults, ...unifyResults, ...transferResults, ...crQuotes.map((q) => contractRow(q, args.guests!))];
   } catch (e: any) {
     // Something broke mid-way: the booking and its pending rows stay for staff to settle. Never retry blindly.
     console.error('[confirm] supplier step failed', errSummary(e));
@@ -221,6 +227,9 @@ export async function confirmProposalBooking(args: {
     return { ok: true, bookingId, code: proposal.code, status: 'PENDING', hotels: placeholders, isTest, paidPaise: Number(debit), refundedPaise: 0 };
   }
   results.forEach((r, i) => Object.assign(r, priced(quotesInOrder[i]!)));
+  if (crQuotes.length) {
+    await notifyPlatform(`Resort request · ${proposal.code}`, contractRequestText(proposal.code, bookingId, results.filter((r): r is SupplierContractBooking => r.supplier === 'CONTRACT'), it.intake.rooms));
+  }
 
   // Every live booking failed → nothing is held at any supplier: undo everything.
   // A pending one (no answer yet) may yet go through, so it never triggers this.

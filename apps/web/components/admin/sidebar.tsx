@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Building2, Sparkles, Percent, Coins, LogOut, Menu, X, Bug, Plug, BarChart3, KeyRound, Briefcase, Car, Inbox, ScrollText, Mail } from 'lucide-react';
+import { LayoutDashboard, Building2, Sparkles, Percent, Coins, LogOut, Menu, X, Bug, Plug, BarChart3, KeyRound, Briefcase, Car, Inbox, ScrollText, Mail, FileSpreadsheet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { logoutAction } from '@/app/actions/auth';
 
@@ -17,6 +17,7 @@ const items = [
   { href: '/admin/performance', label: 'Performance',      icon: BarChart3 },
   { href: '/admin/inventory',   label: 'Inventory APIs',   icon: Plug },
   { href: '/admin/leamigo',     label: 'Leamigo bookings', icon: Car },
+  { href: '/admin/contracts',   label: 'Contracts',        icon: FileSpreadsheet },
   { href: '/admin/bug-reports', label: 'Bug reports',      icon: Bug },
   { href: '/admin/emails',      label: 'Emails',           icon: Mail },
   { href: '/admin/audit',       label: 'Audit log',        icon: ScrollText },
