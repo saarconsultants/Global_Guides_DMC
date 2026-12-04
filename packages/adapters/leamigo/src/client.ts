@@ -86,6 +86,11 @@ export async function lmCall<T>(path: string, opts: CallOpts = {}): Promise<T> {
     console.error(`[leamigo] ${opts.method ?? 'GET'} ${path} → ${res.status}${code ? ` ${code}` : ''}`);
     throw new LeamigoError(friendly, res.status, code, fatal);
   }
+  // A 200 that isn't JSON is a web page (wrong address, gateway), not "nothing found".
+  if (text && json === null) {
+    console.error(`[leamigo] ${opts.method ?? 'GET'} ${path} → ${res.status} non-JSON reply`);
+    throw new LeamigoError('Leamigo is temporarily unavailable. Try again in a few minutes.', res.status, 'NOT_JSON', false);
+  }
 
   return json as T;
 }

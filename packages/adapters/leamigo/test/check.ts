@@ -70,3 +70,15 @@ assert.deepEqual(extraRates('{"vnd":0.0035,"bad":-1}'), { VND: 0.0035 });
 assert.deepEqual(extraRates('not json'), {});
 
 console.log('leamigo checks passed');
+
+// A 200 web page (wrong address) is an error, never "nothing found".
+void (async () => {
+  const { lmCall } = await import('../src/client');
+  const realFetch = globalThis.fetch, realKey = process.env.LEAMIGO_API_KEY;
+  process.env.LEAMIGO_API_KEY = 'test';
+  globalThis.fetch = (async () => new Response('<html>docs</html>', { status: 200 })) as typeof fetch;
+  await assert.rejects(lmCall('/v1/activities'), (e: any) => e.code === 'NOT_JSON');
+  globalThis.fetch = (async () => new Response('{"data":[]}', { status: 200 })) as typeof fetch;
+  assert.deepEqual(await lmCall('/v1/activities'), { data: [] });
+  globalThis.fetch = realFetch; process.env.LEAMIGO_API_KEY = realKey;
+})();

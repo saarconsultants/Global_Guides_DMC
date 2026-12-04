@@ -27,7 +27,7 @@ const shortSearch = unstable_cache(async (input: LeamigoInput) => {
   const r = await searchLeamigoActivities(input);
   if (r.partial && !r.activities.length && !r.listOnly.length) throw new Error('leamigo-failed');
   return r;
-}, ['leamigo-activity-search-short-v1'], { revalidate: SHORT_CACHE_S });
+}, ['leamigo-activity-search-short-v2'], { revalidate: SHORT_CACHE_S });
 
 const cachedSearch = unstable_cache(async (input: LeamigoInput) => {
   const result = await shortSearch(input);
@@ -36,7 +36,7 @@ const cachedSearch = unstable_cache(async (input: LeamigoInput) => {
   // Nor is one that ran out of time, or a slow moment would show a low bookable count for 15 minutes.
   if (result.ranOut || (result.partial && !result.activities.length && !result.listOnly.length)) throw new IncompleteSearch(result);
   return result;
-}, ['leamigo-activity-search-v9'], { revalidate: SEARCH_CACHE_S });
+}, ['leamigo-activity-search-v10'], { revalidate: SEARCH_CACHE_S });
 
 async function leamigoSearch(input: { cityId?: number; cityName?: string; countryCode?: string; adults: number; children: number; childAges?: number[]; optionsBudgetMs?: number }): Promise<LeamigoResult> {
   try {
