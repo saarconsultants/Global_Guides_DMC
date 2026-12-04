@@ -39,6 +39,9 @@ interface Props {
   capped?: boolean;
   /** The list was shown before every price arrived: keep asking and fill them in. */
   latePrices?: LatePriceSearch;
+  /** The line above the list ("Hotels in Paris · dates") and its badge; the badge follows late prices. */
+  heading?: React.ReactNode;
+  badge?: { variant: 'live' | 'neutral' | 'warning'; label: string };
 }
 
 type Sort = 'price-asc' | 'price-desc' | 'stars-desc';
@@ -69,7 +72,7 @@ function InkPlate({ stars, cityCode }: { stars: number; cityCode: string }) {
   );
 }
 
-export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none', initialFilters, capped, latePrices }: Props) {
+export function HotelResults({ hotels: searched, nights, checkin, adults, share, stay, empty = 'none', initialFilters, capped, latePrices, heading, badge }: Props) {
   const late = useLatePrices(latePrices);
   const { fmt: money, customer, canSeeNet } = useSearchMoney('HOTEL');
   const sp = useSearchParams();
@@ -133,12 +136,25 @@ export function HotelResults({ hotels: searched, nights, checkin, adults, share,
   }
   const shareUrl = shared ? `${typeof window !== 'undefined' ? window.location.origin : ''}/p/hotels/${shared.token}` : '';
 
+  const liveNow = hotels.filter((h) => isLiveHotelId(h.id) && !h.needsPriceCheck).length;
+  const toCheck = hotels.filter((h) => h.needsPriceCheck).length;
+  const shownBadge = badge && latePrices
+    ? { ...badge, label: `${liveNow} with live prices${late.loading ? ' · more loading…' : toCheck ? ` · ${toCheck} to check` : ''}` }
+    : badge;
+  const head = (heading || shownBadge) && (
+    <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 text-sm text-[rgb(var(--text-secondary))]">
+      <p className="min-w-0">{heading}</p>
+      {shownBadge && <Pill variant={shownBadge.variant} role="status" className="max-w-full whitespace-normal text-left leading-tight">{shownBadge.label}</Pill>}
+    </div>
+  );
+
   if (!hotels.length) {
-    return <EmptyState icon={<HotelIcon className="w-5 h-5" />} title={EMPTY_COPY[empty].title} body={EMPTY_COPY[empty].body} />;
+    return <div className="space-y-3">{head}<EmptyState icon={<HotelIcon className="w-5 h-5" />} title={EMPTY_COPY[empty].title} body={EMPTY_COPY[empty].body} /></div>;
   }
 
   return (
     <div className="space-y-3">
+      {head}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-0 sm:min-w-[240px] max-w-md basis-full sm:basis-auto">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[rgb(var(--text-tertiary))]" />

@@ -4,7 +4,6 @@ import { HotelSearchForm } from '@/components/hotels/search-form';
 import { HotelResults } from '@/components/hotels/results';
 import { Suspense } from 'react';
 import { hotelsForCity, cityInfo } from '@/lib/itinerary/mock-inventory';
-import { Pill } from '@/components/ui/pill';
 import { searchLiveHotels, anyHotelSupplierLive } from '@/lib/hotels/live';
 import { isLiveHotelId } from '@/lib/hotels/supplier';
 import { captureException } from '@/lib/observability';
@@ -143,7 +142,7 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
   const liveCount = hotels.filter((h) => isLiveHotelId(h.id) && !h.needsPriceCheck).length;
   const checkCount = hotels.filter((h) => h.needsPriceCheck).length;
   const badge =
-    state === 'live' ? { variant: 'live' as const, label: pendingSearchIds ? 'Live prices loading' : `${liveCount} with live prices${checkCount ? ` · ${checkCount} to check` : ''}` }
+    state === 'live' ? { variant: 'live' as const, label: `${liveCount} with live prices${checkCount ? ` · ${checkCount} to check` : ''}` }
     : state === 'none' ? { variant: 'neutral' as const, label: 'No live availability' }
     : { variant: 'warning' as const, label: 'Indicative prices · not live rates' };
 
@@ -159,15 +158,13 @@ async function HotelSearchResults({ city, cityName, checkin, checkout, nights, o
           Live hotel rates aren&apos;t connected. These are indicative prices to plan with: check the live price before quoting.
         </div>
       )}
-      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 text-sm text-[rgb(var(--text-secondary))]">
-        <p className="min-w-0">
-          Hotels in <span className="font-bold text-ink">{cityName}</span> · <span className="font-mono font-bold text-ink tnum whitespace-nowrap">{formatDateRange(checkin, checkout)}</span>
-          {filteredOut > 0 && <span className="text-xs ml-2 whitespace-nowrap">({filteredOut} hidden by the star rating)</span>}
-        </p>
-        {(hotels.length > 0 || state === 'none') && <Pill variant={badge.variant} className="max-w-full whitespace-normal text-left leading-tight">{badge.label}</Pill>}
-      </div>
       <PriceViewProvider view={priceView} trip={{ codes: [city], date: checkin }}>
       <HotelResults
+        heading={<>
+          Hotels in <span className="font-bold text-ink">{cityName}</span> · <span className="font-mono font-bold text-ink tnum whitespace-nowrap">{formatDateRange(checkin, checkout)}</span>
+          {filteredOut > 0 && <span className="text-xs ml-2 whitespace-nowrap">({filteredOut} hidden by the star rating)</span>}
+        </>}
+        badge={hotels.length > 0 || state === 'none' ? badge : undefined}
         hotels={hotels} nights={nights} checkin={checkin} adults={adults}
         initialFilters={{ board: sp.board, refundable: sp.refundable === '1', sort: sp.sort }}
         capped={state === 'live' && hotels.length >= 150}
