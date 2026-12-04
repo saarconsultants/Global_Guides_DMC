@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AdminPage } from '@/components/admin/admin-ui';
+import { ButtonLink } from '@/components/ui/button';
 import { ContractActions, ContractPriceTester } from '@/components/admin/contract-review';
 import { db } from '@/lib/db/client';
 import { requireSuperAdmin } from '@/lib/auth/ctx';
@@ -40,7 +41,10 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           <p className="text-sm">Markets <b>{c.markets.join(', ')}</b> · stays <b>{c.stayWindow.from} → {c.stayWindow.to}</b> · book {c.bookingWindow.from ? `from ${c.bookingWindow.from} ` : ''}{c.bookingWindow.to ? `by ${c.bookingWindow.to}` : '(open)'} · min {c.minNights} night{c.minNights > 1 ? 's' : ''}</p>
           <p className="text-xs text-[rgb(var(--text-secondary))]">From {c.supplier} · PDF: {c.sourceFiles.join(', ')} · status <b>{row.status.toLowerCase()}</b>{row.checkedAt ? ` · checked ${formatDateTimeIST(row.checkedAt)}${checker ? ` by ${checker.email}` : ''}` : ''}</p>
         </div>
-        <ContractActions id={row.id} status={row.status} flags={c.reviewFlags.length} />
+        <div className="flex flex-wrap items-start gap-2">
+          <ButtonLink size="sm" href={`/admin/contracts/${row.id}/edit`}>Edit rates</ButtonLink>
+          <ContractActions id={row.id} status={row.status} flags={c.reviewFlags.length} />
+        </div>
       </div>
 
       {c.reviewFlags.length > 0 && (

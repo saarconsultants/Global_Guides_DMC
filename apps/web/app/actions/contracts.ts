@@ -70,6 +70,45 @@ export async function deleteContractAction(id: string): Promise<ContractResult> 
   return { ok: true, message: 'Deleted.' };
 }
 
+const SECTION: Record<string, string> = {
+  resort: 'Resort', rooms: 'Rooms', periods: 'Seasons', rates: 'Room prices', packageRates: 'Packages', extraGuests: 'Extra guests',
+  mealSupplements: 'Meal upgrades', transfers: 'Transfers', festive: 'Festive dinners', offers: 'Offers', blackouts: 'Closed dates',
+  shortStaySupplements: 'Short stays', noCheckIn: 'No check-in', noCheckOut: 'No check-out', stayWindow: 'Stay dates', bookingWindow: 'Booking dates',
+  markets: 'Markets', taxes: 'Taxes', minNights: 'Min nights',
+};
+/** "rates.3.price" → "Room prices row 4: price" */
+const where = (path: PropertyKey[]) => {
+  const [s, row, ...rest] = path.map(String);
+  if (!s) return '';
+  const label = SECTION[s] ?? s;
+  return /^\d+$/.test(row ?? '') ? `${label} row ${Number(row) + 1}${rest.length ? `: ${rest.join(' ')}` : ''} ` : `${label}${row ? ` ${[row, ...rest].join(' ')}` : ''} `;
+};
+
+/** Admin › Contracts › Edit: save the whole edited contract. Status is kept (a live contract's new prices apply at once). */
+export async function updateContractAction(id: string, data: unknown): Promise<ContractResult> {
+  let actor;
+  try { actor = await admin(); } catch (e: any) { return { ok: false, error: e.message }; }
+  const p = contractSchema.safeParse(data);
+  if (!p.success) return { ok: false, error: p.error.issues.slice(0, 5).map((i) => `${where(i.path)}${i.message}`).join('; ') };
+  const c = p.data;
+  const old = await db.rateContract.findUnique({ where: { id }, select: { status: true } });
+  if (!old) return { ok: false, error: 'Contract not found.' };
+  if (old.status === 'LIVE' && c.stayWindow.to < todayIST()) return { ok: false, error: 'The stay dates end in the past: take the contract offline first.' };
+  await db.rateContract.update({
+    where: { id },
+    data: {
+      resortName: c.resort.name, supplier: c.supplier, title: c.title ?? null, markets: c.markets.join(','),
+      stayFrom: c.stayWindow.from, stayTo: c.stayWindow.to, bookTo: c.bookingWindow.to ?? null,
+      data: JSON.stringify(c), sourceFiles: c.sourceFiles.join(', '), flagCount: c.reviewFlags.length,
+    },
+  });
+  await adminAudit(actor, { action: 'contract.edit', reason: `${c.resort.name} · ${c.markets.join(',')}`, meta: { id, status: old.status } });
+  forgetContracts();
+  revalidatePath('/admin/contracts');
+  revalidatePath(`/admin/contracts/${id}`);
+  return { ok: true, message: old.status === 'LIVE' ? 'Saved. New prices apply to searches straight away.' : 'Saved.' };
+}
+
 /** Price tester on the review page (works on Drafts too). */
 export async function testContractPriceAction(id: string, input: { checkIn: string; checkOut: string; adults: number; childAges: number[]; rooms: number; today?: string }):
   Promise<{ ok: true; options: StayOption[] } | { ok: false; error: string }> {
