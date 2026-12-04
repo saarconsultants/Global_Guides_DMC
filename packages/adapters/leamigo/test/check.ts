@@ -4,6 +4,7 @@ import assert from 'node:assert';
 import { ticketsForParty, activityPolicyFrom } from '../src/activities';
 import { chargePctNow, cancelChargePct, readCancelResult } from '../src/booking';
 import { minorToInrPaise, extraRates } from '../src/fx';
+import { rentalTotalAddsUp } from '../src/rentals';
 
 const t = (id: string, name: string, price: number, from?: number, to?: number) => ({ id, name, price, status: 'active', range_from: from, range_to: to });
 const perPerson = { pricing_type: 'per_person', tickets: [
@@ -82,3 +83,11 @@ void (async () => {
   assert.deepEqual(await lmCall('/v1/activities'), { data: [] });
   globalThis.fetch = realFetch; process.env.LEAMIGO_API_KEY = realKey;
 })();
+
+// Rentals: a total that matches price per hour x hours is sold; one equal to a single hour (live Delhi, 2026-12-04) is not.
+const rent = (perHour: number, hours: number, total: number) => ({ hourly_pricing: { price_per_hour_cents: perHour, charged_hours: hours }, supplier_total: { payable_to_supplier: total, supplier_currency: 'INR', precision: 2 } });
+assert.equal(rentalTotalAddsUp(rent(50000, 5, 250000)), true);
+assert.equal(rentalTotalAddsUp(rent(50000, 5, 265000)), true, 'small surcharge is fine');
+assert.equal(rentalTotalAddsUp(rent(15086961, 5, 15086961)), false, 'total of one hour for five');
+assert.equal(rentalTotalAddsUp({ hourly_pricing: {}, supplier_total: { payable_to_supplier: 9, supplier_currency: 'INR', precision: 2 } }), true, 'no hourly data: keep');
+console.log('rentals ok');

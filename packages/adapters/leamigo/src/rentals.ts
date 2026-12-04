@@ -54,6 +54,15 @@ interface RawRental {
 
 const rule = (r: any) => ({ hoursBefore: Number(r.minHoursBefore ?? r.min_hours_before ?? 0), chargePct: Number(r.chargePercent ?? r.charge_percentage ?? 0) });
 
+/** Leamigo's total must roughly match price per hour x hours charged (surcharges can add a little).
+ * Live Delhi data on 2026-12-04 sent a 5-hour total equal to one hour: such offers are dropped, never sold. */
+export function rentalTotalAddsUp(r: Pick<RawRental, 'hourly_pricing' | 'supplier_total'>): boolean {
+  const perHour = Number(r.hourly_pricing?.price_per_hour_cents), hours = Number(r.hourly_pricing?.charged_hours ?? r.hourly_pricing?.booked_hours);
+  if (!(perHour > 0 && hours > 0)) return true;   // nothing to compare against
+  const total = Number(r.supplier_total?.payable_to_supplier), expected = perHour * hours;
+  return total >= expected * 0.8 && total <= expected * 2;
+}
+
 export async function searchRentals(input: LeamigoRentalSearchInput): Promise<{ rentals: LeamigoRental[]; warning?: string }> {
   if (!isLive()) return { rentals: [], warning: 'LEAMIGO_API_KEY not set' };
   let res: { status?: boolean; results?: RawRental[]; metadata?: { search_id: string } };
@@ -73,7 +82,9 @@ export async function searchRentals(input: LeamigoRentalSearchInput): Promise<{ 
   if (!rows.length || !res.metadata) return { rentals: [], warning: 'No Leamigo rentals for this place and time.' };
   const rates = await inrRates();
   const rentals: LeamigoRental[] = [];
+  let mismatched = 0;
   for (const r of rows) {
+    if (!rentalTotalAddsUp(r)) { mismatched++; continue; }
     const s = minorToInrPaise(rates, r.supplier_total?.payable_to_supplier, r.supplier_total?.supplier_currency, r.supplier_total?.precision);
     const f = r.platform_fee ? minorToInrPaise(rates, r.platform_fee.amount, r.platform_fee.currency, r.platform_fee.precision) : 0;
     if (s === null || f === null) continue;     // never guess a price
@@ -97,6 +108,8 @@ export async function searchRentals(input: LeamigoRentalSearchInput): Promise<{ 
     });
   }
   rentals.sort((a, b) => a.pricePaise - b.pricePaise);
+  if (mismatched) console.error(`[leamigo] rentals: dropped ${mismatched} of ${rows.length} offers whose total does not match price per hour x hours (search ${res.metadata.search_id})`);
+  if (!rentals.length && mismatched) return { rentals, warning: 'Car-with-driver prices from the supplier look wrong, so they are hidden for now.' };
   return { rentals };
 }
 
