@@ -77,14 +77,14 @@ function toHotel(h: any, unpriced = false): UnifyHotel | null {
   };
 }
 
-type Page = { cards: Map<string, any>; searchId?: string; status: string; nextCursor: string | null };
+type Page = { cards: Map<string, any>; searchId?: string; status: string; nextCursor: string | null; trace?: number[] };
 
 /** One page of search: its first answer, before prices finish. */
 async function startPage(body: any): Promise<Page> {
   const r = await usCall<any>('/hotels/search', { method: 'POST', body });
   return {
     cards: new Map<string, any>((r?.data?.hotels ?? []).map((h: any) => [String(h.hotel_id), h])),
-    searchId: r?.data?.search_id, status: r?.data?.refresh_status ?? 'COMPLETE', nextCursor: r?.data?.next_cursor ?? null,
+    searchId: r?.data?.search_id, status: r?.data?.refresh_status ?? 'COMPLETE', nextCursor: r?.data?.next_cursor ?? null, trace: [],
   };
 }
 
@@ -99,6 +99,7 @@ async function pollPage(page: Page, until: number): Promise<void> {
         if (card) { card.price = h.price; card.supplier_prices = h.supplier_prices; }   // replace, never merge
       }
       page.status = u?.data?.status ?? 'COMPLETE';
+      page.trace?.push([...page.cards.values()].filter((h) => priced(h.price)).length);
     } catch { break; }   // an expired search keeps what it already priced
   }
 }
@@ -157,7 +158,7 @@ async function runSearch(input: SearchInput): Promise<UnifySearchResult> {
   }
   const until = Date.now() + waitMs;
   await Promise.all(pages.map((p) => pollPage(p, until)));
-  lap.push(`prices ${Date.now() - t0}ms (${pages.map((p) => p.status).join('/')})`);
+  lap.push(`prices ${Date.now() - t0}ms (${pages.map((p) => p.status).join('/')}) priced per poll ${pages.map((p) => p.trace?.join(',')).join(' / ')}`);
   console.log('[unifystays] search timing', input.cityName, lap.join(' · '));
   const all = new Map<string, any>();
   for (const p of pages) for (const [k, v] of p.cards) all.set(k, v);
